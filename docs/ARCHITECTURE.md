@@ -44,8 +44,11 @@ MongoDB Atlas Free (M0)
 
 ### API Communication & Auth Flows
 
-- **Server-side (`apps/web/src/utils/api-server.ts`, `import "server-only"`):** Used in Server Components and Server Actions. Forwards incoming request cookies/auth headers to NestJS (`API_URL`), supports Next.js `next.tags` caching + `revalidateTag()`, and parses responses/errors against `@buywise/dtos`.
-- **Client-side (`apps/web/src/utils/api-client.ts`):** Used in Client Components via same-origin `/api/*` and `/v1/*` rewrites in `next.config.ts` (`credentials: "include"` and `Idempotency-Key` headers). Keeps session cookies first-party (`SameSite=Lax`) for Safari ITP.
+- **Server-side (`apps/web/lib/api-server.ts`, `import "server-only"`):** Used in Server Components and Server Actions. Forwards incoming request cookies/auth headers to NestJS (`API_URL`), supports Next.js `next.tags` caching + `revalidateTag()`, and parses responses/errors against `@buywise/dtos`.
+- **Client-side (`apps/web/lib/api-client.ts`):** Used via same-origin `/api/*` and `/v1/*` rewrites in `next.config.ts` (`credentials: "include"` and `Idempotency-Key` headers). Keeps session cookies first-party (`SameSite=Lax`) for Safari ITP.
+- **Web API & Query Layer (`constants/api-routes.ts` → `lib/api-client.ts` → `features/<module>/api.ts` → `features/<module>/queries.ts` → JSX):**
+  - `features/<module>/api.ts` exports pure async functions (no React) that import Zod schemas + `z.infer` types from `@buywise/dtos/<module>` and validate API responses at runtime.
+  - `features/<module>/queries.ts` defines a Query Key Factory, TanStack Query v5 `queryOptions()` (shared between Server `prefetchQuery` and Client `useQuery`), and custom `useQuery`/`useMutation` hooks consumed by JSX. Types flow automatically from `api.ts` without duplicating DTOs in hooks.
 - **Guest research:** First research request triggers `authClient.signIn.anonymous()`, creating a real Better Auth user with `isAnonymous = true`.
 - **Client IP forwarding:** Set `advanced.ipAddress.ipAddressHeaders` / `trustedProxies` to the real proxy header (`x-real-ip` vs `x-forwarded-for` — verify on Vercel → Cloud Run deploy).
 
@@ -83,7 +86,7 @@ async function bootstrap() {
 - Implement lightweight `AuthGuard` + `@Session()`, `@Public()`, and `@OptionalAuth()` decorators in `infra/` calling `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })`.
 - Webhooks in `system/` that need raw body for signature verification: use `express.raw({ type: 'application/json' })` on those specific routes, not globally.
 - `apps/web` uses `createAuthClient` only; never mount Better Auth server handlers in Next.js.
-- In `apps/web/src/app/proxy.ts`, check cookie existence via `getSessionCookie(request)` from `better-auth/cookies` for optimistic route gating; enforce real auth in Server Components/API.
+- In `apps/web/app/proxy.ts`, check cookie existence via `getSessionCookie(request)` from `better-auth/cookies` for optimistic route gating; enforce real auth in Server Components/API.
 - **Dev email:** When `NODE_ENV=development`, log verification/reset links to console; switch to Brevo/Resend in production.
 - **Security headers (`next.config.ts`):** Add `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`.
 
@@ -109,13 +112,13 @@ Use the MongoDB `job` collection (atomic `findOneAndUpdate` leases with `lockedU
 buy-wise/
 ├─ apps/
 │  ├─ web/
-│  │  └─ src/
-│  │     ├── app/                 # Routes, layouts, loading.tsx, error.tsx, proxy.ts
-│  │     ├── features/<module>/   # Feature UI components, client hooks, thin Server Actions
-│  │     ├── components/          # Common UI primitives (shadcn/ui) & layout components
-│  │     ├── hooks/               # Common client hooks
-│  │     ├── utils/               # Pure helpers + api-server.ts ("server-only") & api-client.ts
-│  │     └── constants/           # api-routes.ts (API endpoints), app-routes.ts (Next.js routes), UI limits
+│  │  ├── app/                 # Routes, layouts, loading.tsx, error.tsx, proxy.ts
+│  │  ├── features/<module>/   # api.ts (DTO-validated), queries.ts (key factory + queryOptions + hooks), components/
+│  │  ├── components/          # Common UI primitives (shadcn/ui) & layout components
+│  │  ├── hooks/               # Common client hooks
+│  │  ├── lib/                 # Infrastructure & clients: api-client.ts, api-server.ts ("server-only"), query-client.ts, auth-client.ts
+│  │  ├── utils/               # Pure stateless helpers (formatting, cn, etc.)
+│  │  └── constants/           # api-routes.ts (API endpoints), app-routes.ts (Next.js routes), UI limits
 │  └─ api/
 │     └─ src/
 │        ├── modules/<module>/

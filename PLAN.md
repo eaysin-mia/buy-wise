@@ -13,9 +13,9 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 - [ ] Configure CORS in `main.ts`: `app.enableCors({ origin: process.env.WEB_ORIGIN, credentials: true })`.
 - [ ] **Better Auth Native Mount:** Follow ARCHITECTURE.md §3 exactly — mount `toNodeHandler(auth)` from `better-auth/node` on the raw Express instance in `main.ts` (`bodyParser: false` + re-enable `express.json()` after), implement `@Session()`, `@Public()`, `@OptionalAuth()` guards in `infra/`, `admin` + `anonymous` plugins.
 - [ ] Configure dev-mode email verification logger (logs magic links to console; Brevo/Resend in production).
-- [ ] Scaffold `apps/web` with Next.js 16 App Router, React 19, Tailwind CSS v4, shadcn/ui (`apps/web/src/{app,features,components,hooks,utils,constants}`).
-- [ ] Define `apps/web/src/constants/api-routes.ts` and `apps/web/src/constants/app-routes.ts` as single sources of truth for all API and frontend routes.
-- [ ] Set up `api-server.ts` (`server-only`) and `api-client.ts` + TanStack Query in `apps/web`.
+- [ ] Scaffold `apps/web` with Next.js 16 App Router, React 19, Tailwind CSS v4, shadcn/ui (`apps/web/{app,features,components,hooks,lib,utils,constants}`).
+- [ ] Define `apps/web/constants/api-routes.ts` and `apps/web/constants/app-routes.ts` as single sources of truth for all API and frontend routes.
+- [ ] Set up `lib/api-server.ts` (`server-only`), `lib/api-client.ts`, `lib/query-client.ts` + TanStack Query v5 (`features/<module>/{api.ts,queries.ts}`) in `apps/web`.
 - [ ] Add Next.js security headers in `next.config.ts` (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).
 
 ---
@@ -81,7 +81,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 ## Phase 4: Frontend Application (`apps/web`)
 
 - [ ] Configure `proxy.ts`, `api-server.ts`, and `api-client.ts` to communicate with `apps/api` (`API_URL` / `/api/*` and `/v1/*` rewrites).
-- [ ] Build UI components in `apps/web/src/components/` and `apps/web/src/features/`:
+- [ ] Build UI components in `apps/web/components/` and `apps/web/features/`:
   - [ ] `<Money />`, `<FreshnessStamp />`, `<PriceStatusBadge />`, `<PriceBlock />`.
   - [ ] `<SpecConflict />`, `<ClaimKindBadge />`, `<EvidenceChip />`, `<UnverifiedNote />`.
   - [ ] `<PriceHistoryChart />` (Recharts, range switcher, gap handling).

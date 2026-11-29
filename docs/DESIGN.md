@@ -1,6 +1,6 @@
 # BuyWise — Design System & UI Specification (`docs/DESIGN.md`)
 
-Single source of truth for UI tokens, components (`apps/web/src/components/`, `apps/web/src/features/`), page routes (`apps/web/src/app/`), and accessibility rules.
+Single source of truth for UI tokens, components (`apps/web/components/`, `apps/web/features/`), page routes (`apps/web/app/`), and accessibility rules.
 
 ---
 
@@ -9,7 +9,7 @@ Single source of truth for UI tokens, components (`apps/web/src/components/`, `a
 | Layer          | Choice                                 | Notes                                                                                                      |
 | :------------- | :------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
 | **Styling**    | Tailwind CSS v4 (`4.3.x`)              | CSS-first `@theme` config in `apps/web`; no `tailwind.config.js`.                                          |
-| **Components** | shadcn/ui (`apps/web/src/components/`) | Installed directly into `apps/web`; feature-specific UI lives in `apps/web/src/features/<module>/`.        |
+| **Components** | shadcn/ui (`apps/web/components/`) | Installed directly into `apps/web`; feature-specific UI lives in `apps/web/features/<module>/`.        |
 | **Primitives** | Base UI or Radix UI                    | Pick one via `shadcn init`; `style`, `iconLibrary`, and `baseColor` defined in `apps/web/components.json`. |
 | **Icons**      | `lucide-react`                         | `iconLibrary: "lucide"`.                                                                                   |
 | **Charts**     | Recharts (via shadcn chart)            | Used for `PriceHistoryChart`.                                                                              |
@@ -33,7 +33,7 @@ Single source of truth for UI tokens, components (`apps/web/src/components/`, `a
 
 ## 3. Design Tokens
 
-Defined once in `apps/web/src/app/globals.css` as Tailwind v4 `@theme` variables (light + `.dark`). Use semantic tokens only—never raw colors in components.
+Defined once in `apps/web/app/globals.css` as Tailwind v4 `@theme` variables (light + `.dark`). Use semantic tokens only—never raw colors in components.
 
 | Group                | Tokens                                                                                                            |
 | :------------------- | :---------------------------------------------------------------------------------------------------------------- |
@@ -58,7 +58,7 @@ _Rule:_ Color must never be the sole indicator—always pair status colors with 
 
 ---
 
-## 5. Component Inventory (`apps/web/src/components/` & `features/`)
+## 5. Component Inventory (`apps/web/components/` & `features/`)
 
 ### Base shadcn/ui Primitives
 
@@ -100,9 +100,9 @@ Each maps directly to DTO types in `@buywise/dtos`:
 
 ---
 
-## 6. Application Routes (`apps/web/src/app/` & `constants/app-routes.ts`)
+## 6. Application Routes (`apps/web/app/` & `constants/app-routes.ts`)
 
-All route paths and dynamic builders (e.g., `APP_ROUTES.product(slug)`) must be imported from `apps/web/src/constants/app-routes.ts`—never hardcoded in components, `proxy.ts`, or redirects.
+All route paths and dynamic builders (e.g., `APP_ROUTES.product(slug)`) must be imported from `apps/web/constants/app-routes.ts`—never hardcoded in components, `proxy.ts`, or redirects.
 
 | Route                                                       | Purpose                                                                                                              |
 | :---------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- |

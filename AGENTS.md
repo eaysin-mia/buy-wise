@@ -35,7 +35,7 @@ Do not load all documentation at once. Consult dedicated files only when working
 ```
 buy-wise/
 ├─ apps/
-│  ├─ web/                 # Next.js 16 App Router (app/, features/, components/, hooks/, utils/, constants/)
+│  ├─ web/                 # Next.js 16 App Router (app/, features/, components/, hooks/, lib/, utils/, constants/)
 │  └─ api/                 # NestJS 12 (modules/<module>/{domain,repositories}, infra/, system/, seed/)
 ├─ packages/
 │  ├─ dtos/                # @buywise/dtos: Zod schemas, inferred DTO types, enums, error codes
@@ -85,8 +85,8 @@ pnpm test           # Run unit and integration tests (Vitest)
 
 ### Routing — Single Source of Truth
 
-- **`apps/web/src/constants/api-routes.ts`** — all backend API endpoint paths. Import here; never hardcode raw strings.
-- **`apps/web/src/constants/app-routes.ts`** — all Next.js frontend routes and dynamic builders. Import here; never hardcode in `<Link>`, `redirect()`, `proxy.ts`, or hooks.
+- **`apps/web/constants/api-routes.ts`** — all backend API endpoint paths. Import here; never hardcode raw strings.
+- **`apps/web/constants/app-routes.ts`** — all Next.js frontend routes and dynamic builders. Import here; never hardcode in `<Link>`, `redirect()`, `proxy.ts`, or hooks.
 
 ### Database Rules
 
