@@ -1,0 +1,19 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+allowBuilds:
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+  msw: false
+
+minimumReleaseAgeExclude:
+  - "@videojs/core@10.7.0"
+  - "@videojs/media@10.7.0"
+  - "@videojs/native-hls-video@10.7.0"
+  - "@videojs/react@10.7.0"
+  - "@videojs/spf@10.7.0"
+  - "@videojs/store@10.7.0"
+  - "@videojs/utils@10.7.0"
+  - video.js@10.7.0

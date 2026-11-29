@@ -1,0 +1,124 @@
+# BuyWise — Phased Implementation Plan (`PLAN.md`)
+
+This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[x]` as each atomic unit of work is complete.
+
+---
+
+## Phase 0: Monorepo Foundation & Auth Setup
+
+- [ ] Initialize Turborepo with `pnpm` workspaces (`apps/web`, `apps/api`, `packages/dtos`, `packages/typescript-config`).
+- [ ] Configure `packages/dtos` (`@buywise/dtos`) with subpath exports (`common/`, `<module>/`), base Zod schemas, `z.infer` DTO types, error codes, and currency/minor-unit helpers.
+- [ ] Scaffold `apps/api` with NestJS 12 (`modules/`, `infra/`, `system/`, `seed/`).
+- [ ] Configure `infra/` (MongoDB/Mongoose connection, `withTransaction()`, `AuthGuard`, global exception filter, Mongo-backed rate-limit middleware, env validation via Zod).
+- [ ] Configure CORS in `main.ts`: `app.enableCors({ origin: process.env.WEB_ORIGIN, credentials: true })`.
+- [ ] **Better Auth Native Mount:** Follow ARCHITECTURE.md §3 exactly — mount `toNodeHandler(auth)` from `better-auth/node` on the raw Express instance in `main.ts` (`bodyParser: false` + re-enable `express.json()` after), implement `@Session()`, `@Public()`, `@OptionalAuth()` guards in `infra/`, `admin` + `anonymous` plugins.
+- [ ] Configure dev-mode email verification logger (logs magic links to console; Brevo/Resend in production).
+- [ ] Scaffold `apps/web` with Next.js 16 App Router, React 19, Tailwind CSS v4, shadcn/ui (`apps/web/src/{app,features,components,hooks,utils,constants}`).
+- [ ] Define `apps/web/src/constants/api-routes.ts` and `apps/web/src/constants/app-routes.ts` as single sources of truth for all API and frontend routes.
+- [ ] Set up `api-server.ts` (`server-only`) and `api-client.ts` + TanStack Query in `apps/web`.
+- [ ] Add Next.js security headers in `next.config.ts` (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).
+
+---
+
+## Phase 1: Core Catalog, Ingestion & Seed Fixtures
+
+- [ ] Define MongoDB schemas: `brand`, `category`, `product`, `productVariant`, `specDefinition`, `productIdentifier`.
+- [ ] Create `adminAuditLog` schema and service (needed for Phase 1 catalog merges by editors).
+- [ ] Implement `catalog` module (CRUD endpoints, variant relations, category hierarchies, product merge with audit log).
+- [ ] Create reproducible JSON seed fixtures in `apps/api/src/seed/`:
+  - [ ] **Smartphones**
+  - [ ] **Laptops**
+  - [ ] **TWS & Headphones (Audio)**
+- [ ] Build `SafeFetcher` in `ingestion` module:
+  - [ ] Host domain check against `source.domain`.
+  - [ ] `robots.txt` compliance check.
+  - [ ] SSRF private IP blocking & response-size cap.
+  - [ ] Rate-limiting per minute per domain.
+- [ ] Implement `ingestion` pipeline:
+  - [ ] Raw snapshot hashing (no raw HTML stored; `contentHash` only).
+  - [ ] Schema.org `Product` JSON-LD parser for user-pasted URLs.
+  - [ ] Zod schema normalization (currencies → minor units, units, option sets).
+  - [ ] Deduplication by `dedupeKey` / `contentHash`.
+  - [ ] Entity matching logic (`matching` module) for product & variant resolution.
+
+---
+
+## Phase 2: Evidence System & Prices
+
+- [ ] Implement `evidence` collection and service (spec resolution, `claimed` vs `measured` conflict rules, `dedupeKey` upsert).
+- [ ] Implement `sellers` and `listings` modules (seller profile, listing mapping, `listingKey` dedup, affiliate flag, `ListingFlag` detection).
+- [ ] Implement `prices` module:
+  - [ ] `priceObservation`: standard collection, 12-month TTL index on `observedAt`, write-on-change only.
+  - [ ] `daily` job: `priceDaily` rollup (one variant at a time; skip outliers).
+  - [ ] `variantPriceSummary` recompute: `PriceStatus` gated to ≥14 days / ≥2 offers.
+  - [ ] Price history endpoint with gap handling.
+- [ ] Implement `source` and `ingestionRun` modules.
+
+---
+
+## Phase 3: AI Prompts & Hallucination Protection (Evidence Gate)
+
+- [ ] Implement `ai` module:
+  - [ ] `LlmProvider` interface (Gemini primary, Groq/OpenRouter fallback).
+  - [ ] Exponential backoff and 429 quota handling.
+  - [ ] Per-user daily research quota enforcement (config: 20/day registered, 5/hr guest).
+- [ ] Implement structured prompt pipelines:
+  - [ ] `query-parser.prompt.ts`: Extracts category, constraints, budget.
+  - [ ] `review-analyzer.prompt.ts`: Cluster pros, cons, issue frequencies.
+  - [ ] `alternative-engine.prompt.ts`: Compares alternatives and price positions.
+  - [ ] `research-synthesizer.prompt.ts`: Generates structured buying report.
+- [ ] **Evidence Gate (`evidence-gate.service.ts`):**
+  - [ ] Validate all claims cite existing `evidenceId`s.
+  - [ ] Enforce `support: UNVERIFIED` on unsourced assertions.
+  - [ ] Code-level injection of numbers (prices, specs, counts) — never from LLM prose.
+- [ ] Implement `research` module with multi-stage session tracking and conversational follow-up.
+- [ ] Implement `Idempotency-Key` dedup for `POST /v1/research`, `POST /v1/me/alerts`, `POST /v1/me/saved`:
+  - [ ] Store `idempotencyKey` on target collection (unique index, partial `{createdAt > now-24h}`).
+  - [ ] On duplicate key error (11000), return the original response.
+
+---
+
+## Phase 4: Frontend Application (`apps/web`)
+
+- [ ] Configure `proxy.ts`, `api-server.ts`, and `api-client.ts` to communicate with `apps/api` (`API_URL` / `/api/*` and `/v1/*` rewrites).
+- [ ] Build UI components in `apps/web/src/components/` and `apps/web/src/features/`:
+  - [ ] `<Money />`, `<FreshnessStamp />`, `<PriceStatusBadge />`, `<PriceBlock />`.
+  - [ ] `<SpecConflict />`, `<ClaimKindBadge />`, `<EvidenceChip />`, `<UnverifiedNote />`.
+  - [ ] `<PriceHistoryChart />` (Recharts, range switcher, gap handling).
+  - [ ] `<SellerTable />` with `<ListingFlag />` badges and affiliate disclosure.
+  - [ ] `<ResearchProgress />` polling `GET /v1/research/:id` every 2 s.
+  - [ ] `<ReportView />`, `<VerdictBanner />`, `<FitCard />`.
+  - [ ] `<AlternativeCard />`, `<IssueCard />`, `<ReviewThemeBar />`.
+- [ ] Build Search & Query input view (natural language + category filtering).
+- [ ] Build Product Research Report page (answer order per DESIGN.md §2).
+- [ ] Build Comparison grid (`/compare`, up to 3 variants).
+- [ ] Build Conversational follow-up chat panel for active research sessions.
+
+---
+
+## Phase 5: Phase 2 Features (Alerts, Watchlist, Preferences)
+
+- [ ] Implement `me` module (`userPreference`, `savedProduct`): `GET`/`PUT /v1/me/preferences`, `GET`/`POST`/`PATCH`/`DELETE /v1/me/saved`.
+- [ ] Implement `alerts` module (`priceAlert`, `notification`):
+  - [ ] Alert creation with `ruleKey` dedup (unique index partial `{status:"ACTIVE"}`).
+  - [ ] Alert evaluation on each `tick` job: intersect `priceAlert.channels` with `userPreference.notifications`.
+  - [ ] `EMAIL` delivery via Brevo (create Brevo templates for price alert, back-in-stock, research complete, system).
+  - [ ] `IN_APP` delivery: write `notification` row; mark read via `POST /v1/me/notifications/:id/read`.
+  - [ ] `WEB_PUSH` gated to Phase 6 (requires `pushSubscription` collection + VAPID keys).
+  - [ ] Email bounce handling: set `DELIVERY_FAILING` on alert after repeated failures.
+- [ ] Build Phase 2 UI: Watchlist page, Alert form, Preferences form, Notification inbox on `/account`.
+
+---
+
+## Phase 6: Hardening, Testing & Launch
+
+- [ ] End-to-end integration tests: ingestion → evidence → research report.
+- [ ] Stress-test Gemini 429 rate limiting with mocked responses.
+- [ ] Mobile viewport audit (44px tap targets, bottom `Sheet` for filters, reduced-motion support).
+- [ ] Privacy audit: confirm PII is never sent to LLM; confirm no reviewer names or profile IDs are stored.
+- [ ] Atlas M0 storage guard: `daily` job halts ingestion at 400 MB; `GET /v1/admin/storage` verified.
+- [ ] Verify `x-internal-secret` guard on all `/internal/jobs/*` routes.
+- [ ] Verify CORS config with `WEB_ORIGIN` for Vercel → Cloud Run deploy.
+- [ ] Security headers audit: CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` in `next.config.ts`.
+- [ ] Production build verification: `pnpm build` across all packages with zero errors.
+- [ ] Move `apps/web` to Vercel Pro / Netlify before enabling affiliate links or paid tiers.
