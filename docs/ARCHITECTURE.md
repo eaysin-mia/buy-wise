@@ -16,7 +16,7 @@ Modular monolith on a zero-cost stack. See also:
 | **Monorepo**                      | Turborepo `2.11+` + `pnpm`                                                                               | `Node.js 22.12+`                                                                                          |
 | **Frontend (`apps/web`)**         | Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `4.3.x`, `@workspace/ui`                         | Uses `proxy.ts` (`getSessionCookie` from `better-auth/cookies`). TanStack Query for client state/polling. |
 | **Shared UI (`packages/ui`)**     | `@workspace/ui` (shadcn/ui `base-nova` / Base UI, ReUI, Better Auth UI)                                  | Shared UI primitives (`@workspace/ui/components/*`), `cn()` (`@workspace/ui/lib/utils`), and Tailwind v4 theme tokens (`@workspace/ui/globals.css`). |
-| **Backend (`apps/api`)**          | NestJS `12.6.x` (ESM, Express), Mongoose                                                                 | `ZodValidationPipe` with `@buywise/dtos`. Vitest + oxlint.                                                |
+| **Backend (`apps/api`)**          | NestJS `12.6.x` (ESM, Express), Mongoose                                                                 | `StandardSchemaValidationPipe` (`@nestjs/common`) with `@buywise/dtos`. Vitest + oxlint.                  |
 | **Shared DTOs (`packages/dtos`)** | `@buywise/dtos` (Zod + `z.infer`)                                                                        | Subpath exports (`@buywise/dtos/common`, `@buywise/dtos/<module>`). Never `class-validator`.              |
 | **Database**                      | MongoDB `8.0` (Atlas Free M0) · `mongodb` driver `7.9.x`                                                 | 3-node replica set (`withTransaction()` supported). No Redis, no BullMQ.                                  |
 | **Auth**                          | Better Auth `1.7.28` + `@better-auth/mongo-adapter`                                                      | Native `toNodeHandler(auth)` mount in NestJS (`admin` + `anonymous` plugins).                             |
@@ -127,7 +127,7 @@ buy-wise/
 │     └─ src/
 │        ├── modules/<module>/
 │        │   ├── <module>.module.ts       # @Module wiring + NestModule.configure() if middleware needed
-│        │   ├── <module>.controller.ts   # HTTP transport: guards, ZodValidationPipe, calls domain/
+│        │   ├── <module>.controller.ts   # HTTP transport: guards, StandardSchemaValidationPipe, calls domain/
 │        │   ├── <module>.errors.ts       # Typed domain errors & @buywise/dtos error codes
 │        │   ├── <module>.middleware.ts   # Optional module-specific middleware
 │        │   ├── domain/                  # Business rules, state checks, permissions, transactions
@@ -162,10 +162,12 @@ buy-wise/
   - `constants/api-routes.ts` and `constants/app-routes.ts` are the single source of truth for all backend endpoints and frontend routes—never hardcode raw path strings in `proxy.ts`, `api-server.ts`, `api-client.ts`, `<Link>`, `redirect()`, or hooks.
   - **Forbidden:** Mongoose models, direct MongoDB connections, or backend domain/transaction logic.
 - **`apps/api`:**
-  - `*.controller.ts`: Thin HTTP transport only; zero business rules or DB calls.
-  - `domain/*.domain.ts`: Pure business logic, permissions, and `withTransaction()` orchestration; never import HTTP `req`/`res` or Next.js.
-  - `repositories/`: Owns Mongoose schemas, queries, `ClientSession` propagation, and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.
-  - **Module-to-module:** Inject exported `domain/` providers directly; never create circular imports (`A <-> B`). Trigger async side effects via the `job` queue rather than blocking transactions.
+  - `*.controller.ts`: Thin HTTP transport only; zero business rules or DB calls. Declare static routes before `:id` routes; set explicit `@HttpCode(200)` on action `POST`s, `@HttpCode(202)` on async jobs, and `@HttpCode(204)` on `DELETE`.
+  - `domain/*.domain.ts`: Pure business logic, permissions, and short `withTransaction()` orchestration (never `await` LLM/HTTP/email calls inside a transaction); never import HTTP `req`/`res` or Next.js.
+  - `repositories/`: Owns Mongoose schemas, atomic owner-scoped queries (`findOneAndUpdate({ _id, userId }, ...)` — never read-then-`save()`, catch Mongo `11000` instead of pre-checking uniqueness), `ClientSession` propagation, and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.
+  - **NestJS 12 ESM & DI rules:** Relative imports end in `.js`; never `import type` injected classes (only `import type` plain types like Express `Request`/`Response`); never use `Scope.REQUEST` (use `@Session()` or `AsyncLocalStorage`).
+  - **Global infra & production setup:** Register `AuthGuard`, `RateLimitGuard`, `StandardSchemaValidationPipe`, and `HttpExceptionFilter` via `APP_GUARD` / `APP_PIPE` / `APP_FILTER` with `useExisting` (test-overridable). Share `configureApp(app)` (`enableCors`, `trust proxy`, `query parser`, `helmet`, `keepAliveTimeout = 65_000`, `headersTimeout = 66_000`) between `main.ts` and e2e tests. Validate env at boot with `ConfigModule.forRoot({ isGlobal: true, validate })` + `forRootAsync`, use `ConsoleLogger({ json: true, redact })`, and call `app.enableShutdownHooks()`.
+  - **Module-to-module:** Inject exported `domain/` providers directly; never create circular imports (`A <-> B`) and never mark feature modules `@Global()`. Trigger async side effects via the `job` queue rather than blocking transactions.
 
 ### `apps/api` Modules
 

@@ -11,7 +11,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 - [ ] Initialize Turborepo with `pnpm` workspaces (`apps/web`, `apps/api`, `packages/dtos`, `packages/ui`, `packages/typescript-config`).
 - [ ] Configure `packages/dtos` (`@buywise/dtos`) with subpath exports (`common/`, `<module>/`), base Zod schemas, `z.infer` DTO types, error codes, and currency/minor-unit helpers.
 - [ ] Scaffold `apps/api` with NestJS 12 (`modules/`, `infra/`, `system/`, `seed/`).
-- [ ] Configure `infra/` (MongoDB/Mongoose connection, `withTransaction()`, `AuthGuard`, global exception filter, Mongo-backed rate-limit middleware, env validation via Zod).
+- [ ] Configure `infra/` (`ConfigModule` Zod validation + `MongooseModule.forRootAsync`, `withTransaction()`, `AuthGuard`, `StandardSchemaValidationPipe`, `HttpExceptionFilter` via `APP_*` + `useExisting`, shared `configureApp(app)`, `ConsoleLogger({ json: true, redact })`, `enableShutdownHooks()`, Mongo-backed rate-limit guard).
 - [ ] Configure CORS in `main.ts`: `app.enableCors({ origin: process.env.WEB_ORIGIN, credentials: true })`.
 - [ ] **Better Auth Native Mount:** Follow ARCHITECTURE.md §3 exactly — mount `toNodeHandler(auth)` from `better-auth/node` on the raw Express instance in `main.ts` (`bodyParser: false` + re-enable `express.json()` after), implement `@Session()`, `@Public()`, `@OptionalAuth()` guards in `infra/`, `admin` + `anonymous` plugins.
 - [ ] Configure dev-mode email verification logger (logs magic links to console; Brevo/Resend in production).

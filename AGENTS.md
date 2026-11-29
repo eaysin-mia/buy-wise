@@ -53,9 +53,9 @@ buy-wise/
 1. **No Circular Dependencies:** `apps/*` may depend on `packages/*`. `packages/*` must **never** depend on `apps/*`, Mongoose/MongoDB, `ObjectId`, NestJS, or Next.js. Never create circular imports between NestJS modules.
 2. **DTOs First:** Always define Zod schemas, inferred DTO types, enums, and error codes in `packages/dtos` (`@buywise/dtos/<module>`) before building API endpoints or UI components.
 3. **Strict Layering in `apps/api`:**
-   - `*.controller.ts`: Thin HTTP transport (guards, `ZodValidationPipe`, calls `domain/`). Zero business logic or DB calls.
-   - `domain/*.domain.ts`: Pure business rules, state checks, permissions, and `withTransaction()` orchestration. Never import HTTP `req`/`res` or Next.js.
-   - `repositories/`: Owns Mongoose `*.schema.ts`, `*.repository.ts` (with `ClientSession` support), and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.
+   - `*.controller.ts`: Thin HTTP transport (guards, `StandardSchemaValidationPipe` with `@Body({ schema })` / `@Query({ schema })`, `@HttpCode()`, calls `domain/`). Zero business logic or DB calls.
+   - `domain/*.domain.ts`: Pure business rules, state checks, permissions, and short `withTransaction()` orchestration (never `await` external HTTP/LLM calls inside transactions). Never import HTTP `req`/`res` or Next.js.
+   - `repositories/`: Owns Mongoose `*.schema.ts`, `*.repository.ts` (atomic owner-scoped queries, catch `11000`, `ClientSession` support), and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.
 4. **No Autonomous Multi-Agent Sprawl:** AI is structured as four deterministic prompt pipelines (`query-ai`, `review-analyzer`, `alternative-engine`, `research-synthesizer`) plus one conversational agent grounded in evidence.
 5. **Evidence Gate (Mandatory):** Never output hallucinated or unverified numbers. Prices, counts, and specifications must be injected by code from verified database records. Any LLM prose statement lacking an `evidenceId` must be marked as `support: UNVERIFIED`.
 

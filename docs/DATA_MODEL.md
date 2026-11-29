@@ -199,7 +199,7 @@ Rules:
 | Money            | Integer minor units (`priceMinor`, Int64) plus ISO 4217 `currency`. No floats. Exponents (BDT 2, JPY 0, KWD 3) live in code. No stored FX conversion; compare within one currency. |
 | Country          | ISO 3166-1 alpha-2, uppercase (`BD`, `US`). Empty array on a source means global.                                                                                                  |
 | Language         | ISO 639-1 lowercase.                                                                                                                                                               |
-| Enums            | Strings, `UPPER_SNAKE`, defined in `@buywise/dtos` (Zod), validated by Mongoose schemas and `ZodValidationPipe`. Exception: Better Auth roles are lowercase.                       |
+| Enums            | Strings, `UPPER_SNAKE`, defined in `@buywise/dtos` (Zod), validated by Mongoose schemas and `StandardSchemaValidationPipe`. Exception: Better Auth roles are lowercase. |
 | Mapper rule      | Every repository passes raw Mongoose/BSON docs through `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.                                                  |
 | Deletion         | Catalog data: `status` (`ARCHIVED` / `MERGED`), never hard delete. User data: hard delete.                                                                                         |
 | Merges           | A merged entity keeps its row with `status = MERGED` and `mergedIntoId`, so old URLs, saved items and alerts resolve via redirect.                                                 |
@@ -996,7 +996,7 @@ Indexes: `{userId:1}` unique
 
 Unset means "no preference". Don't fill defaults, or the personalization will claim things the user never said.
 
-> **Phase 2 enforcement:** `notifications.webPush` must be validated as `false` on write by `ZodValidationPipe` in Phase 2 — the `WEB_PUSH` channel and `pushSubscription` collection do not exist yet (Phase 3). Never silently ignore a `webPush: true` write; reject it with a `422`.
+> **Phase 2 enforcement:** `notifications.webPush` must be validated as `false` on write by `StandardSchemaValidationPipe` in Phase 2 — the `WEB_PUSH` channel and `pushSubscription` collection do not exist yet (Phase 3). Never silently ignore a `webPush: true` write; reject it with a `422`.
 
 ### 4.24 `savedProduct` (Phase 2)
 

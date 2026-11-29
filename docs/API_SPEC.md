@@ -14,10 +14,11 @@ Single source of truth for the NestJS 12 (`apps/api`) REST API surface. All Zod 
 | **Money**             | Integer minor units + ISO 4217 currency: `{ "amountMinor": 6490000, "currency": "BDT" }`.                                                                                                                                                                                                                                                                                                                                                        |
 | **Timestamps**        | ISO 8601 UTC string (`YYYY-MM-DDTHH:mm:ss.sssZ`).                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Pagination**        | Cursor-based: `?limit=20&cursor=<opaque>`. Response: `{ "items": [...], "nextCursor": "<token>" \| null }`.                                                                                                                                                                                                                                                                                                                                      |
-| **Errors**            | `{ "statusCode": number, "code": string, "message": string, "details"?: object }`.                                                                                                                                                                                                                                                                                                                                                               |
+| **Errors**            | `{ "statusCode": number, "code": string, "message": string, "details"?: object }` via one global `HttpExceptionFilter`. Machine-readable `code` comes from `@buywise/dtos/common`.                                                                                                                                                                                                                                                          |
+| **Status Codes**      | Direct JSON payloads (no `{ success, data }` envelope). `200` for reads/upserts/action `POST`s (`@HttpCode(200)`), `201` for sync creates, `202` for async jobs, `204` (empty body) for `DELETE`, `302` for `/v1/out/:listingId`.                                                                                                                                                                                                      |
 | **Idempotency**       | Require `Idempotency-Key` header on `POST /v1/research`, `POST /v1/me/alerts`, and `POST /v1/me/saved`. Server stores the key on the target document (unique index, partial `{createdAt > now-24h}`). On duplicate key (11000), return the original `200`/`202` response without re-processing.                                                                                                                                                  |
 | **Long-Running Work** | Return `202 Accepted` with `{ id }`. Clients poll `GET` (no SSE/WebSockets).                                                                                                                                                                                                                                                                                                                                                                     |
-| **Validation**        | `ZodValidationPipe` in NestJS controllers using Zod schemas from `@buywise/dtos/<module>`.                                                                                                                                                                                                                                                                                                                                                       |
+| **Validation**        | `StandardSchemaValidationPipe` (`@nestjs/common`) with `@Body({ schema })` / `@Query({ schema })` / `@Param('id', { schema })` using Zod schemas from `@buywise/dtos/<module>` (use `z.stringbool()` for query booleans). |
 | **Rate Limiting**     | Mongo-backed shared limiter:<br>• Anonymous reads: 60 req/min per IP<br>• `POST /v1/research`: 5/hr per guest, 20/day per registered account<br>• `POST /v1/products/resolve`: 10 req/min<br>• `POST /v1/products/:id/refresh`: 1 per 6 hours per product<br>• `EDITOR`/`ADMIN` endpoints (`/v1/admin/*`): 300 req/min per user                                                                                                                                      |
 | **Freshness**         | All price responses include `observedAt` and `lastCheckedAt` so UI can show staleness warnings.                                                                                                                                                                                                                                                                                                                                                  |
 | **Merged Entities**   | `GET /v1/products/:idOrSlug` on a `MERGED` product returns `200` with `{ redirectTo: "/p/<newSlug>" }`.                                                                                                                                                                                                                                                                                                                                          |
@@ -167,3 +168,145 @@ Requires `ACCOUNT` auth (non-anonymous, email-verified).
 | `POST` | `/internal/jobs/weekly` | `INTERNAL` | Weekly: stale review re-analysis, issue clusters, relationship refresh.                                                                  |
 | `GET`  | `/health`               | `PUBLIC`   | Liveness probe (process up, no DB call).                                                                                                 |
 | `GET`  | `/ready`                | `PUBLIC`   | Readiness probe (verifies MongoDB connection via ping).                                                                                  |
+
+---
+
+## 10. Standard Response & Error Samples
+
+### Success Samples
+
+**Single Resource (`200 OK`) — `GET /v1/products/:idOrSlug`**
+```json
+{
+  "id": "65f1a2b3c4d5e6f7a8b9c0d1",
+  "slug": "sony-wh-1000xm5",
+  "name": "Sony WH-1000XM5",
+  "lifecycle": "ACTIVE",
+  "defaultVariantId": "65f1a2b3c4d5e6f7a8b9c0d2"
+}
+```
+
+**Merged Product Redirect (`200 OK`) — `GET /v1/products/:idOrSlug`**
+```json
+{
+  "redirectTo": "/p/sony-wh-1000xm5"
+}
+```
+
+**Cursor-Paginated List (`200 OK`) — `GET /v1/search` / `GET /v1/products/:id/reviews`**
+```json
+{
+  "items": [
+    {
+      "id": "65f1a2b3c4d5e6f7a8b9c0d1",
+      "slug": "sony-wh-1000xm5",
+      "name": "Sony WH-1000XM5",
+      "lowestPrice": { "amountMinor": 3850000, "currency": "BDT" }
+    }
+  ],
+  "nextCursor": "eyJfaWQiOiI2NWYxYTJiM2M0ZDVlNmY3YThiOWMwZDEifQ=="
+}
+```
+
+**Empty List (`200 OK` — never `404`)**
+```json
+{
+  "items": [],
+  "nextCursor": null
+}
+```
+
+**Async Job Accepted (`202 Accepted`) — `POST /v1/research`**
+```json
+{
+  "id": "65f1a2b3c4d5e6f7a8b9c0e0"
+}
+```
+
+**Delete (`204 No Content`) — `DELETE /v1/research/:id`**
+Empty response body.
+
+### Error Samples
+
+**Validation Error (`400 Bad Request`)**
+```json
+{
+  "statusCode": 400,
+  "code": "VALIDATION_ERROR",
+  "message": "Validation failed",
+  "details": {
+    "fieldErrors": {
+      "targetPriceMinor": ["Expected integer, received float"]
+    }
+  }
+}
+```
+
+**Unauthenticated (`401 Unauthorized`)**
+```json
+{
+  "statusCode": 401,
+  "code": "UNAUTHORIZED",
+  "message": "Authentication required"
+}
+```
+
+**Account Required / Forbidden (`403 Forbidden`)**
+```json
+{
+  "statusCode": 403,
+  "code": "ACCOUNT_REQUIRED",
+  "message": "Verified registered account required"
+}
+```
+
+**Not Found (`404 Not Found`)**
+```json
+{
+  "statusCode": 404,
+  "code": "NOT_FOUND",
+  "message": "Product not found"
+}
+```
+
+**Conflict / Duplicate (`409 Conflict`)**
+```json
+{
+  "statusCode": 409,
+  "code": "CONFLICT",
+  "message": "Alert rule already exists for this variant and condition"
+}
+```
+
+**Business / Phase Rule Violation (`422 Unprocessable Entity`)**
+```json
+{
+  "statusCode": 422,
+  "code": "PHASE_UNSUPPORTED",
+  "message": "WEB_PUSH notifications are not supported in Phase 2"
+}
+```
+
+**Rate Limited / Quota Exceeded (`429 Too Many Requests` + `Retry-After` header)**
+```json
+{
+  "statusCode": 429,
+  "code": "RATE_LIMITED",
+  "message": "Daily research quota exceeded",
+  "details": {
+    "retryAfterSeconds": 3600
+  }
+}
+```
+
+**Upstream AI / DB Unavailable (`503 Service Unavailable` + optional `Retry-After` header)**
+```json
+{
+  "statusCode": 503,
+  "code": "UPSTREAM_UNAVAILABLE",
+  "message": "AI provider temporarily unavailable, please retry",
+  "details": {
+    "retryAfterSeconds": 30
+  }
+}
+```
