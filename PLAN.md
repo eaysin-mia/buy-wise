@@ -8,14 +8,15 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 
 ## Phase 0: Monorepo Foundation & Auth Setup
 
-- [ ] Initialize Turborepo with `pnpm` workspaces (`apps/web`, `apps/api`, `packages/dtos`, `packages/typescript-config`).
+- [ ] Initialize Turborepo with `pnpm` workspaces (`apps/web`, `apps/api`, `packages/dtos`, `packages/ui`, `packages/typescript-config`).
 - [ ] Configure `packages/dtos` (`@buywise/dtos`) with subpath exports (`common/`, `<module>/`), base Zod schemas, `z.infer` DTO types, error codes, and currency/minor-unit helpers.
 - [ ] Scaffold `apps/api` with NestJS 12 (`modules/`, `infra/`, `system/`, `seed/`).
 - [ ] Configure `infra/` (MongoDB/Mongoose connection, `withTransaction()`, `AuthGuard`, global exception filter, Mongo-backed rate-limit middleware, env validation via Zod).
 - [ ] Configure CORS in `main.ts`: `app.enableCors({ origin: process.env.WEB_ORIGIN, credentials: true })`.
 - [ ] **Better Auth Native Mount:** Follow ARCHITECTURE.md §3 exactly — mount `toNodeHandler(auth)` from `better-auth/node` on the raw Express instance in `main.ts` (`bodyParser: false` + re-enable `express.json()` after), implement `@Session()`, `@Public()`, `@OptionalAuth()` guards in `infra/`, `admin` + `anonymous` plugins.
 - [ ] Configure dev-mode email verification logger (logs magic links to console; Brevo/Resend in production).
-- [ ] Scaffold `apps/web` with Next.js 16 App Router, React 19, Tailwind CSS v4, shadcn/ui (`apps/web/{app,features,components,hooks,lib,utils,constants}`).
+- [ ] Scaffold `apps/web` with Next.js 16 App Router, React 19, Tailwind CSS v4, wired to `@workspace/ui` (`packages/ui`, shadcn/ui `base-nova` / Base UI, `@workspace/ui/globals.css`).
+- [ ] Apply BuyWise domain design tokens (`--kind-*`, `--price-*`, `--fresh`, `--aging`, `--stale`) in `packages/ui/src/styles/globals.css` (and apply shadcn theme generator preset when ready via `pnpm dlx shadcn@latest apply <code> --only theme,font` in `packages/ui`).
 - [ ] Define `apps/web/constants/api-routes.ts` and `apps/web/constants/app-routes.ts` as single sources of truth for all API and frontend routes.
 - [ ] Set up `lib/api-server.ts` (`server-only`), `lib/api-client.ts`, `lib/query-client.ts` + TanStack Query v5 (`features/<module>/{api.ts,queries.ts}`) in `apps/web`.
 - [ ] Add Next.js security headers in `next.config.ts` (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).

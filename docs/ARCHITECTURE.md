@@ -14,7 +14,8 @@ Modular monolith on a zero-cost stack. See also:
 | Layer                             | Choice                                                                                                   | Notes                                                                                                     |
 | :-------------------------------- | :------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | **Monorepo**                      | Turborepo `2.11+` + `pnpm`                                                                               | `Node.js 22.12+`                                                                                          |
-| **Frontend (`apps/web`)**         | Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `4.3.x`, shadcn/ui                               | Uses `proxy.ts` (`getSessionCookie` from `better-auth/cookies`). TanStack Query for client state/polling. |
+| **Frontend (`apps/web`)**         | Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `4.3.x`, `@workspace/ui`                         | Uses `proxy.ts` (`getSessionCookie` from `better-auth/cookies`). TanStack Query for client state/polling. |
+| **Shared UI (`packages/ui`)**     | `@workspace/ui` (shadcn/ui `base-nova` / Base UI, ReUI, Better Auth UI)                                  | Shared UI primitives (`@workspace/ui/components/*`), `cn()` (`@workspace/ui/lib/utils`), and Tailwind v4 theme tokens (`@workspace/ui/globals.css`). |
 | **Backend (`apps/api`)**          | NestJS `12.6.x` (ESM, Express), Mongoose                                                                 | `ZodValidationPipe` with `@buywise/dtos`. Vitest + oxlint.                                                |
 | **Shared DTOs (`packages/dtos`)** | `@buywise/dtos` (Zod + `z.infer`)                                                                        | Subpath exports (`@buywise/dtos/common`, `@buywise/dtos/<module>`). Never `class-validator`.              |
 | **Database**                      | MongoDB `8.0` (Atlas Free M0) · `mongodb` driver `7.9.x`                                                 | 3-node replica set (`withTransaction()` supported). No Redis, no BullMQ.                                  |
@@ -117,7 +118,7 @@ buy-wise/
 │  │  ├── app/                 # Routes, layouts, loading.tsx, error.tsx
 │  │  ├── proxy.ts             # Next.js 16 optimistic auth gating (getSessionCookie)
 │  │  ├── features/<module>/   # api.ts (DTO-validated), queries.ts (key factory + queryOptions + hooks), components/
-│  │  ├── components/          # Common UI primitives (shadcn/ui) & layout components
+│  │  ├── components/          # Domain UI & layout components (imports primitives from @workspace/ui)
 │  │  ├── hooks/               # Common client hooks
 │  │  ├── lib/                 # Infrastructure & clients: api-client.ts, api-server.ts ("server-only"), query-client.ts, auth-client.ts
 │  │  ├── utils/               # Pure stateless helpers (formatting, cn, etc.)
@@ -147,6 +148,7 @@ buy-wise/
 │  │  └─ src/
 │  │     ├── common/                      # pagination.dto.ts, error-codes.ts
 │  │     └── <module>/                    # <action>.dto.ts, index.ts
+│  ├─ ui/                                 # @workspace/ui: shadcn/ui (base-nova/Base UI), ReUI, Better Auth UI, globals.css theme tokens
 │  └─ typescript-config/                  # Shared tsconfig bases
 └─ docs/
 ```
@@ -155,6 +157,7 @@ buy-wise/
 
 - **Keep it lean:** No speculative folders, empty directories, abstract base repositories, or in-process event buses unless required.
 - **`packages/dtos` (`@buywise/dtos`):** Zod schemas + `z.infer` types, enums, error codes with subpath exports (`@buywise/dtos/<module>`). **Forbidden:** Mongoose/MongoDB models, `ObjectId`, NestJS/Next.js imports, secrets, or business logic.
+- **`packages/ui` (`@workspace/ui`):** Shared shadcn/ui (`base-nova` / Base UI), ReUI, Better Auth UI, and chat primitives plus Tailwind v4 CSS variables in `src/styles/globals.css`. Theme updates from shadcn theme generator (`pnpm dlx shadcn@latest apply <code> --only theme,font`) target `packages/ui`. **Forbidden:** App-specific business logic, API calls, or Mongoose/NestJS imports.
 - **`apps/web`:**
   - `constants/api-routes.ts` and `constants/app-routes.ts` are the single source of truth for all backend endpoints and frontend routes—never hardcode raw path strings in `proxy.ts`, `api-server.ts`, `api-client.ts`, `<Link>`, `redirect()`, or hooks.
   - **Forbidden:** Mongoose models, direct MongoDB connections, or backend domain/transaction logic.

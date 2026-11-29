@@ -1,6 +1,6 @@
 # BuyWise — Design System & UI Specification (`docs/DESIGN.md`)
 
-Single source of truth for UI tokens, components (`apps/web/components/`, `apps/web/features/`), page routes (`apps/web/app/`), and accessibility rules.
+Single source of truth for UI tokens (`packages/ui/src/styles/globals.css`), shared UI primitives (`@workspace/ui`), domain components (`apps/web/components/`, `apps/web/features/`), page routes (`apps/web/app/`), and accessibility rules.
 
 ---
 
@@ -9,13 +9,13 @@ Single source of truth for UI tokens, components (`apps/web/components/`, `apps/
 | Layer          | Choice                                 | Notes                                                                                                      |
 | :------------- | :------------------------------------- | :--------------------------------------------------------------------------------------------------------- |
 | **Styling**    | Tailwind CSS v4 (`4.3.x`)              | CSS-first `@theme` config in `apps/web`; no `tailwind.config.js`.                                          |
-| **Components** | shadcn/ui (`apps/web/components/`) | Installed directly into `apps/web`; feature-specific UI lives in `apps/web/features/<module>/`.        |
-| **Primitives** | Base UI or Radix UI                    | Pick one via `shadcn init`; `style`, `iconLibrary`, and `baseColor` defined in `apps/web/components.json`. |
+| **Components** | `@workspace/ui` (`packages/ui`) + `apps/web` | Base shadcn/ui, ReUI, Better Auth UI, and chat primitives live in `packages/ui/src/components/` (`@workspace/ui/components/*`). Domain components live in `apps/web/components/` and `apps/web/features/<module>/`. |
+| **Primitives** | Base UI (`@base-ui/react`)            | `style: "base-nova"`, `iconLibrary: "lucide"`, `baseColor: "neutral"` in `packages/ui/components.json` and `apps/web/components.json`. Use `render` prop for custom triggers (not `asChild`). |
 | **Icons**      | `lucide-react`                         | `iconLibrary: "lucide"`.                                                                                   |
-| **Charts**     | Recharts (via shadcn chart)            | Used for `PriceHistoryChart`.                                                                              |
-| **Forms**      | `react-hook-form` + Zod                | Reuse schemas from `@buywise/dtos`.                                                                        |
-| **Tables**     | TanStack Table                         | Used for comparison, seller listings, and admin views.                                                     |
-| **Dark Mode**  | `.dark` class + CSS variables          | `cssVariables: true` in `components.json`.                                                                 |
+| **Charts**     | Recharts (via `@workspace/ui/components/chart`) | Used for `PriceHistoryChart`.                                                                              |
+| **Forms**      | `react-hook-form` + Zod + `Field`      | Reuse schemas from `@buywise/dtos`; compose forms with `FieldGroup` / `Field` from `@workspace/ui/components/field`. |
+| **Tables**     | TanStack Table (`@tanstack/react-table`) | Used for comparison, seller listings, and admin views (with `@workspace/ui/components/table` / `data-grid`). |
+| **Dark Mode**  | `.dark` class + CSS variables          | `cssVariables: true` in `components.json`; `ThemeProvider` in `apps/web` + tokens in `packages/ui/src/styles/globals.css`. |
 | **Data Fetching** | `lib/api-client.ts` · `lib/api-server.ts` · `lib/query-client.ts` | `api-client.ts` for Client Components (same-origin rewrites); `api-server.ts` (`server-only`) for Server Components. `features/<module>/{api.ts,queries.ts}` holds Zod-validated fetch functions and TanStack Query v5 `queryOptions()` + hooks. |
 
 ---
@@ -32,9 +32,12 @@ Single source of truth for UI tokens, components (`apps/web/components/`, `apps/
 
 ---
 
-## 3. Design Tokens
+## 3. Design Tokens & Theming
 
-Defined once in `apps/web/app/globals.css` as Tailwind v4 `@theme` variables (light + `.dark`). Use semantic tokens only—never raw colors in components.
+Defined once in `packages/ui/src/styles/globals.css` (exported as `@workspace/ui/globals.css` and imported in `apps/web/app/layout.tsx`) as Tailwind v4 `@theme inline` + `:root` / `.dark` CSS variables. Use semantic tokens only—never raw colors in components.
+
+- **Shadcn Theme Generator:** Base theme variables (`--background`, `--foreground`, `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive`, `--success`, `--warning`, `--info`, `--border`, `--input`, `--ring`, `--radius`, `--chart-1..5`, `--sidebar-*`) live in `packages/ui/src/styles/globals.css`. Updating the theme later via the shadcn theme generator (or `pnpm dlx shadcn@latest apply <code> --only theme,font` in `packages/ui`) updates all apps without modifying components.
+- **BuyWise Domain Tokens:** Extend `:root`, `.dark`, and `@theme inline` in `packages/ui/src/styles/globals.css` with the domain tokens below:
 
 | Group                | Tokens                                                                                                            |
 | :------------------- | :---------------------------------------------------------------------------------------------------------------- |
@@ -59,11 +62,11 @@ _Rule:_ Color must never be the sole indicator—always pair status colors with 
 
 ---
 
-## 5. Component Inventory (`apps/web/components/` & `features/`)
+## 5. Component Inventory (`@workspace/ui`, `apps/web/components/` & `features/`)
 
-### Base shadcn/ui Primitives
+### Base `@workspace/ui` Primitives (`packages/ui/src/components/`)
 
-`Button`, `Input`, `Textarea`, `Select`, `Checkbox`, `Switch`, `Slider`, `Tabs`, `Accordion`, `Card`, `Badge`, `Dialog`, `Sheet`, `Popover`, `Tooltip`, `DropdownMenu`, `Table`, `Skeleton`, `Progress`, `Alert`, `Sonner`, `Pagination`, `Breadcrumb`, `Command`.
+Already installed in `@workspace/ui` (`base-nova` / Base UI): `Button`, `Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `Slider`, `ToggleGroup`, `Field` (`FieldGroup`, `FieldLabel`, `FieldDescription`), `Tabs`, `Accordion`, `Card`, `Badge`, `Dialog`, `Sheet`, `Popover`, `Tooltip`, `DropdownMenu`, `Table`, `DataGrid`, `Skeleton`, `Spinner`, `Progress`, `Alert`, `AlertDialog`, `Empty`, `Toast` / `Sonner`, `Pagination`, `Breadcrumb`, `Command`, `Chart`, plus chat primitives (`MessageScroller`, `Message`, `Bubble`) and Better Auth UI (`auth/*`). Add new primitives to `packages/ui` via `pnpm dlx shadcn@latest add <component>` from `packages/ui`.
 
 ### Domain Components
 
@@ -94,7 +97,7 @@ Each maps directly to DTO types in `@buywise/dtos`:
 | `VerdictBanner`                                | `ReportVerdict`                   | Four verdict states, always paired with trade-off list.                                                                          |
 | `ResearchProgress`                             | `researchSession.stages`          | Stage checklist (`PENDING`, `RUNNING`, `DONE`, `SKIPPED`, `FAILED`); polls `GET /v1/research/:id` every 2s. Initial skeleton: all stages show `PENDING` with `Skeleton` placeholders; first `RUNNING` stage shows a spinner. First load while session is `QUEUED` renders full stage-checklist skeleton. |
 | `ReportView`                                   | `researchReport.sections`         | Renders sections by `ReportSectionKey`; marks claims lacking evidence as `UNVERIFIED`.                                           |
-| `ResearchChat`                                 | `researchMessage[]` (role, content, evidenceIds) | Follow-up Q&A panel on `/research/[id]`. `USER` messages right-aligned; `ASSISTANT` messages left-aligned with inline `EvidenceChip`s per `evidenceId`. `ClaimKindBadge` on `AI_DERIVED` claims. `Skeleton` while awaiting response. `RateLimitedState` when quota exceeded. Empty state: "Ask a follow-up question about this research." Never shows raw LLM output without evidence grounding. |
+| `ResearchChat`                                 | `researchMessage[]` (role, content, evidenceIds) | Follow-up Q&A panel on `/research/[id]` composed with `@workspace/ui` chat primitives (`MessageScroller`, `Message`, `Bubble`). `USER` messages right-aligned; `ASSISTANT` messages left-aligned with inline `EvidenceChip`s per `evidenceId`. `ClaimKindBadge` on `AI_DERIVED` claims. `Skeleton` while awaiting response. `RateLimitedState` when quota exceeded. Empty state: "Ask a follow-up question about this research." Never shows raw LLM output without evidence grounding. |
 | `AlertForm`                                    | `priceAlert`                      | Type, basis, target/percent, sellers, conditions, mode, cooldown (Phase 2).                                                      |
 | `PreferenceForm`                               | `userPreference`                  | Importance levels, premium preference, preferred/avoided brands (Phase 2).                                                       |
 | `AffiliateDisclosure`                          | `source.affiliate.disclosureText` | Inline + page-level disclosure.                                                                                                  |

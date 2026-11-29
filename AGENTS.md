@@ -20,7 +20,7 @@ Do not load all documentation at once. Consult dedicated files only when working
 ## 2. Tech Stack & Versions
 
 - **Monorepo:** Turborepo `2.11+` with `pnpm` workspaces · Node.js `22.12+`
-- **Frontend (`apps/web`):** Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `v4.3.x`, shadcn/ui
+- **Frontend (`apps/web`):** Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `v4.3.x`, `@workspace/ui` (`packages/ui`, shadcn/ui `base-nova` / Base UI)
 - **Backend (`apps/api`):** NestJS `12.6.x` (ESM, Express), Mongoose, Vitest, oxlint
 - **Database:** MongoDB `8.0` (Atlas Free M0 replica set). No Redis, no BullMQ. Standard collection for `priceObservation` (TTL index, Atlas M0 safe).
 - **Authentication:** Better Auth `1.7.28` with `@better-auth/mongo-adapter` (`admin` + `anonymous` plugins). Native `toNodeHandler(auth)` mount in NestJS — do **not** use `@thallesp/nestjs-better-auth`.
@@ -39,6 +39,7 @@ buy-wise/
 │  └─ api/                 # NestJS 12 (modules/<module>/{domain,repositories}, infra/, system/, seed/)
 ├─ packages/
 │  ├─ dtos/                # @buywise/dtos: Zod schemas, inferred DTO types, enums, error codes
+│  ├─ ui/                  # @workspace/ui: shadcn/ui (base-nova / Base UI), ReUI, Better Auth UI, globals.css theme tokens
 │  └─ typescript-config/   # @buywise/typescript-config: shared tsconfig bases
 ├─ docs/                   # Blueprint specifications (PRD, ARCHITECTURE, DATA_MODEL, API_SPEC, DESIGN)
 ├─ AGENTS.md               # Universal agent rules (this file)
