@@ -397,7 +397,7 @@ AlertStatusReason =
 // ── Research ───────────────────────────────────────
 ResearchMode = PRODUCT | COMPARE | REQUIREMENTS | ALTERNATIVES | DEEP;
 QueryInputType =
-  PRODUCT_NAME | MODEL_NUMBER | URL | NATURAL_LANGUAGE | CATEGORY | IMAGE;
+  PRODUCT_NAME | MODEL_NUMBER | URL | NATURAL_LANGUAGE | CATEGORY | IMAGE; // IMAGE: Phase 3 only — do not implement in MVP or Phase 2
 ResearchStatus = QUEUED | RUNNING | PARTIAL | COMPLETED | FAILED | CANCELLED;
 ResearchStage =
   IDENTIFY_PRODUCT |
@@ -996,6 +996,8 @@ Indexes: `{userId:1}` unique
 
 Unset means "no preference". Don't fill defaults, or the personalization will claim things the user never said.
 
+> **Phase 2 enforcement:** `notifications.webPush` must be validated as `false` on write by `ZodValidationPipe` in Phase 2 — the `WEB_PUSH` channel and `pushSubscription` collection do not exist yet (Phase 3). Never silently ignore a `webPush: true` write; reject it with a `422`.
+
 ### 4.24 `savedProduct` (Phase 2)
 
 ```ts
@@ -1055,6 +1057,8 @@ Don't copy the user's email here. Read it from Better Auth at send time. Stop se
 ```ts
 { _id, userId: string,                                     // anonymous users included
   mode: ResearchMode, inputType: QueryInputType, rawInput: string,   // ≤ 2000 chars
+  isShared: boolean,                                         // false by default; user opts in to share
+  shareToken?: string,                                       // URL-safe random token; unique index; only set when isShared = true
   intent: {
     categoryId?: ObjectId, categoryText?: string, brandIds: ObjectId[], productIds: ObjectId[], variantIds: ObjectId[],
     budget?: { minMinor?: Minor; maxMinor?: Minor; currency: string },
@@ -1072,7 +1076,7 @@ Don't copy the user's email here. Read it from Better Auth at send time. Stop se
   startedAt?: Date, completedAt?: Date, createdAt, updatedAt }
 ```
 
-Indexes: `{userId:1, createdAt:-1}` · `{status:1, updatedAt:1}` (reaper for stuck sessions) · `{productIds:1}`
+Indexes: `{userId:1, createdAt:-1}` · `{status:1, updatedAt:1}` (reaper for stuck sessions) · `{productIds:1}` · `{shareToken:1}` (unique, partial `{shareToken:{$exists:true}}`)
 
 `stages` drives the progress UI from PRD §3.4. A reaper marks sessions `FAILED` when `RUNNING` and `updatedAt` is older than your timeout.
 
@@ -1110,6 +1114,7 @@ Hallucination guard (PRD §4), enforced at write time:
 - Prices, specs, review counts and warranty terms in the report must come from structured data or `priceSnapshot`, not from the model's prose.
 - `SOURCES` is built at read time from the evidence referenced in claims; it isn't stored.
 - Past `staleAfter` the UI warns and offers a refresh.
+- **`schemaVersion` compatibility:** When `schemaVersion` on a stored report does not match the current application version, the UI must show a stale banner ("This report was generated with an older format") and offer a regenerate action. Never attempt to auto-migrate old report data in place. Old reports remain readable as-is for the evidence record.
 
 ### 4.30 `ingestionRun`
 
@@ -1247,7 +1252,7 @@ The fast-growing collections are `priceObservation`, `review`, `evidence` and `e
 
 **Phase 2 (PRD §6):** `communityPost`, `issueCluster`, `warrantyTerm`, `ownershipCostItem`, `userPreference`, `savedProduct`, `priceAlert`, `notification`.
 
-**Not built (PRD non-goals / Phase 3):** `pushSubscription` collection + VAPID keys (WEB_PUSH channel), fake-review detection, seller trust scoring beyond `seller.trust`, purchase history, browser extension tables, payments, affiliate click tracking.
+**Not built (PRD non-goals / Phase 3):** `pushSubscription` collection + VAPID keys (`WEB_PUSH` channel — Phase 3 schema stub: `{ _id, userId: string, endpoint: string, keys: { p256dh: string; auth: string }, createdAt }`), fake-review detection, seller trust scoring beyond `seller.trust`, purchase history, browser extension tables, payments, affiliate click tracking.
 
 ---
 

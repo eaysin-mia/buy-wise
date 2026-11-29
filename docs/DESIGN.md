@@ -16,6 +16,7 @@ Single source of truth for UI tokens, components (`apps/web/components/`, `apps/
 | **Forms**      | `react-hook-form` + Zod                | Reuse schemas from `@buywise/dtos`.                                                                        |
 | **Tables**     | TanStack Table                         | Used for comparison, seller listings, and admin views.                                                     |
 | **Dark Mode**  | `.dark` class + CSS variables          | `cssVariables: true` in `components.json`.                                                                 |
+| **Data Fetching** | `lib/api-client.ts` · `lib/api-server.ts` · `lib/query-client.ts` | `api-client.ts` for Client Components (same-origin rewrites); `api-server.ts` (`server-only`) for Server Components. `features/<module>/{api.ts,queries.ts}` holds Zod-validated fetch functions and TanStack Query v5 `queryOptions()` + hooks. |
 
 ---
 
@@ -74,7 +75,7 @@ Each maps directly to DTO types in `@buywise/dtos`:
 | `FreshnessStamp`                               | `lastCheckedAt`                   | Relative age; color shifts across fresh/aging/stale thresholds; warns when stale.                                                |
 | `PriceStatusBadge`                             | `PriceStatus`                     | `AT_HISTORICAL_LOW`, `NEAR_LOW`, `TYPICAL`, `ABOVE_TYPICAL`; `INSUFFICIENT_DATA` → `"Not enough history yet"`.                   |
 | `PriceBlock`                                   | `variantPriceSummary`             | Lowest price, seller, 7d/30d/90d change %, `PriceStatusBadge`, `FreshnessStamp`.                                                 |
-| `PriceHistoryChart`                            | `priceDaily[]`                    | Recharts line chart, range switcher (`30d`, `90d`, `365d`, `all`), handles data gaps, hover shows seller & date.                 |
+| `PriceHistoryChart`                            | `priceDaily[]`                    | Recharts line chart, range switcher (`30d`, `90d`, `365d`, `all`), handles data gaps, hover shows seller & date. When `variantPriceSummary.status = INSUFFICIENT_DATA`, renders `UnverifiedNote` ("Not enough price history yet") instead of an empty chart. |
 | `SellerTable`                                  | `listing[]`                       | Sort by price or total; condition/seller-type chips; `ListingFlag` badges; affiliate disclosure; "Visit" links to `/v1/out/:id`. |
 | `ListingFlag`                                  | `ListingFlag + FlagSeverity`      | Icon, short label, tooltip detail. Neutral wording ("check this"), never "scam".                                                 |
 | `VariantPicker`                                | `variant.options`                 | Option selectors with unavailable combinations disabled.                                                                         |
@@ -91,8 +92,9 @@ Each maps directly to DTO types in `@buywise/dtos`:
 | `AlternativeCard`                              | `productRelationship`             | `PricePosition` badge, price delta, similarities, differences, trade-offs.                                                       |
 | `FitCard`                                      | `researchReport.fit[]`            | Passed requirements (✓) and trade-offs (✗) with `EvidenceChip`s.                                                                 |
 | `VerdictBanner`                                | `ReportVerdict`                   | Four verdict states, always paired with trade-off list.                                                                          |
-| `ResearchProgress`                             | `researchSession.stages`          | Stage checklist (`PENDING`, `RUNNING`, `DONE`, `SKIPPED`, `FAILED`); polls `GET /v1/research/:id` every 2s.                      |
+| `ResearchProgress`                             | `researchSession.stages`          | Stage checklist (`PENDING`, `RUNNING`, `DONE`, `SKIPPED`, `FAILED`); polls `GET /v1/research/:id` every 2s. Initial skeleton: all stages show `PENDING` with `Skeleton` placeholders; first `RUNNING` stage shows a spinner. First load while session is `QUEUED` renders full stage-checklist skeleton. |
 | `ReportView`                                   | `researchReport.sections`         | Renders sections by `ReportSectionKey`; marks claims lacking evidence as `UNVERIFIED`.                                           |
+| `ResearchChat`                                 | `researchMessage[]` (role, content, evidenceIds) | Follow-up Q&A panel on `/research/[id]`. `USER` messages right-aligned; `ASSISTANT` messages left-aligned with inline `EvidenceChip`s per `evidenceId`. `ClaimKindBadge` on `AI_DERIVED` claims. `Skeleton` while awaiting response. `RateLimitedState` when quota exceeded. Empty state: "Ask a follow-up question about this research." Never shows raw LLM output without evidence grounding. |
 | `AlertForm`                                    | `priceAlert`                      | Type, basis, target/percent, sellers, conditions, mode, cooldown (Phase 2).                                                      |
 | `PreferenceForm`                               | `userPreference`                  | Importance levels, premium preference, preferred/avoided brands (Phase 2).                                                       |
 | `AffiliateDisclosure`                          | `source.affiliate.disclosureText` | Inline + page-level disclosure.                                                                                                  |
@@ -116,7 +118,7 @@ All route paths and dynamic builders (e.g., `APP_ROUTES.product(slug)`) must be 
 | `/watchlist`                                                | Saved/tracked products, active alerts, recent price changes (Phase 2).                                               |
 | `/account`                                                  | Preferences, notification settings, active sessions, account deletion (Phase 2).                                     |
 | `/account/notifications`                                    | In-app notification inbox; mark read/read-all (Phase 2).                                                             |
-| `/sign-in`, `/sign-up`, `/forgot-password`, `/verify-email` | Better Auth UI forms.                                                                                                |
+| `/sign-in`, `/sign-up`, `/forgot-password`, `/verify-email` | Better Auth UI forms. After sign-in or sign-up, redirect to the last active research session (`/research/[id]`) if one exists in the session context; otherwise redirect to `/`. |
 | `/admin/...`                                                | Match review queue, catalog CRUD, sources, ingestion runs, audit log, metrics, storage (`EDITOR`/`ADMIN`).           |
 
 ---
@@ -128,3 +130,14 @@ All route paths and dynamic builders (e.g., `APP_ROUTES.product(slug)`) must be 
 - Respect `prefers-reduced-motion`.
 - Verify WCAG contrast for all status/evidence tokens in both light and `.dark` themes.
 - Every list and chart must implement loading (`Skeleton`), empty, error, and stale states.
+- **Unsupported category empty state:** When a search returns no results because the category is not yet supported, render `EmptyState` with copy: "We're focusing on Smartphones, Laptops, and Audio for now. More categories coming soon." Never show a blank page or generic "no results".
+- **Comparison basket:** Comparison state is managed entirely via URL query params (`/compare?variantIds=a,b,c`). Maximum 3 variants. Each product page (`/p/[slug]`) shows an "Add to Compare" button that appends `variantId` to the URL. The `VariantPicker` on the compare page allows swapping a slot. No localStorage or sessionStorage used for comparison state.
+
+---
+
+## 8. SEO & Crawling
+
+- **Sitemap:** Generate a dynamic `sitemap.xml` at `/sitemap.xml` listing all `ACTIVE` products (`/p/[slug]`), categories (`/search?category=...`), and alternatives pages (`/alternatives/[slug]`). Exclude `/admin/*`, `/api/*`, `/internal/*`, `/research/*`, `/account/*`, `/watchlist`.
+- **`robots.txt`:** Allow all public product and search pages; disallow `/admin/`, `/api/`, `/internal/`, `/research/`, `/account/`, `/watchlist/`.
+- **Canonical tags:** Every product page sets `<link rel="canonical" href="/p/[canonical-slug]" />`. When `GET /v1/products/:idOrSlug` returns `{ redirectTo }` (merged product), the page performs a `301` redirect server-side to the new slug before rendering.
+- **Structured data:** Product pages include JSON-LD `Product` schema with name, brand, description, image, and offers (from `listing[]`) where `listing.isAffiliate` disclosures are reflected.

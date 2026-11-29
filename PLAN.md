@@ -2,6 +2,8 @@
 
 This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[x]` as each atomic unit of work is complete.
 
+> **Phase mapping to PRD §6 release scope:** Phases 0–4 together constitute the **MVP**. Phase 5 is **PRD Phase 2** (Alerts, Watchlist, Preferences). Phase 6 is **PRD Phase 3 / Hardening** (future: `WEB_PUSH`, browser extension, image search, etc.). The word "Phase" in this file refers to implementation order, not PRD release tiers.
+
 ---
 
 ## Phase 0: Monorepo Foundation & Auth Setup
@@ -80,7 +82,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 
 ## Phase 4: Frontend Application (`apps/web`)
 
-- [ ] Configure `proxy.ts`, `api-server.ts`, and `api-client.ts` to communicate with `apps/api` (`API_URL` / `/api/*` and `/v1/*` rewrites).
+- [ ] Configure `proxy.ts`, `lib/api-server.ts`, and `lib/api-client.ts` to communicate with `apps/api` (`API_URL` / `/api/*` and `/v1/*` rewrites).
 - [ ] Build UI components in `apps/web/components/` and `apps/web/features/`:
   - [ ] `<Money />`, `<FreshnessStamp />`, `<PriceStatusBadge />`, `<PriceBlock />`.
   - [ ] `<SpecConflict />`, `<ClaimKindBadge />`, `<EvidenceChip />`, `<UnverifiedNote />`.

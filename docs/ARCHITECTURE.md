@@ -51,6 +51,7 @@ MongoDB Atlas Free (M0)
   - `features/<module>/queries.ts` defines a Query Key Factory, TanStack Query v5 `queryOptions()` (shared between Server `prefetchQuery` and Client `useQuery`), and custom `useQuery`/`useMutation` hooks consumed by JSX. Types flow automatically from `api.ts` without duplicating DTOs in hooks.
 - **Guest research:** First research request triggers `authClient.signIn.anonymous()`, creating a real Better Auth user with `isAnonymous = true`.
 - **Client IP forwarding:** Set `advanced.ipAddress.ipAddressHeaders` / `trustedProxies` to the real proxy header (`x-real-ip` vs `x-forwarded-for` — verify on Vercel → Cloud Run deploy).
+- **Affiliate redirect exception (`/v1/out/:id`):** This endpoint returns a `302` to an external seller URL. It must be proxied as a **pass-through** rewrite in `next.config.ts` (not intercepted by Next.js server rendering), so the browser follows the backend `302` directly to the external URL. Configure the rewrite with `has` or ensure it precedes any catch-all rewrite.
 
 ---
 
@@ -89,6 +90,7 @@ async function bootstrap() {
 - In `apps/web/proxy.ts`, check cookie existence via `getSessionCookie(request)` from `better-auth/cookies` for optimistic route gating; enforce real auth in Server Components/API.
 - **Dev email:** When `NODE_ENV=development`, log verification/reset links to console; switch to Brevo/Resend in production.
 - **Security headers (`next.config.ts`):** Add `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`.
+- **Production CORS checklist (Vercel → Cloud Run):** Confirm `Set-Cookie` from Cloud Run uses `SameSite=None; Secure` (cross-site cookies). Set `trustedOrigins` in Better Auth config to the deployed Vercel web domain. Verify `credentials: "include"` is set on all `api-client.ts` calls. Test with `curl -I` from the Vercel domain after first production deploy.
 
 ---
 
@@ -251,3 +253,12 @@ export interface LlmProvider {
 | **Atlas Search Indexes**  | 3 total                                             | Reserve for: (1) `product.searchText`, (2) `embedding.vector`, (3) spare.                                                                                                                     |
 | **Cloud Run CPU**         | 180k vCPU-s / month                                 | Keep `tick` at 10-min intervals with 30–45s cap; set `--max-instances` and billing alerts.                                                                                                    |
 | **Vercel Hobby**          | Non-commercial only                                 | Move `apps/web` to Vercel Pro / Netlify / Cloud Run before enabling affiliate links or paid tiers.                                                                                            |
+
+---
+
+## 10. SEO & Crawling
+
+- **Sitemap:** A dynamic `sitemap.xml` route in `apps/web/app/sitemap.ts` (Next.js App Router convention) fetches active product and category slugs from `apps/api` at build time (or ISR with `revalidate`). Lists `/p/[slug]`, `/alternatives/[slug]`, `/search?category=[slug]`. Excludes auth, admin, and user-specific routes.
+- **`robots.txt`:** Static `apps/web/public/robots.txt`. Allow: `/`, `/p/*`, `/search`, `/alternatives/*`, `/compare`. Disallow: `/admin`, `/api`, `/internal`, `/research`, `/account`, `/watchlist`.
+- **Canonical tags:** Set `<link rel="canonical" />` in page metadata for all product and category pages. When a `MERGED` product slug is requested, the Server Component detects `{ redirectTo }` from the API and calls `redirect(newSlug, 301)` before rendering.
+- **BuyWise's own `robots.txt` and `SafeFetcher`:** `SafeFetcher` respects external `robots.txt` per `source.policy.respectsRobotsTxt`. BuyWise's own `robots.txt` controls indexing of BuyWise itself (separate concern).
