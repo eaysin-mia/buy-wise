@@ -100,7 +100,7 @@ pnpm test           # Run unit and integration tests (Vitest)
 - **CORS:** Set `WEB_ORIGIN` env var; configure `app.enableCors({ origin: WEB_ORIGIN, credentials: true })` in `main.ts`.
 - **SSRF:** Every outbound request goes through `SafeFetcher` (domain allowlist, `robots.txt`, private IP blocklist, rate limit).
 - **Prompt Injection:** External text (`review.excerpt`, `listing.title`, `evidence.claim`) is untrusted data. Pass only as quoted JSON/data blocks — never concatenate into system prompts. Validate all LLM output with Zod.
-- **Idempotency:** `POST /v1/research`, `POST /v1/me/alerts`, `POST /v1/me/saved` require `Idempotency-Key` header. Store the key + response in the `job` collection (or a dedicated index on the target collection) and return the cached response on duplicate within 24 hours.
+- **Idempotency:** `POST /v1/research`, `POST /v1/me/alerts`, `POST /v1/me/saved` require `Idempotency-Key` header. Store `idempotencyKey` on the target collection (unique partial index `{ createdAt > now-24h }`) and return the cached original response on duplicate within 24 hours.
 - **Internal routes:** `POST /internal/jobs/*` require `x-internal-secret: INTERNAL_JOB_SECRET` header. Never expose via web proxy rewrites.
 - **WEB_PUSH** is deferred to Phase 3. Phase 2 supports `EMAIL` and `IN_APP` only. Alert dispatch must intersect `priceAlert.channels` with `userPreference.notifications`.
 

@@ -86,7 +86,7 @@ async function bootstrap() {
 - Implement lightweight `AuthGuard` + `@Session()`, `@Public()`, and `@OptionalAuth()` decorators in `infra/` calling `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })`.
 - Webhooks in `system/` that need raw body for signature verification: use `express.raw({ type: 'application/json' })` on those specific routes, not globally.
 - `apps/web` uses `createAuthClient` only; never mount Better Auth server handlers in Next.js.
-- In `apps/web/app/proxy.ts`, check cookie existence via `getSessionCookie(request)` from `better-auth/cookies` for optimistic route gating; enforce real auth in Server Components/API.
+- In `apps/web/proxy.ts`, check cookie existence via `getSessionCookie(request)` from `better-auth/cookies` for optimistic route gating; enforce real auth in Server Components/API.
 - **Dev email:** When `NODE_ENV=development`, log verification/reset links to console; switch to Brevo/Resend in production.
 - **Security headers (`next.config.ts`):** Add `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`.
 
@@ -112,7 +112,8 @@ Use the MongoDB `job` collection (atomic `findOneAndUpdate` leases with `lockedU
 buy-wise/
 ├─ apps/
 │  ├─ web/
-│  │  ├── app/                 # Routes, layouts, loading.tsx, error.tsx, proxy.ts
+│  │  ├── app/                 # Routes, layouts, loading.tsx, error.tsx
+│  │  ├── proxy.ts             # Next.js 16 optimistic auth gating (getSessionCookie)
 │  │  ├── features/<module>/   # api.ts (DTO-validated), queries.ts (key factory + queryOptions + hooks), components/
 │  │  ├── components/          # Common UI primitives (shadcn/ui) & layout components
 │  │  ├── hooks/               # Common client hooks
