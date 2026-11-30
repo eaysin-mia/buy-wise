@@ -17,6 +17,7 @@ export const QueryInputTypeSchema = z.enum([
 export type QueryInputType = z.infer<typeof QueryInputTypeSchema>
 
 export const ResearchStatusSchema = z.enum([
+  "NEEDS_CLARIFICATION",
   "QUEUED",
   "RUNNING",
   "PARTIAL",

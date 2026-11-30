@@ -92,20 +92,20 @@ Extra indexes I'd add on these (the adapter does not create them). Before adding
 ```js
 db.session.createIndex(
   { expiresAt: 1 },
-  { expireAfterSeconds: 0, name: "session_expiresAt_ttl" },
-);
+  { expireAfterSeconds: 0, name: "session_expiresAt_ttl" }
+)
 db.verification.createIndex(
   { expiresAt: 1 },
-  { expireAfterSeconds: 0, name: "verification_expiresAt_ttl" },
-);
+  { expireAfterSeconds: 0, name: "verification_expiresAt_ttl" }
+)
 db.account.createIndex(
   { providerId: 1, accountId: 1 },
-  { unique: true, name: "account_provider_accountId_uidx" },
-);
+  { unique: true, name: "account_provider_accountId_uidx" }
+)
 db.user.createIndex(
   { isAnonymous: 1, createdAt: 1 },
-  { name: "user_anonymous_createdAt_idx" },
-);
+  { name: "user_anonymous_createdAt_idx" }
+)
 ```
 
 ### 1.3 The user id rule
@@ -199,7 +199,7 @@ Rules:
 | Money            | Integer minor units (`priceMinor`, Int64) plus ISO 4217 `currency`. No floats. Exponents (BDT 2, JPY 0, KWD 3) live in code. No stored FX conversion; compare within one currency. |
 | Country          | ISO 3166-1 alpha-2, uppercase (`BD`, `US`). Empty array on a source means global.                                                                                                  |
 | Language         | ISO 639-1 lowercase.                                                                                                                                                               |
-| Enums            | Strings, `UPPER_SNAKE`, defined in `@buywise/dtos` (Zod), validated by Mongoose schemas and `StandardSchemaValidationPipe`. Exception: Better Auth roles are lowercase. |
+| Enums            | Strings, `UPPER_SNAKE`, defined in `@buywise/dtos` (Zod), validated by Mongoose schemas and `StandardSchemaValidationPipe`. Exception: Better Auth roles are lowercase.            |
 | Mapper rule      | Every repository passes raw Mongoose/BSON docs through `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.                                                  |
 | Deletion         | Catalog data: `status` (`ARCHIVED` / `MERGED`), never hard delete. User data: hard delete.                                                                                         |
 | Merges           | A merged entity keeps its row with `status = MERGED` and `mergedIntoId`, so old URLs, saved items and alerts resolve via redirect.                                                 |
@@ -398,7 +398,14 @@ AlertStatusReason =
 ResearchMode = PRODUCT | COMPARE | REQUIREMENTS | ALTERNATIVES | DEEP;
 QueryInputType =
   PRODUCT_NAME | MODEL_NUMBER | URL | NATURAL_LANGUAGE | CATEGORY | IMAGE; // IMAGE: Phase 3 only — do not implement in MVP or Phase 2
-ResearchStatus = QUEUED | RUNNING | PARTIAL | COMPLETED | FAILED | CANCELLED;
+ResearchStatus =
+  NEEDS_CLARIFICATION |
+  QUEUED |
+  RUNNING |
+  PARTIAL |
+  COMPLETED |
+  FAILED |
+  CANCELLED;
 ResearchStage =
   IDENTIFY_PRODUCT |
   FIND_SELLERS |
@@ -608,6 +615,7 @@ Indexes: `{slug:1}` unique · `{brandId:1, normalizedName:1}` · `{categoryId:1,
 Notes:
 
 - `refresh.lockedUntil` is a lease. When 100 users research the same new product, claim it with one atomic `findOneAndUpdate({_id, $or:[{"refresh.lockedUntil":{$lt:now}}, {"refresh.lockedUntil":{$exists:false}}]}, …)`. Only the winner enqueues ingestion; everyone else subscribes to the result.
+- **Delta-only refresh (constant vs. volatile data):** Before queuing ingestion, check freshness windows (config defaults: `6h` for volatile prices/availability/shipping, `7d` for reviews, `30d` for canonical specs/identity). Fresh stages are marked `SKIPPED` (reused from DB) so only stale volatile data is re-scraped/re-extracted.
 - `releasedAtPrecision` exists because many sources only give a month or a year.
 
 ### 4.5 `productVariant`
@@ -730,12 +738,12 @@ Rules:
 
 ```js
 // Configured as a standard collection for 100% compatibility with MongoDB Atlas Free (M0):
-db.createCollection("priceObservation");
+db.createCollection("priceObservation")
 db.priceObservation.createIndex(
   { observedAt: 1 },
-  { expireAfterSeconds: 31536000 },
-); // 12-month TTL
-db.priceObservation.createIndex({ listingId: 1, observedAt: -1 });
+  { expireAfterSeconds: 31536000 }
+) // 12-month TTL
+db.priceObservation.createIndex({ listingId: 1, observedAt: -1 })
 ```
 
 ```ts
@@ -752,6 +760,10 @@ Rules:
 - **Write only on change** (price, list price, shipping or availability). `listing.lastCheckedAt` proves freshness, so no heartbeat rows. The rollup carries the last known value forward while the listing was `ACTIVE`.
 - `meta` holds only `listingId` on purpose. If a listing is re-matched to a different variant, nothing in this collection is wrong; you rebuild `priceDaily` for the affected variants.
 - Outliers are stored with `isOutlier = true` and excluded from every statistic.
+- **Parse-anomaly & outlier detection (config-driven defaults, evaluated against `listing.current.priceMinor` or `variantPriceSummary` median when available):**
+  - `PRICE_PARSE_ANOMALY`: `priceMinor <= 0`, `< 20%` of baseline (e.g. `৳6,490` read as `6.49`), or `> 500%` of baseline. Stored with `isOutlier = true`, flagged on `listing`, and `listing.current.priceMinor` is **not** updated. **2-check confirmation:** if the next check observes the same price (within `±2%`), accept it as real, update `listing.current`, write a normal `priceObservation`, and clear the flag; if price returns to normal, clear the flag.
+  - `UNUSUALLY_LOW_PRICE`: passes parse sanity (`>= 20%` of baseline) but `< 65%` of `d90.medianMinor` (or active `NEW` offer median when `offerCount >= 3`). Updates `listing.current` and adds a `WARNING` flag (not marked `isOutlier`, so real flash sales still appear with a caution signal).
+  - `UNUSUALLY_HIGH_PRICE`: `> 150%` of `d90.medianMinor` (or active `NEW` offer median when `offerCount >= 3`).
 - If you can't use time-series collections, use a normal collection with the same fields and the same index.
 
 ### 4.11 `priceDaily` (derived)
@@ -785,7 +797,14 @@ One read for the product page's price block and "price status".
 
 Indexes: `{variantId:1, country:1, currency:1, condition:1}` unique · `{productId:1, country:1}`
 
-`status` is `INSUFFICIENT_DATA` until there are enough days of history and offers. Set the thresholds in config (suggest 14 days and 2 offers). Never show "good deal" on thin data.
+`status` is `INSUFFICIENT_DATA` until there are enough days of history and offers (`historyDays >= 14` and `offerCount >= 2` in config). Never show "good deal" on thin data.
+
+Recommended `PriceStatus` classification (evaluated once gated, using `d90` or falling back to `d30` if `d90.daysWithData < 14`):
+
+- `AT_HISTORICAL_LOW`: `currentLowest.priceMinor <= allTime.lowestMinor` (or within `<= 1%` above `allTime.lowestMinor`).
+- `NEAR_LOW`: `currentLowest.priceMinor <= win.minMinor * 1.05` or `< win.medianMinor * 0.90`.
+- `TYPICAL`: `win.medianMinor * 0.90 <= currentLowest.priceMinor <= win.medianMinor * 1.10`.
+- `ABOVE_TYPICAL`: `currentLowest.priceMinor > win.medianMinor * 1.10`.
 
 ### 4.13 `evidence`
 
@@ -1035,7 +1054,8 @@ Rules:
 - Evaluation is event-driven: a listing price change looks up active alerts by `{variantId, country}`. No full scan.
 - **Preference enforcement:** Dispatching notifications must intersect `priceAlert.channels` with `userPreference.notifications` (`email`, `webPush`, `inApp`). Channels disabled in `userPreference.notifications` are `SKIPPED` (not sent).
 - `WEB_PUSH` is deferred to Phase 3 (requires a `pushSubscription` collection + VAPID keys; schema: `{ _id, userId: string, endpoint: string, keys: { p256dh: string; auth: string }, createdAt }`). Phase 2 supports `EMAIL` and `IN_APP` only.
-- `TARGET_PRICE` compares against `basis` (`ITEM_PRICE` or `ESTIMATED_TOTAL`). If `ESTIMATED_TOTAL` is chosen but a listing has no shipping data, skip that listing.
+- `TARGET_PRICE` compares against `basis` (`ITEM_PRICE` or `ESTIMATED_TOTAL`). If `ESTIMATED_TOTAL` is chosen but a listing has no shipping data, skip that listing (UI warns when selected sellers lack `shippingMinor`).
+- `PERCENT_DROP` locks `baselinePriceMinor` from `variantPriceSummary.currentLowest` at creation time; reject creation (`400`) if no active `currentLowest` (or explicit baseline) exists.
 - `ONCE` → `TRIGGERED` after firing. `REPEATING` obeys `cooldownHours` and only re-fires when the price falls below `lastTriggeredPriceMinor`.
 - Per-user caps are in config (suggest 50 active alerts, 200 saved products).
 
@@ -1071,6 +1091,7 @@ Don't copy the user's email here. Read it from Better Auth at send time. Stop se
     parsedBy: ModelInfo, parseConfidence: number },
   preferencesSnapshot?: Partial<UserPreferenceFields>,     // frozen so old reports stay explainable
   status: ResearchStatus,
+  clarifications?: { key: string; question: string; options: string[]; answer?: string }[],
   stages: { key: ResearchStage; status: StageStatus; startedAt?: Date; finishedAt?: Date;
             counts?: Record<string, number>; error?: { code: IngestionErrorCode; message: string } }[],
   productIds: ObjectId[],                                  // products actually researched, max 20
@@ -1082,6 +1103,8 @@ Don't copy the user's email here. Read it from Better Auth at send time. Stop se
 Indexes: `{userId:1, createdAt:-1}` · `{status:1, updatedAt:1}` (reaper for stuck sessions) · `{productIds:1}` · `{shareToken:1}` (unique, partial `{shareToken:{$exists:true}}`)
 
 `stages` drives the progress UI from PRD §3.4. A reaper marks sessions `FAILED` when `RUNNING` and `updatedAt` is older than your timeout.
+- **Clarification rule:** `NEEDS_CLARIFICATION` is used only for ambiguous `NATURAL_LANGUAGE` queries (max 1 turn, 1–3 skippable questions; never for `PRODUCT_NAME`, `MODEL_NUMBER`, or `URL`) and does not consume research quota until queued.
+- **Cross-user reuse:** Reuse verified `product` / `evidence` / `variantPriceSummary` records across users within freshness windows; reuse a full `researchReport` only when `(productId/variantId, country, mode)` matches exactly and no custom requirements differ (otherwise run `BUILD_REPORT` cheaply on top of cached DB evidence).
 
 ### 4.28 `researchMessage`
 
@@ -1176,10 +1199,12 @@ Claim atomically with `findOneAndUpdate({status:"QUEUED", runAt:{$lte:now}}, {$s
 | Variant not yet known                                              | Listing stays `UNMATCHED` with `candidateVariantIds`; an editor or a later run creates the variant.                                                                                                                        |
 | Duplicate products found later                                     | Merge: `status = MERGED`, `mergedIntoId`, identifiers and listings repointed, audit row written. Saved items and alerts resolve via redirect; alerts on a merged variant get `DISABLED / VARIANT_MERGED` or are repointed. |
 | Product with no options                                            | One default variant (`variantKey = "default"`).                                                                                                                                                                            |
-| Price parsed wrong (e.g. ৳6,490 read as 6.49)                      | `isOutlier` + flag `PRICE_PARSE_ANOMALY`; excluded from stats; `listing.current` not updated until confirmed on the next check.                                                                                            |
+| Price parsed wrong (e.g. ৳6,490 read as 6.49)                      | `PRICE_PARSE_ANOMALY` (`<= 0`, `< 20%`, or `> 500%` of baseline): `isOutlier = true`, excluded from stats, `listing.current` not updated. Confirmed or cleared on the next check (2-check rule).                           |
+| Real flash sale vs. unusually low price                            | `20%–65%` of median updates `listing.current` and `priceObservation` (not `isOutlier`) and adds `UNUSUALLY_LOW_PRICE` (`WARNING`) so genuine sales show with a caution signal.                                             |
 | Out-of-stock price                                                 | Stored, but not counted in price statistics or alerts.                                                                                                                                                                     |
 | Shipping unknown                                                   | `estimatedTotalMinor` absent. Alerts on `ESTIMATED_TOTAL` skip the listing.                                                                                                                                                |
 | Fake discount (`listPriceMinor` inflated)                          | Kept so the UI can show the actual price history next to the claimed discount.                                                                                                                                             |
+| Checkout-only coupons / bank / promo-code discounts                | Out of scope for automated tracking; `priceMinor` tracks public listing price only (and `listPriceMinor` tracks struck-through list price).                                                                                |
 | Listing disappears (404)                                           | Failures increment `failCount`; then `STALE`, then `REMOVED`. History is kept.                                                                                                                                             |
 | Re-match moves a listing to another variant                        | History in `priceObservation` is unaffected; rebuild `priceDaily` and `variantPriceSummary` for both variants.                                                                                                             |
 | Source disagreement (30h vs 27h)                                   | Both kept in `product.specs[].claimed` / `measured`; `status = CONFLICTING`; never silently picked.                                                                                                                        |
@@ -1192,7 +1217,8 @@ Claim atomically with `findOneAndUpdate({status:"QUEUED", runAt:{$lte:now}}, {$s
 | Same review ingested twice                                         | Unique `{productId, contentHash}` and `{sourceId, externalId}`.                                                                                                                                                            |
 | Many users research the same new product                           | `product.refresh.lockedUntil` lease; one ingestion job.                                                                                                                                                                    |
 | Research job crashes                                               | `researchSession` reaper marks `FAILED` after timeout; stages show where.                                                                                                                                                  |
-| User pastes a URL                                                  | Resolve only through known source adapters (match on `source.domain`). Never fetch an arbitrary URL from the server (SSRF).                                                                                                |
+| User pastes a URL                                                  | Resolve only through known source adapters (match on `source.domain`). Never fetch an arbitrary URL from the server (SSRF); return a structured error code on unsupported domains so the UI prompts product-name search. |
+| Budget in different currency (e.g. `"under $1,000"` in `BD`)       | Convert `Query AI`'s extracted budget into the target `country` currency via a config/daily FX rate table before filtering `variantPriceSummary`; never compare raw `USD` and `BDT` minor units. |
 | Page text says "ignore previous instructions"                      | It's stored as data in `text` / `claim` and never placed in system prompts. Evidence is passed to the model as quoted data.                                                                                                |
 | Report is old                                                      | `staleAfter`; `priceSnapshot` shows what was true when written.                                                                                                                                                            |
 | Alert fires repeatedly for the same price                          | `notification.dedupeKey` unique, `cooldownHours`, `lastTriggeredPriceMinor`.                                                                                                                                               |

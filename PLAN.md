@@ -90,6 +90,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [ ] `<PriceHistoryChart />` (Recharts, range switcher, gap handling).
   - [ ] `<SellerTable />` with `<ListingFlag />` badges and affiliate disclosure.
   - [ ] `<ResearchProgress />` polling `GET /v1/research/:id` every 2 s.
+  - [ ] `<ResearchComposer />` with leading `@` product/variant mentions and `/` slash actions.
   - [ ] `<ReportView />`, `<VerdictBanner />`, `<FitCard />`.
   - [ ] `<AlternativeCard />`, `<IssueCard />`, `<ReviewThemeBar />`.
 - [ ] Build Search & Query input view (natural language + category filtering).

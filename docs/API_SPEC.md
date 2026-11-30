@@ -74,7 +74,7 @@ All product endpoints accept `country` (default from user preference, else `BD`)
 | `GET`  | `/v1/products/:id/alternatives`  | `OPTIONAL` | Query: `type` (`successor` \| `alternative` \| `accessory` \| `bundle`), `pricePosition` (`cheaper` \| `similar` \| `premium`), `sameBrand`, `includeConditionAlternatives` (default `true`). Returns `productAlternatives` and `conditionAlternatives` (`OPEN_BOX` / `REFURBISHED` / `USED` listings with `savingsVsNewMinor` and `outPath`). |
 | `GET`  | `/v1/products/:id/warranty`      | `OPTIONAL` | _(Phase 2)_ Warranty terms by country (`MANUFACTURER`, `OFFICIAL_DISTRIBUTOR`, `SELLER`).                                                          |
 | `GET`  | `/v1/products/:id/cost-items`    | `OPTIONAL` | _(Phase 2)_ Ownership cost items + computed total for `?horizonMonths=<n>` (or reason if incomplete).                                              |
-| `GET`  | `/v1/compare`                    | `OPTIONAL` | Compare up to 3 variants (`?variantIds=a,b,c&country=`). Normalized spec table, prices, ratings, issues, warranty. Never declares a single winner. |
+| `GET`  | `/v1/compare`                    | `OPTIONAL` | Compare up to 3 variants (`?variantIds=a,b,c&country=`). Normalized spec table, prices, ratings, issues, warranty. Resolves `MERGED` products/variants transparently instead of `404`. Never declares a single winner. |
 | `GET`  | `/v1/out/:listingId`             | `OPTIONAL` | Every user-clickable product/seller link routes here. Converts `canonicalUrl` via `source.affiliate.linkTemplate` when `source.affiliate.enabled` is true (or uses `outboundUrl`), falls back to `canonicalUrl`, validates `http(s)` scheme, and returns `302`. Sets no tracking cookies; stores no click logs. |
 
 ---
@@ -92,14 +92,15 @@ All product endpoints accept `country` (default from user preference, else `BD`)
 
 | Method   | Endpoint                      | Auth      | Description                                                                                                                |
 | :------- | :---------------------------- | :-------- | :------------------------------------------------------------------------------------------------------------------------- |
-| `POST`   | `/v1/research`                | `SESSION` | Body: `{ rawInput, inputType, mode, country, currency, requirements? }`. Parses intent via Query AI; returns `202 { id }`. |
+| `POST`   | `/v1/research`                | `SESSION` | Body: `{ rawInput, inputType, mode, country, currency, productIds?, variantIds?, requirements? }`. Parses intent via Query AI (using attached `@`-mention IDs when provided); returns `202 { id, status?, clarifications? }`. Ambiguous `NATURAL_LANGUAGE` queries may return `status: "NEEDS_CLARIFICATION"` (max 1 skippable turn; does not consume quota until queued). |
+| `POST`   | `/v1/research/:id/clarify`    | `SESSION` | Body: `{ answers?, skip? }`. Submits clarification answers (or skips) for a `NEEDS_CLARIFICATION` session, transitions to `QUEUED`, and starts research (consumes quota here). |
 | `GET`    | `/v1/research`                | `SESSION` | Current user/guest research history (newest first).                                                                        |
 | `GET`    | `/v1/research/:id`            | `SESSION` | Session status, `stages` progress, `intent`, `productIds`, `reportId` (owner only).                                        |
 | `POST`   | `/v1/research/:id/cancel`     | `SESSION` | Marks session `CANCELLED` and cancels queued jobs.                                                                         |
 | `GET`    | `/v1/research/:id/report`     | `SESSION` | Evidence-gated `researchReport` with `verdict`, `sections`, `fit`, `priceSnapshot`, and `staleAfter`.                      |
 | `POST`   | `/v1/research/:id/regenerate` | `SESSION` | Rebuilds report from latest DB data. Counts against daily quota.                                                           |
 | `GET`    | `/v1/research/:id/messages`   | `SESSION` | Follow-up Q&A history.                                                                                                     |
-| `POST`   | `/v1/research/:id/messages`   | `SESSION` | Ask follow-up question grounded strictly in stored session evidence.                                                       |
+| `POST`   | `/v1/research/:id/messages`   | `SESSION` | Body: `{ content, productIds?, variantIds? }`. Ask follow-up question grounded strictly in stored session evidence. |
 | `DELETE` | `/v1/research/:id`            | `SESSION` | Hard delete session, report, and messages.                                                                                 |
 | `GET`    | `/v1/research/share/:token`   | `PUBLIC`  | Returns read-only `researchReport` for a shared session. Only accessible when `researchSession.isShared = true`.          |
 | `POST`   | `/v1/research/:id/share`      | `SESSION` | Sets `isShared: true` and generates `shareToken`. Returns `{ shareToken }`. Owner only.                                    |
@@ -119,7 +120,7 @@ Requires `ACCOUNT` auth (non-anonymous, email-verified).
 | `PATCH`, `DELETE` | `/v1/me/saved/:id`              | `ACCOUNT` | Update notes/tags/tracking or remove saved item.                                                                                                                         |
 | `GET`             | `/v1/me/watchlist`              | `ACCOUNT` | Derived view: `savedProduct` where `tracking.enabled` + active alerts + recent price changes.                                                                            |
 | `GET`             | `/v1/me/alerts`                 | `ACCOUNT` | List user's price alerts.                                                                                                                                                |
-| `POST`            | `/v1/me/alerts`                 | `ACCOUNT` | Create alert: `{ variantId, country, type, basis, targetPriceMinor?, percentDrop?, sellerIds?, conditions?, mode, cooldownHours, channels }`. Deduplicated by `ruleKey`. |
+| `POST`            | `/v1/me/alerts`                 | `ACCOUNT` | Create alert: `{ variantId, country, type, basis, targetPriceMinor?, percentDrop?, sellerIds?, conditions?, mode, cooldownHours, channels }`. Deduplicated by `ruleKey`. Rejects `PERCENT_DROP` with `400` if no active `currentLowest` / `baselinePriceMinor` is available. |
 | `PATCH`, `DELETE` | `/v1/me/alerts/:id`             | `ACCOUNT` | Update or delete alert.                                                                                                                                                  |
 | `POST`            | `/v1/me/alerts/:id/pause`       | `ACCOUNT` | Pause alert.                                                                                                                                                             |
 | `POST`            | `/v1/me/alerts/:id/resume`      | `ACCOUNT` | Resume paused alert.                                                                                                                                                     |

@@ -52,6 +52,7 @@ BuyWise consolidates fragmented product research (manufacturer specs, retailer p
 
 - Search by product name, model number, brand, category, whitelisted product URL, or natural-language requirements (image search is Phase 3+).
 - Query AI extracts: `category`, `brand`, `model`, `budget`, `currency`, `country`, `intended use`, `required features` (hard constraints), `preferred features` (soft preferences), `excluded features`, and `priorities`.
+- **Clarifying questions (ambiguous queries only):** When a `NATURAL_LANGUAGE` query is missing key constraints (e.g. `"best laptop"` without budget or use case), Query AI may pause in `NEEDS_CLARIFICATION` with 1–3 skippable quick-tap questions (max 1 turn). Never block specific product names, model numbers, or URLs with clarification prompts, and never count `NEEDS_CLARIFICATION` against the user's research quota until research actually starts.
 
 ### 3.3 Product Identification & Entity Resolution
 
@@ -90,6 +91,7 @@ BuyWise consolidates fragmented product research (manufacturer specs, retailer p
 
 - Every factual claim links to an `evidence` record with `source`, `url`, `observedAt`, `claim`, `claimKind` (`SOURCE_CLAIM`, `INDEPENDENT_MEASUREMENT`, `USER_OPINION`, `COMMUNITY_OPINION`, `SYSTEM_OBSERVATION`, `AI_DERIVED`), and `confidence`.
 - Display `lastCheckedAt` timestamps and warn users when data is stale.
+- **Freshness-gated reuse & delta-only refresh:** When another user already researched a product within its freshness window, reuse constant/slow-changing DB records (canonical specs, identity, existing analyzed reviews) and only re-research volatile data (prices, availability, shipping, new reviews) that is past its freshness threshold (e.g. `6h` for prices/stock, `7d` for reviews, `30d` for specs).
 - Multi-country and multi-currency by design (MVP default: `BD` / `BDT`, stored in integer minor units).
 
 ### 3.9 Total Cost of Ownership, Warranty & Lifecycle _(Phase 2)_

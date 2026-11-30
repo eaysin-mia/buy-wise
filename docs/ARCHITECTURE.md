@@ -103,9 +103,11 @@ Use the MongoDB `job` collection (atomic `findOneAndUpdate` leases with `lockedU
 
 | Job      | Schedule     | Endpoint                     | Work                                                                                                                                                                           |
 | :------- | :----------- | :--------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tick`   | Every 10 min | `POST /internal/jobs/tick`   | Listing refresh, review ingestion, research stages, alert evaluation, notifications (30–45s budget per tick).                                                                  |
+| `tick`   | Every 10 min | `POST /internal/jobs/tick`   | Listing refresh, review ingestion, stalled/retry research stages, alert evaluation, notifications (30–45s budget per tick).                                                    |
 | `daily`  | Daily        | `POST /internal/jobs/daily`  | `priceDaily` rollups (one variant at a time), `variantPriceSummary` recompute, `rateLimit` cleanup, 30-day anonymous-user cleanup, stuck-session reaper, 400 MB storage guard. |
 | `weekly` | Weekly       | `POST /internal/jobs/weekly` | Stale review re-analysis, issue clusters, product relationship refresh.                                                                                                        |
+
+> **Interactive research latency:** `POST /v1/research` and `POST /v1/products/resolve` must start fast-path research stages immediately (background execution within the request/worker lifecycle) rather than waiting up to 10 minutes for the next `tick` cron. `tick` acts as the retry/recovery worker if an in-flight research job stalls or times out.
 
 ---
 
