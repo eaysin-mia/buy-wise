@@ -23,6 +23,9 @@
   "registries": {
     "@better-auth-ui": "https://better-auth-ui.com/r/{style}/{name}.json",
     "@reui": "https://reui.io/r/{style}/{name}.json",
-    "@videojs": "https://shadcn.videojs.org/r/react/{name}.json"
+    "@videojs": "https://shadcn.videojs.org/r/react/{name}.json",
+    "@svgl": "https://svgl.app/r/{name}.json",
+    "@motion-primitives": "https://motion-primitives.com/c/{name}.json",
+    "@craftui": "https://www.craftui.space/r/{name}.json"
   }
 }
