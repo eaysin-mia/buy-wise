@@ -2,12 +2,43 @@ export const API_ROUTES = {
   AUTH_SESSION: "/api/auth/get-session",
 
   SEARCH: "/v1/search",
+  BRANDS: "/v1/brands",
+  BRAND_BY_SLUG: (slug: string) => `/v1/brands/${encodeURIComponent(slug)}`,
   CATEGORIES: "/v1/categories",
+  CATEGORY_BY_SLUG: (slug: string) =>
+    `/v1/categories/${encodeURIComponent(slug)}`,
+  SPEC_DEFINITIONS: "/v1/spec-definitions",
   PRODUCTS: "/v1/products",
   PRODUCTS_RESOLVE: "/v1/products/resolve",
   PRODUCT_BY_SLUG: (slug: string) => `/v1/products/${encodeURIComponent(slug)}`,
+  PRODUCT_VARIANTS: (id: string) =>
+    `/v1/products/${encodeURIComponent(id)}/variants`,
   PRODUCT_REFRESH: (id: string) =>
     `/v1/products/${encodeURIComponent(id)}/refresh`,
+
+  ADMIN_BRANDS: "/v1/admin/brands",
+  ADMIN_BRAND_BY_ID: (id: string) =>
+    `/v1/admin/brands/${encodeURIComponent(id)}`,
+  ADMIN_CATEGORIES: "/v1/admin/categories",
+  ADMIN_CATEGORY_BY_ID: (id: string) =>
+    `/v1/admin/categories/${encodeURIComponent(id)}`,
+  ADMIN_SPEC_DEFINITIONS: "/v1/admin/spec-definitions",
+  ADMIN_SPEC_DEFINITION_BY_ID: (id: string) =>
+    `/v1/admin/spec-definitions/${encodeURIComponent(id)}`,
+  ADMIN_PRODUCTS: "/v1/admin/products",
+  ADMIN_PRODUCT_BY_ID: (id: string) =>
+    `/v1/admin/products/${encodeURIComponent(id)}`,
+  ADMIN_PRODUCT_MERGE: (id: string) =>
+    `/v1/admin/products/${encodeURIComponent(id)}/merge`,
+  ADMIN_PRODUCT_VARIANTS: (id: string) =>
+    `/v1/admin/products/${encodeURIComponent(id)}/variants`,
+  ADMIN_VARIANT_BY_ID: (id: string) =>
+    `/v1/admin/variants/${encodeURIComponent(id)}`,
+  ADMIN_VARIANT_MERGE: (id: string) =>
+    `/v1/admin/variants/${encodeURIComponent(id)}/merge`,
+  ADMIN_PRODUCT_IDENTIFIERS: (id: string) =>
+    `/v1/admin/products/${encodeURIComponent(id)}/identifiers`,
+  ADMIN_AUDIT: "/v1/admin/audit",
   COMPARE: "/v1/compare",
   OUT_REDIRECT: (listingId: string) =>
     `/v1/out/${encodeURIComponent(listingId)}`,

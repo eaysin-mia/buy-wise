@@ -1,0 +1,88 @@
+[
+  {
+    "brandSlug": "sony",
+    "categorySlug": "tws-headphones",
+    "name": "Sony WF-1000XM5",
+    "slug": "sony-wf-1000xm5",
+    "aliases": ["WF1000XM5", "XM5 Earbuds"],
+    "modelNumber": "WF-1000XM5",
+    "variants": [
+      {
+        "label": "Black",
+        "isDefault": true,
+        "options": [{ "key": "color", "value": "black", "displayValue": "Black" }]
+      },
+      {
+        "label": "Silver",
+        "isDefault": false,
+        "options": [{ "key": "color", "value": "silver", "displayValue": "Silver" }]
+      }
+    ]
+  },
+  {
+    "brandSlug": "apple",
+    "categorySlug": "tws-headphones",
+    "name": "Apple AirPods Pro 2",
+    "slug": "apple-airpods-pro-2",
+    "aliases": ["AirPods Pro (2nd Gen)", "MTJV3"],
+    "modelNumber": "MTJV3",
+    "variants": [
+      {
+        "label": "White / USB-C",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "white", "displayValue": "White" },
+          { "key": "connectivity", "value": "usb-c", "displayValue": "USB-C" }
+        ]
+      }
+    ]
+  },
+  {
+    "brandSlug": "samsung",
+    "categorySlug": "tws-headphones",
+    "name": "Samsung Galaxy Buds3 Pro",
+    "slug": "samsung-galaxy-buds3-pro",
+    "aliases": ["Buds3 Pro", "SM-R630"],
+    "modelNumber": "SM-R630",
+    "variants": [
+      {
+        "label": "Silver",
+        "isDefault": true,
+        "options": [{ "key": "color", "value": "silver", "displayValue": "Silver" }]
+      }
+    ]
+  },
+  {
+    "brandSlug": "bose",
+    "categorySlug": "tws-headphones",
+    "name": "Bose QuietComfort Ultra Earbuds",
+    "slug": "bose-quietcomfort-ultra-earbuds",
+    "aliases": ["QC Ultra Earbuds"],
+    "modelNumber": "882826-0010",
+    "variants": [
+      {
+        "label": "Black",
+        "isDefault": true,
+        "options": [{ "key": "color", "value": "black", "displayValue": "Black" }]
+      }
+    ]
+  },
+  {
+    "brandSlug": "jabra",
+    "categorySlug": "tws-headphones",
+    "name": "Jabra Evolve2 Buds",
+    "slug": "jabra-evolve2-buds",
+    "aliases": ["Evolve2 Buds"],
+    "modelNumber": "20797-989-999",
+    "variants": [
+      {
+        "label": "Black / USB-C",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "black", "displayValue": "Black" },
+          { "key": "connectivity", "value": "usb-c", "displayValue": "USB-C" }
+        ]
+      }
+    ]
+  }
+]

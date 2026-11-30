@@ -20,6 +20,7 @@
   },
   "scripts": {
     "build": "nest build",
+    "seed": "nest build && node --env-file=.env dist/seed/seed.runner.js",
     "deploy": "nest deploy",
     "dev": "nest start --watch --env-file .env",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",

@@ -1,0 +1,42 @@
+[
+  {
+    "name": "Electronics",
+    "slug": "electronics",
+    "parentSlug": null,
+    "variantOptionKeys": ["color"],
+    "defaultComparisonKeys": ["weight_g"],
+    "sortOrder": 1
+  },
+  {
+    "name": "Smartphones",
+    "slug": "smartphones",
+    "parentSlug": "electronics",
+    "variantOptionKeys": ["color", "storage", "ram", "region"],
+    "defaultComparisonKeys": ["display_size_in", "battery_mah", "ram_gb", "storage_gb"],
+    "sortOrder": 1
+  },
+  {
+    "name": "Laptops",
+    "slug": "laptops",
+    "parentSlug": "electronics",
+    "variantOptionKeys": ["color", "ram", "storage", "region"],
+    "defaultComparisonKeys": ["cpu", "ram_gb", "storage_gb", "display_size_in", "weight_kg"],
+    "sortOrder": 2
+  },
+  {
+    "name": "Audio",
+    "slug": "audio",
+    "parentSlug": "electronics",
+    "variantOptionKeys": ["color"],
+    "defaultComparisonKeys": ["anc", "battery_life_hours"],
+    "sortOrder": 3
+  },
+  {
+    "name": "TWS & Headphones",
+    "slug": "tws-headphones",
+    "parentSlug": "audio",
+    "variantOptionKeys": ["color", "connectivity"],
+    "defaultComparisonKeys": ["driver_mm", "anc", "battery_life_hours", "bluetooth_version"],
+    "sortOrder": 1
+  }
+]

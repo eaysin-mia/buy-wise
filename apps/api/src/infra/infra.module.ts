@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { MongooseModule } from '@nestjs/mongoose';
 import type { MongoClient } from 'mongodb';
 import { AuthGuard } from './auth/auth.guard.js';
+import { RolesGuard } from './auth/roles.guard.js';
 import {
   AUTH_INSTANCE,
   AUTH_MONGO_CLIENT,
@@ -50,17 +51,29 @@ export const API_ENV = Symbol('API_ENV');
     },
     SafeFetcher,
     AuthGuard,
+    RolesGuard,
     HttpExceptionFilter,
     {
       provide: APP_GUARD,
       useExisting: AuthGuard,
     },
     {
+      provide: APP_GUARD,
+      useExisting: RolesGuard,
+    },
+    {
       provide: APP_FILTER,
       useExisting: HttpExceptionFilter,
     },
   ],
-  exports: [API_ENV, TransactionService, AUTH_INSTANCE, AuthGuard, SafeFetcher],
+  exports: [
+    API_ENV,
+    TransactionService,
+    AUTH_INSTANCE,
+    AuthGuard,
+    RolesGuard,
+    SafeFetcher,
+  ],
 })
 export class InfraModule implements OnModuleDestroy {
   constructor(

@@ -1,0 +1,23 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { InfraModule } from '#infra/infra.module.js';
+import { AdminController } from './admin.controller.js';
+import { AdminAuditLogService } from './domain/admin-audit-log.service.js';
+import { AdminAuditLogRepository } from './repositories/admin-audit-log.repository.js';
+import {
+  AdminAuditLogDocument,
+  AdminAuditLogSchema,
+} from './repositories/admin-audit-log.schema.js';
+
+@Module({
+  imports: [
+    InfraModule,
+    MongooseModule.forFeature([
+      { name: AdminAuditLogDocument.name, schema: AdminAuditLogSchema },
+    ]),
+  ],
+  controllers: [AdminController],
+  providers: [AdminAuditLogRepository, AdminAuditLogService],
+  exports: [AdminAuditLogService],
+})
+export class AdminModule {}

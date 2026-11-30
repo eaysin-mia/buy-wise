@@ -7,7 +7,7 @@ import {
   AiOutputInvalidError,
   AiProviderError,
   AiRateLimitError,
-} from '../../ai.errors.js';
+} from '#modules/ai/ai.errors.js';
 import {
   formatUntrustedInputBlock,
   parseAndValidateLlmJson,

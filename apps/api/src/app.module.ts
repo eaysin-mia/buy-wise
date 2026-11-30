@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
 import type { ApiEnv } from '#infra/env.js';
 import { InfraModule } from '#infra/infra.module.js';
+import { AdminModule } from '#modules/admin/admin.module.js';
 import { AiModule } from '#modules/ai/ai.module.js';
+import { CatalogModule } from '#modules/catalog/catalog.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -29,9 +29,9 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       },
     }),
     InfraModule,
+    AdminModule,
     AiModule,
+    CatalogModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
 })
 export class AppModule {}

@@ -1,0 +1,100 @@
+[
+  {
+    "brandSlug": "samsung",
+    "categorySlug": "smartphones",
+    "name": "Samsung Galaxy S25 Ultra",
+    "slug": "samsung-galaxy-s25-ultra",
+    "aliases": ["S25 Ultra", "SM-S938B"],
+    "modelNumber": "SM-S938B",
+    "variants": [
+      {
+        "label": "Titanium Black / 256 GB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "titanium-black", "displayValue": "Titanium Black" },
+          { "key": "storage", "value": "256gb", "displayValue": "256 GB" }
+        ]
+      },
+      {
+        "label": "Titanium Gray / 512 GB",
+        "isDefault": false,
+        "options": [
+          { "key": "color", "value": "titanium-gray", "displayValue": "Titanium Gray" },
+          { "key": "storage", "value": "512gb", "displayValue": "512 GB" }
+        ]
+      }
+    ]
+  },
+  {
+    "brandSlug": "apple",
+    "categorySlug": "smartphones",
+    "name": "Apple iPhone 16 Pro",
+    "slug": "apple-iphone-16-pro",
+    "aliases": ["iPhone 16 Pro", "A3293"],
+    "modelNumber": "A3293",
+    "variants": [
+      {
+        "label": "Natural Titanium / 256 GB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "natural-titanium", "displayValue": "Natural Titanium" },
+          { "key": "storage", "value": "256gb", "displayValue": "256 GB" }
+        ]
+      }
+    ]
+  },
+  {
+    "brandSlug": "google",
+    "categorySlug": "smartphones",
+    "name": "Google Pixel 9 Pro",
+    "slug": "google-pixel-9-pro",
+    "aliases": ["Pixel 9 Pro"],
+    "modelNumber": "GEC77",
+    "variants": [
+      {
+        "label": "Obsidian / 256 GB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "obsidian", "displayValue": "Obsidian" },
+          { "key": "storage", "value": "256gb", "displayValue": "256 GB" }
+        ]
+      }
+    ]
+  },
+  {
+    "brandSlug": "oneplus",
+    "categorySlug": "smartphones",
+    "name": "OnePlus 13",
+    "slug": "oneplus-13",
+    "aliases": ["OP13", "CPH2653"],
+    "modelNumber": "CPH2653",
+    "variants": [
+      {
+        "label": "Midnight Ocean / 512 GB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "midnight-ocean", "displayValue": "Midnight Ocean" },
+          { "key": "storage", "value": "512gb", "displayValue": "512 GB" }
+        ]
+      }
+    ]
+  },
+  {
+    "brandSlug": "samsung",
+    "categorySlug": "smartphones",
+    "name": "Samsung Galaxy A56 5G",
+    "slug": "samsung-galaxy-a56-5g",
+    "aliases": ["Galaxy A56", "SM-A566B"],
+    "modelNumber": "SM-A566B",
+    "variants": [
+      {
+        "label": "Awesome Graphite / 256 GB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "awesome-graphite", "displayValue": "Awesome Graphite" },
+          { "key": "storage", "value": "256gb", "displayValue": "256 GB" }
+        ]
+      }
+    ]
+  }
+]

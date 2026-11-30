@@ -25,13 +25,13 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 
 ## Phase 1: Core Catalog, Ingestion & Seed Fixtures
 
-- [ ] Define MongoDB schemas: `brand`, `category`, `product`, `productVariant`, `specDefinition`, `productIdentifier`.
-- [ ] Create `adminAuditLog` schema and service (needed for Phase 1 catalog merges by editors).
-- [ ] Implement `catalog` module (CRUD endpoints, variant relations, category hierarchies, product merge with audit log).
-- [ ] Create reproducible JSON seed fixtures in `apps/api/src/seed/`:
-  - [ ] **Smartphones**
-  - [ ] **Laptops**
-  - [ ] **TWS & Headphones (Audio)**
+- [x] Define MongoDB schemas: `brand`, `category`, `product`, `productVariant`, `specDefinition`, `productIdentifier`.
+- [x] Create `adminAuditLog` schema and service (needed for Phase 1 catalog merges by editors).
+- [x] Implement `catalog` module (CRUD endpoints, variant relations, category hierarchies, product merge with audit log).
+- [x] Create reproducible JSON seed fixtures in `apps/api/src/seed/`:
+  - [x] **Smartphones**
+  - [x] **Laptops**
+  - [x] **TWS & Headphones (Audio)**
 - [ ] Build `SafeFetcher` in `ingestion` module:
   - [ ] Host domain check against `source.domain`.
   - [ ] `robots.txt` compliance check.

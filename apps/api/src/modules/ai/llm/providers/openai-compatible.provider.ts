@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { ApiEnv } from '#infra/env.js';
 import { parseRetryAfterMs } from '#infra/http/parse-retry-after.js';
-import { AiProviderError, AiRateLimitError } from '../../ai.errors.js';
+import { AiProviderError, AiRateLimitError } from '#modules/ai/ai.errors.js';
 import {
   formatUntrustedInputBlock,
   parseAndValidateLlmJson,
