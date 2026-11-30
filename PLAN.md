@@ -18,7 +18,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 - [ ] Scaffold `apps/web` with Next.js 16 App Router, React 19, Tailwind CSS v4, wired to `@workspace/ui` (`packages/ui`, shadcn/ui `base-nova` / Base UI, `@workspace/ui/globals.css`).
 - [ ] Apply BuyWise domain design tokens (`--kind-*`, `--price-*`, `--fresh`, `--aging`, `--stale`) in `packages/ui/src/styles/globals.css` (and apply shadcn theme generator preset when ready via `pnpm dlx shadcn@latest apply <code> --only theme,font` in `packages/ui`).
 - [ ] Define `apps/web/constants/api-routes.ts` and `apps/web/constants/app-routes.ts` as single sources of truth for all API and frontend routes.
-- [ ] Set up `lib/api-server.ts` (`server-only`), `lib/api-client.ts`, `lib/query-client.ts` + TanStack Query v5 (`features/<module>/{api.ts,queries.ts}`) in `apps/web`.
+- [ ] Set up `lib/api-server.ts` (`server-only`), `lib/api-client.ts`, `lib/query-client.ts` + TanStack Query v5 (`features/<module>/lib/api.ts`, `features/<module>/hooks/{queries.ts,mutations.ts}`) in `apps/web`.
 - [ ] Add Next.js security headers in `next.config.ts` (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).
 
 ---

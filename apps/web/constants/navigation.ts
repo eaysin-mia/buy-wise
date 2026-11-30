@@ -2,16 +2,14 @@ import { createElement } from "react"
 import type { LucideIcon } from "lucide-react"
 import {
   BookOpenIcon,
-  FrameIcon,
-  LifeBuoyIcon,
-  MapIcon,
-  MessageSquareIcon,
-  PieChartIcon,
-  SendIcon,
+  BookmarkIcon,
+  GitCompareIcon,
+  SearchIcon,
   Settings2Icon,
-  TableIcon,
-  TerminalSquareIcon,
+  SparklesIcon,
 } from "lucide-react"
+
+import { APP_ROUTES } from "@/constants/app-routes"
 
 export interface AppNavSubItem {
   title: string
@@ -41,94 +39,56 @@ export interface AppSecondaryItem {
 export const appNavigation = {
   navMain: [
     {
-      title: "Data Grid",
-      url: "/data-grid",
-      icon: TableIcon,
+      title: "Search",
+      url: APP_ROUTES.SEARCH,
+      icon: SearchIcon,
+    },
+    {
+      title: "Research",
+      url: APP_ROUTES.RESEARCH,
+      icon: SparklesIcon,
+    },
+    {
+      title: "Compare",
+      url: APP_ROUTES.COMPARE,
+      icon: GitCompareIcon,
+    },
+    {
+      title: "Watchlist",
+      url: APP_ROUTES.WATCHLIST,
+      icon: BookmarkIcon,
     },
     {
       title: "Admin",
-      url: "/admin/users",
+      url: APP_ROUTES.ADMIN_USERS,
       icon: Settings2Icon,
       requiresAdmin: true,
       items: [
         {
           title: "Users",
-          url: "/admin/users",
-        },
-      ],
-    },
-    {
-      title: "Chat",
-      url: "/chat",
-      icon: MessageSquareIcon,
-    },
-    {
-      title: "Organization",
-      url: "/settings/organizations",
-      icon: FrameIcon,
-      items: [
-        {
-          title: "Overview",
-          url: "/settings/organizations",
+          url: APP_ROUTES.ADMIN_USERS,
         },
       ],
     },
     {
       title: "Settings",
-      url: "/settings/account",
+      url: APP_ROUTES.ACCOUNT,
       icon: BookOpenIcon,
       items: [
         {
           title: "Account",
-          url: "/settings/account",
+          url: APP_ROUTES.ACCOUNT,
         },
         {
           title: "Security",
-          url: "/settings/security",
-        },
-        {
-          title: "Billing",
-          url: "/settings/billing",
+          url: APP_ROUTES.SETTINGS_SECURITY,
         },
       ],
     },
-    {
-      title: "Playground",
-      url: "/playground",
-      icon: TerminalSquareIcon,
-    },
   ] satisfies AppNavItem[],
 
-  projects: [
-    {
-      name: "Design Engineering",
-      url: "#",
-      icon: FrameIcon,
-    },
-    {
-      name: "Sales & Marketing",
-      url: "#",
-      icon: PieChartIcon,
-    },
-    {
-      name: "Travel",
-      url: "#",
-      icon: MapIcon,
-    },
-  ] satisfies AppProjectItem[],
-
-  navSecondary: [
-    {
-      title: "Support",
-      url: "#",
-      icon: LifeBuoyIcon,
-    },
-    {
-      title: "Feedback",
-      url: "#",
-      icon: SendIcon,
-    },
-  ] satisfies AppSecondaryItem[],
+  projects: [] as AppProjectItem[],
+  navSecondary: [] as AppSecondaryItem[],
 }
 
 /**
@@ -137,8 +97,7 @@ export const appNavigation = {
 export function matchesNavUrl(pathname: string, url: string): boolean {
   return (
     pathname === url ||
-    (url !== "#" && url !== "/" && pathname.startsWith(url + "/")) ||
-    (url === "/settings/organizations" && pathname.startsWith("/organization"))
+    (url !== "#" && url !== "/" && pathname.startsWith(url + "/"))
   )
 }
 

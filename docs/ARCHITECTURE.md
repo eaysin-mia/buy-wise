@@ -47,9 +47,9 @@ MongoDB Atlas Free (M0)
 
 - **Server-side (`apps/web/lib/api-server.ts`, `import "server-only"`):** Used in Server Components and Server Actions. Forwards incoming request cookies/auth headers to NestJS (`API_URL`), supports Next.js `next.tags` caching + `revalidateTag()`, and parses responses/errors against `@buywise/dtos`.
 - **Client-side (`apps/web/lib/api-client.ts`):** Used via same-origin `/api/*` and `/v1/*` rewrites in `next.config.ts` (`credentials: "include"` and `Idempotency-Key` headers). Keeps session cookies first-party (`SameSite=Lax`) for Safari ITP.
-- **Web API & Query Layer (`constants/api-routes.ts` → `lib/api-client.ts` → `features/<module>/api.ts` → `features/<module>/queries.ts` → JSX):**
-  - `features/<module>/api.ts` exports pure async functions (no React) that import Zod schemas + `z.infer` types from `@buywise/dtos/<module>` and validate API responses at runtime.
-  - `features/<module>/queries.ts` defines a Query Key Factory, TanStack Query v5 `queryOptions()` (shared between Server `prefetchQuery` and Client `useQuery`), and custom `useQuery`/`useMutation` hooks consumed by JSX. Types flow automatically from `api.ts` without duplicating DTOs in hooks.
+- **Web API & Query Layer (`constants/api-routes.ts` → `lib/api-client.ts` → `features/<module>/lib/api.ts` → `features/<module>/hooks/{queries.ts,mutations.ts}` → JSX):**
+  - `features/<module>/lib/api.ts` exports pure async functions (no React) that import Zod schemas + `z.infer` types from `@buywise/dtos/<module>` and validate API responses at runtime.
+  - `features/<module>/hooks/queries.ts` defines a Query Key Factory, TanStack Query v5 `queryOptions()` (shared between Server `prefetchQuery` and Client `useQuery`), and custom `useQuery` hooks; `features/<module>/hooks/mutations.ts` defines `useMutation` hooks. Types flow automatically from `lib/api.ts` without duplicating DTOs in hooks.
 - **Guest research:** First research request triggers `authClient.signIn.anonymous()`, creating a real Better Auth user with `isAnonymous = true`.
 - **Client IP forwarding:** Set `advanced.ipAddress.ipAddressHeaders` / `trustedProxies` to the real proxy header (`x-real-ip` vs `x-forwarded-for` — verify on Vercel → Cloud Run deploy).
 - **Affiliate redirect exception (`/v1/out/:id`):** This endpoint returns a `302` to an external seller URL. It must be proxied as a **pass-through** rewrite in `next.config.ts` (not intercepted by Next.js server rendering), so the browser follows the backend `302` directly to the external URL. Configure the rewrite with `has` or ensure it precedes any catch-all rewrite.
@@ -117,7 +117,7 @@ buy-wise/
 │  ├─ web/
 │  │  ├── app/                 # Routes, layouts, loading.tsx, error.tsx
 │  │  ├── proxy.ts             # Next.js 16 optimistic auth gating (getSessionCookie)
-│  │  ├── features/<module>/   # api.ts (DTO-validated), queries.ts (key factory + queryOptions + hooks), components/
+│  │  ├── features/<module>/   # lib/api.ts (DTO-validated), hooks/{queries.ts,mutations.ts}, components/
 │  │  ├── components/          # Domain UI & layout components (imports primitives from @workspace/ui)
 │  │  ├── hooks/               # Common client hooks
 │  │  ├── lib/                 # Infrastructure & clients: api-client.ts, api-server.ts ("server-only"), query-client.ts, auth-client.ts

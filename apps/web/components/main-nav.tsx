@@ -3,7 +3,6 @@
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 
-import { PAGES_NEW } from "@/constants/docs"
 import { Button } from "@workspace/ui/components/button"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -29,7 +28,6 @@ export function MainNav({
         >
           <span
             data-active={pathname === item.href}
-            data-new={PAGES_NEW.includes(item.href)}
             className="relative items-center text-sm font-medium"
           >
             {item.label}

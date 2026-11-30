@@ -1,40 +1,21 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { viewPaths } from "@better-auth-ui/core"
-import {
-  deviceAuthorizationPlugin,
-  emailOtpPlugin,
-  magicLinkPlugin,
-  organizationPlugin,
-  twoFactorPlugin,
-} from "@workspace/ui/lib/auth"
 import { notFound } from "next/navigation"
 
-import { redirectIfAuthenticated } from "@/infra/auth/session"
-import { siteConfig } from "@/constants/config"
 import { Auth } from "@workspace/ui/components/auth/auth"
 import { FieldDescription } from "@workspace/ui/components/field"
+import { siteConfig } from "@/constants/config"
+import { redirectIfAuthenticated } from "@/features/auth/session"
 
-const magicLinkPaths = magicLinkPlugin().viewPaths.auth
-const emailOtpPaths = emailOtpPlugin({ signIn: true }).viewPaths.auth
+const validAuthPaths = new Set<string>(Object.values(viewPaths.auth))
 
-const validAuthPaths = new Set([
-  ...Object.values(viewPaths.auth),
-  ...Object.values(magicLinkPaths),
-  ...Object.values(emailOtpPaths),
-  ...Object.values(twoFactorPlugin().viewPaths.auth),
-  ...Object.values(organizationPlugin().viewPaths.auth),
-  ...Object.values(deviceAuthorizationPlugin().viewPaths.auth),
-])
-
-const entryAuthPaths = new Set([
+const entryAuthPaths = new Set<string>([
   viewPaths.auth.signIn,
   viewPaths.auth.signUp,
-  magicLinkPaths.magicLink,
-  emailOtpPaths.emailOtp,
 ])
 
-const guestOnlyAuthPaths = new Set([
+const guestOnlyAuthPaths = new Set<string>([
   ...entryAuthPaths,
   viewPaths.auth.forgotPassword,
   viewPaths.auth.resetPassword,

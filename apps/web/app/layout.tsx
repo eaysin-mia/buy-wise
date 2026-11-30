@@ -15,14 +15,15 @@ export const metadata: Metadata = {
   },
   metadataBase: new URL(siteConfig.url),
   description: siteConfig.description,
-  keywords: ["Next.js", "React", "Tailwind CSS", "Components", "shadcn"],
-  authors: [
-    {
-      name: "shadcn",
-      url: "https://shadcn.com",
-    },
+  keywords: [
+    "BuyWise",
+    "product research",
+    "price history",
+    "review analysis",
+    "product comparison",
   ],
-  creator: "shadcn",
+  authors: [{ name: "BuyWise" }],
+  creator: "BuyWise",
 }
 
 export default function RootLayout({

@@ -16,7 +16,7 @@ Single source of truth for UI tokens (`packages/ui/src/styles/globals.css`), sha
 | **Forms**      | `react-hook-form` + Zod + `Field`      | Reuse schemas from `@buywise/dtos`; compose forms with `FieldGroup` / `Field` from `@workspace/ui/components/field`. |
 | **Tables**     | TanStack Table (`@tanstack/react-table`) | Used for comparison, seller listings, and admin views (with `@workspace/ui/components/table` / `data-grid`). |
 | **Dark Mode**  | `.dark` class + CSS variables          | `cssVariables: true` in `components.json`; `ThemeProvider` in `apps/web` + tokens in `packages/ui/src/styles/globals.css`. |
-| **Data Fetching** | `lib/api-client.ts` · `lib/api-server.ts` · `lib/query-client.ts` | `api-client.ts` for Client Components (same-origin rewrites); `api-server.ts` (`server-only`) for Server Components. `features/<module>/{api.ts,queries.ts}` holds Zod-validated fetch functions and TanStack Query v5 `queryOptions()` + hooks. |
+| **Data Fetching** | `lib/api-client.ts` · `lib/api-server.ts` · `lib/query-client.ts` | `api-client.ts` for Client Components (same-origin rewrites); `api-server.ts` (`server-only`) for Server Components. `features/<module>/lib/api.ts` and `features/<module>/hooks/{queries.ts,mutations.ts}` hold Zod-validated fetch functions and TanStack Query v5 hooks. |
 
 ---
 

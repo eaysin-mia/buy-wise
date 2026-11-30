@@ -1,16 +1,11 @@
 import { viewPaths } from "@better-auth-ui/core"
-import { organizationPlugin } from "@better-auth-ui/core/plugins/organization"
 import { notFound } from "next/navigation"
 
 import { Settings } from "@workspace/ui/components/auth/settings/settings"
 import { AppContent, AppHeader } from "@/app/(app)/_components/app-header"
-import { requirePageSession } from "@/infra/auth/session"
+import { requirePageSession } from "@/features/auth/session"
 
-const validSettingsPaths = new Set([
-  ...Object.values(viewPaths.settings),
-  ...Object.values(organizationPlugin().viewPaths.settings),
-  "billing",
-])
+const validSettingsPaths = new Set<string>(Object.values(viewPaths.settings))
 
 export default async function SettingsPage({
   params,

@@ -1,45 +1,31 @@
+import { APP_ROUTES } from "@/constants/app-routes"
+
 export const siteConfig = {
-  name: "shadcn/ui",
-  url: "https://ui.shadcn.com",
-  ogImage: "https://ui.shadcn.com/og.jpg",
+  name: "BuyWise",
+  url: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+  ogImage: "/images/full-light.png",
   description:
-    "Composable, accessible components with thoughtful defaults. Build your own component library with code you can customize, extend, and make your own.",
+    "Evidence-backed product research, price intelligence, review analysis, and personalized trade-off synthesis.",
   links: {
-    twitter: "https://twitter.com/shadcn",
-    github: "https://github.com/shadcn-ui/ui",
+    twitter: "https://twitter.com",
+    github: "https://github.com",
   },
   navItems: [
     {
-      href: "/",
+      href: APP_ROUTES.HOME,
       label: "Home",
     },
     {
-      href: "/docs",
-      label: "Docs",
+      href: APP_ROUTES.SEARCH,
+      label: "Search",
     },
     {
-      href: "/docs/components",
-      label: "Components",
+      href: APP_ROUTES.RESEARCH,
+      label: "Research",
     },
     {
-      href: "/blocks",
-      label: "Blocks",
-    },
-    {
-      href: "/charts",
-      label: "Charts",
-    },
-    {
-      href: "/docs/directory",
-      label: "Directory",
-    },
-    {
-      href: "/typeset",
-      label: "Typeset",
-    },
-    {
-      href: "/create",
-      label: "Create",
+      href: APP_ROUTES.COMPARE,
+      label: "Compare",
     },
   ],
 }

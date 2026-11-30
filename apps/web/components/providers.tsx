@@ -7,96 +7,30 @@ import { Toaster } from "@workspace/ui/components/sonner"
 import {
   adminPlugin,
   anonymousPlugin,
-  apiKeyPlugin,
-  billingPlugin,
   deleteUserPlugin,
-  deviceAuthorizationPlugin,
-  emailOtpPlugin,
-  lastLoginMethodPlugin,
-  magicLinkPlugin,
-  multiSessionPlugin,
-  organizationPlugin,
-  passkeyPlugin,
   themePlugin,
-  twoFactorPlugin,
-  usernamePlugin,
 } from "@workspace/ui/lib/auth"
 import Link from "next/link"
-import { useParams, useRouter } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import { type ReactNode, useMemo } from "react"
 
+import { APP_ROUTES } from "@/constants/app-routes"
 import { authClient } from "@/lib/auth-client"
-import { billingAdapter } from "@/constants/billing-adapter"
-import { getQueryClient } from "@/infra/cache/query-client"
-
-const normalizeParam = (param: string | string[] | undefined) => {
-  const raw = Array.isArray(param) ? param[0] : param
-  if (!raw) return null
-  try {
-    return decodeURIComponent(raw).replace(/^@/u, "") || null
-  } catch {
-    return raw.replace(/^@/u, "") || null
-  }
-}
+import { getQueryClient } from "@/lib/query-client"
 
 export function Providers({ children }: { children: ReactNode }) {
   const router = useRouter()
-  const params = useParams()
   const queryClient = getQueryClient()
-  const slug = normalizeParam(params?.["slug"])
 
   const plugins = useMemo(
     () => [
-      usernamePlugin({
-        usernamePrefix: "@",
-        localization: { usernamePlaceholder: "username" },
-      }),
-      twoFactorPlugin(),
-      passkeyPlugin(),
-      magicLinkPlugin(),
-      emailOtpPlugin({ signIn: true }),
       anonymousPlugin(),
       adminPlugin(),
-      apiKeyPlugin({ organization: true }),
-      billingPlugin({
-        adapter: billingAdapter,
-        user: true,
-        organization: true,
-      }),
-      multiSessionPlugin(),
-      lastLoginMethodPlugin(),
       deleteUserPlugin(),
-      deviceAuthorizationPlugin(),
-      organizationPlugin({
-        slugPrefix: "@",
-        slug,
-        teams: true,
-        dynamicAccessControl: {
-          enabled: true,
-          permissions: {
-            organization: {
-              label: "Organization",
-              actions: { update: "Update", delete: "Delete" },
-            },
-            member: {
-              label: "Members",
-              actions: { create: "Invite", update: "Edit", delete: "Remove" },
-            },
-            invitation: {
-              label: "Invitations",
-              actions: { create: "Create", cancel: "Cancel" },
-            },
-            team: {
-              label: "Teams",
-              actions: { create: "Create", update: "Edit", delete: "Delete" },
-            },
-          },
-        },
-      }),
       themePlugin({ useTheme }),
     ],
-    [slug]
+    []
   )
 
   return (
@@ -104,7 +38,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <AuthProvider
         authClient={authClient}
         Link={Link}
-        redirectTo="/settings/account"
+        redirectTo={APP_ROUTES.ACCOUNT}
         navigate={({ to, replace }) => {
           if (replace) {
             router.replace(to)
@@ -114,9 +48,8 @@ export function Providers({ children }: { children: ReactNode }) {
         }}
         basePaths={{
           auth: "/auth",
-          settings: "/settings",
-          organization: "/organization",
-          admin: "/admin",
+          settings: APP_ROUTES.SETTINGS,
+          admin: APP_ROUTES.ADMIN,
         }}
         plugins={plugins}
       >

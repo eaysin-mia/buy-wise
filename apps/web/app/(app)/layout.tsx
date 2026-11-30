@@ -1,8 +1,8 @@
 import { cookies } from "next/headers"
 import { AppSidebar } from "@/app/(app)/_components/app-sidebar"
 import { MobileBottomNav } from "@/app/(app)/_components/mobile-bottom-nav"
-import { isAdminRole } from "@/infra/auth/rbac"
-import { getCurrentSession } from "@/infra/auth/session"
+import { isAdminRole } from "@/features/auth/rbac"
+import { getCurrentSession } from "@/features/auth/session"
 import { SidebarInset, SidebarProvider } from "@workspace/ui/components/sidebar"
 
 export default async function AppLayout({
