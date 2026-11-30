@@ -166,5 +166,5 @@
 - [x] **9.2 — `pnpm lint` passes with zero warnings**
 - [x] **9.3 — `pnpm test` passes (all existing + new admin/catalog tests)**
 - [x] **9.4 — `pnpm build` succeeds for all workspaces**
-- [ ] **9.5 — Seed runner executes idempotently against MongoDB replica set**
+- [x] **9.5 — Seed runner executes idempotently against MongoDB replica set**
 - [x] **9.6 — Update `PLAN.md` Phase 1 checkboxes**

@@ -12,6 +12,7 @@ import { VariantOptionSchema } from '@buywise/dtos/catalog';
 import { z } from 'zod';
 import { AppModule } from '../app.module.js';
 import { CatalogDomain } from '#modules/catalog/domain/catalog.domain.js';
+import { SpecDefinitionConflictError } from '#modules/catalog/catalog.errors.js';
 import { BrandRepository } from '#modules/catalog/repositories/brand/brand.repository.js';
 import { CategoryRepository } from '#modules/catalog/repositories/category/category.repository.js';
 import { ProductRepository } from '#modules/catalog/repositories/product/product.repository.js';
@@ -169,21 +170,27 @@ async function runSeed(): Promise<void> {
         (s) => s.key === item.key && s.categoryId === categoryId,
       );
       if (!alreadyExists) {
-        await catalog.createSpecDefinition({
-          key: item.key,
-          label: item.label,
-          group: item.group,
-          categoryId,
-          valueType: item.valueType,
-          unitDimension: item.unitDimension,
-          canonicalUnit: item.canonicalUnit,
-          allowedUnits: item.allowedUnits,
-          direction: item.direction,
-          isComparable: item.isComparable,
-          isFilterable: item.isFilterable,
-          displayOrder: item.displayOrder,
-          status: 'ACTIVE',
-        });
+        try {
+          await catalog.createSpecDefinition({
+            key: item.key,
+            label: item.label,
+            group: item.group,
+            categoryId,
+            valueType: item.valueType,
+            unitDimension: item.unitDimension,
+            canonicalUnit: item.canonicalUnit,
+            allowedUnits: item.allowedUnits,
+            direction: item.direction,
+            isComparable: item.isComparable,
+            isFilterable: item.isFilterable,
+            displayOrder: item.displayOrder,
+            status: 'ACTIVE',
+          });
+        } catch (err) {
+          if (!(err instanceof SpecDefinitionConflictError)) {
+            throw err;
+          }
+        }
       }
     }
 

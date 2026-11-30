@@ -23,7 +23,7 @@
     "seed": "nest build && node --env-file=.env dist/seed/seed.runner.js",
     "deploy": "nest deploy",
     "dev": "nest start --watch --env-file .env",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "format": "prettier --write \"{src,test}/**/*.ts\"",
     "start": "nest start --env-file .env",
     "start:dev": "nest start --watch --env-file .env",
     "start:debug": "nest start --debug --watch --env-file .env",
