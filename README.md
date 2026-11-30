@@ -58,7 +58,7 @@ pnpm test
 
 BuyWise is a Turborepo (`2.11+`) monorepo on a zero-cost stack:
 
-- **`apps/web`**: Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `v4.3.x`, `@workspace/ui` (`components/`, `features/`), TanStack Query v5 (`features/<module>/lib/api.ts`, `features/<module>/hooks/{queries.ts,mutations.ts}`). Communicates with `apps/api` via `lib/api-server.ts` (`server-only`) and same-origin `/api/*` + `/v1/*` rewrites (`lib/api-client.ts`).
+- **`apps/web`**: Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `v4.3.x`, `@workspace/ui` (`components/`, `features/`), TanStack Query v5 (`features/<module>/lib/api.ts`, `features/<module>/hooks/{queries.ts,mutations.ts}`, `features/<module>/utils/`). Communicates with `apps/api` via `lib/api-server.ts` (`server-only`) and same-origin `/api/*` + `/v1/*` rewrites (`lib/api-client.ts`).
 - **`apps/api`**: NestJS `12.6.x` (ESM, Express 5), Mongoose (`MongoDB 8.0`), native Better Auth `1.7.28` (`toNodeHandler`), Mongo-backed `job` queue, and deterministic Gemini AI pipelines with the Evidence Gate.
 - **`packages/dtos`** (`@buywise/dtos`): Shared Zod schemas, `z.infer` DTO types, enums, and error codes with subpath exports (`@buywise/dtos/<module>`).
 - **`packages/ui`** (`@workspace/ui`): Shared shadcn/ui (`base-nova` / Base UI), ReUI, Better Auth UI, chat primitives, and Tailwind v4 theme tokens (`src/styles/globals.css`).

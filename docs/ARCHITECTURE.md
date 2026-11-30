@@ -49,7 +49,7 @@ MongoDB Atlas Free (M0)
 - **Client-side (`apps/web/lib/api-client.ts`):** Used via same-origin `/api/*` and `/v1/*` rewrites in `next.config.ts` (`credentials: "include"` and `Idempotency-Key` headers). Keeps session cookies first-party (`SameSite=Lax`) for Safari ITP.
 - **Web API & Query Layer (`constants/api-routes.ts` → `lib/api-client.ts` → `features/<module>/lib/api.ts` → `features/<module>/hooks/{queries.ts,mutations.ts}` → JSX):**
   - `features/<module>/lib/api.ts` exports pure async functions (no React) that import Zod schemas + `z.infer` types from `@buywise/dtos/<module>` and validate API responses at runtime.
-  - `features/<module>/hooks/queries.ts` defines a Query Key Factory, TanStack Query v5 `queryOptions()` (shared between Server `prefetchQuery` and Client `useQuery`), and custom `useQuery` hooks; `features/<module>/hooks/mutations.ts` defines `useMutation` hooks. Types flow automatically from `lib/api.ts` without duplicating DTOs in hooks.
+  - `features/<module>/hooks/queries.ts` defines a Query Key Factory, TanStack Query v5 `queryOptions()` (shared between Server `prefetchQuery` and Client `useQuery`), and custom `useQuery` hooks; `features/<module>/hooks/mutations.ts` defines `useMutation` hooks. Feature-local pure helpers live in `features/<module>/utils/`. Types flow automatically from `lib/api.ts` without duplicating DTOs in hooks.
 - **Guest research:** First research request triggers `authClient.signIn.anonymous()`, creating a real Better Auth user with `isAnonymous = true`.
 - **Client IP forwarding:** Set `advanced.ipAddress.ipAddressHeaders` / `trustedProxies` to the real proxy header (`x-real-ip` vs `x-forwarded-for` — verify on Vercel → Cloud Run deploy).
 - **Affiliate redirect exception (`/v1/out/:id`):** This endpoint returns a `302` to an external seller URL. It must be proxied as a **pass-through** rewrite in `next.config.ts` (not intercepted by Next.js server rendering), so the browser follows the backend `302` directly to the external URL. Configure the rewrite with `has` or ensure it precedes any catch-all rewrite.
@@ -117,8 +117,8 @@ buy-wise/
 │  ├─ web/
 │  │  ├── app/                 # Routes, layouts, loading.tsx, error.tsx
 │  │  ├── proxy.ts             # Next.js 16 optimistic auth gating (getSessionCookie)
-│  │  ├── features/<module>/   # lib/api.ts (DTO-validated), hooks/{queries.ts,mutations.ts}, components/
-│  │  ├── components/          # Domain UI & layout components (imports primitives from @workspace/ui)
+│  │  ├── features/<module>/   # lib/api.ts (DTO-validated), hooks/{queries.ts,mutations.ts}, utils/, components/
+│  │  ├── components/          # Shared domain UI & layout/ components (imports primitives from @workspace/ui)
 │  │  ├── hooks/               # Common client hooks
 │  │  ├── lib/                 # Infrastructure & clients: api-client.ts, api-server.ts ("server-only"), query-client.ts, auth-client.ts
 │  │  ├── utils/               # Pure stateless helpers (formatting, cn, etc.)
@@ -126,6 +126,7 @@ buy-wise/
 │  └─ api/
 │     └─ src/
 │        ├── modules/<module>/
+│        │   ├── index.ts                 # Public barrel (exports module + domain services only)
 │        │   ├── <module>.module.ts       # @Module wiring + NestModule.configure() if middleware needed
 │        │   ├── <module>.controller.ts   # HTTP transport: guards, StandardSchemaValidationPipe, calls domain/
 │        │   ├── <module>.errors.ts       # Typed domain errors & @buywise/dtos error codes
@@ -220,14 +221,14 @@ export interface LlmProvider {
     system: string;
     input: unknown;
     temperature?: number;
-  }): Promise<T>;
+  }): Promise<{ data: T; modelInfo: ModelInfo }>;
   embed(texts: string[]): Promise<number[][]>;
 }
 ```
 
-- **Structure:** 4 deterministic prompt files (`query-parser`, `review-analyzer`, `alternative-engine`, `research-synthesizer`) + 1 conversational follow-up handler grounded in session evidence. No multi-agent sprawl.
-- **Evidence Gate (enforced in code):** Synthesizer receives structured records + `evidenceId`s only. Any claim lacking an `evidenceId` is saved as `support: UNVERIFIED`. Numbers (prices, counts, specs) are injected in code from DB records, never copied from LLM prose.
-- **Resilience:** Exponential backoff on 429s, fallback to OpenAI-compatible provider (Groq / OpenRouter / Cloudflare Workers AI), per-user daily research quotas (20/day registered, 5/hr guest), and `job` retries. Never send PII in LLM prompts.
+- **Structure:** `modules/ai` is a stateless AI engine (no HTTP controller or multi-stage state): 4 deterministic prompt files (`query-parser`, `review-analyzer`, `alternative-engine`, `research-synthesizer`) + 1 conversational follow-up handler grounded in session evidence. Multi-stage research orchestration (`9` `ResearchStage`s) lives in `modules/research` + `system/` `tick` jobs.
+- **Evidence Gate (enforced in code):** Synthesizer receives structured records + `evidenceId`s only. Any claim lacking a valid `evidenceId` is saved as `support: UNVERIFIED` (`ClaimSupport`: `SUPPORTED | PARTIAL | UNVERIFIED`), `evidenceIds` per message are capped at `20`, and numbers (prices, counts, specs) are injected in code from DB records—never copied from LLM prose.
+- **Resilience:** Exponential backoff on 429s, fallback to OpenAI-compatible provider (Groq / OpenRouter / Cloudflare Workers AI) with `ModelInfo` provenance recorded, graceful degradation to text search when embeddings are unavailable, per-user daily research quotas (20/day registered, 5/hr guest), `Idempotency-Key` 24h dedup, and stuck-session reaper. Never send PII in LLM prompts.
 - **Polling:** `GET /v1/research/:id` is polled every **2 seconds** by `<ResearchProgress>` until `status` reaches `COMPLETED`, `FAILED`, or `CANCELLED`. No SSE or WebSockets.
 
 ---
@@ -264,6 +265,6 @@ export interface LlmProvider {
 ## 10. SEO & Crawling
 
 - **Sitemap:** A dynamic `sitemap.xml` route in `apps/web/app/sitemap.ts` (Next.js App Router convention) fetches active product and category slugs from `apps/api` at build time (or ISR with `revalidate`). Lists `/p/[slug]`, `/alternatives/[slug]`, `/search?category=[slug]`. Excludes auth, admin, and user-specific routes.
-- **`robots.txt`:** Static `apps/web/public/robots.txt`. Allow: `/`, `/p/*`, `/search`, `/alternatives/*`, `/compare`. Disallow: `/admin`, `/api`, `/internal`, `/research`, `/account`, `/watchlist`.
+- **`robots.txt`:** Dynamic `apps/web/app/robots.ts` (Next.js App Router convention). Allow: `/`, `/p/*`, `/search`, `/alternatives/*`, `/compare`. Disallow: `/admin`, `/api`, `/internal`, `/research`, `/account`, `/watchlist`.
 - **Canonical tags:** Set `<link rel="canonical" />` in page metadata for all product and category pages. When a `MERGED` product slug is requested, the Server Component detects `{ redirectTo }` from the API and calls `redirect(newSlug, 301)` before rendering.
 - **BuyWise's own `robots.txt` and `SafeFetcher`:** `SafeFetcher` respects external `robots.txt` per `source.policy.respectsRobotsTxt`. BuyWise's own `robots.txt` controls indexing of BuyWise itself (separate concern).
