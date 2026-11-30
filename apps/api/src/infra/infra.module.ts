@@ -1,4 +1,4 @@
-import { Global, Inject, Module, type OnModuleDestroy } from '@nestjs/common';
+import { Inject, Module, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -13,10 +13,10 @@ import {
 import { TransactionService } from './database/transaction.service.js';
 import { type ApiEnv, validateEnv } from './env.js';
 import { HttpExceptionFilter } from './http/http-exception.filter.js';
+import { SafeFetcher } from './safe-fetcher.service.js';
 
 export const API_ENV = Symbol('API_ENV');
 
-@Global()
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -48,6 +48,7 @@ export const API_ENV = Symbol('API_ENV');
       useFactory: (client: MongoClient, env: ApiEnv) =>
         createAuthInstance(client, env),
     },
+    SafeFetcher,
     AuthGuard,
     HttpExceptionFilter,
     {
@@ -59,7 +60,7 @@ export const API_ENV = Symbol('API_ENV');
       useExisting: HttpExceptionFilter,
     },
   ],
-  exports: [API_ENV, TransactionService, AUTH_INSTANCE, AuthGuard],
+  exports: [API_ENV, TransactionService, AUTH_INSTANCE, AuthGuard, SafeFetcher],
 })
 export class InfraModule implements OnModuleDestroy {
   constructor(

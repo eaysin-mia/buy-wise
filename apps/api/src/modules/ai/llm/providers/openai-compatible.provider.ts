@@ -1,15 +1,14 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
-import type { ApiEnv } from '../../../infra/env.js';
+import type { ApiEnv } from '#infra/env.js';
+import { parseRetryAfterMs } from '#infra/http/parse-retry-after.js';
+import { AiProviderError, AiRateLimitError } from '../../ai.errors.js';
 import {
   formatUntrustedInputBlock,
-  type GenerateArgs,
-  type GenerateResult,
-  LlmHttpError,
-  type LlmProvider,
   parseAndValidateLlmJson,
-} from './llm-provider.interface.js';
+} from '../llm.helpers.js';
+import type { GenerateArgs, GenerateResult, LlmPort } from '../llm.port.js';
 
 const OpenAiChatResponseSchema = z.object({
   choices: z
@@ -24,7 +23,7 @@ const OpenAiChatResponseSchema = z.object({
 });
 
 @Injectable()
-export class OpenAiCompatibleProvider implements LlmProvider {
+export class OpenAiCompatibleProvider implements LlmPort {
   readonly name = 'openai-compatible-fallback';
 
   constructor(private readonly config: ConfigService<ApiEnv, true>) {}
@@ -36,10 +35,10 @@ export class OpenAiCompatibleProvider implements LlmProvider {
   async generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>> {
     const apiKey = this.config.get('FALLBACK_LLM_API_KEY', { infer: true });
     if (!apiKey) {
-      throw new LlmHttpError(
-        HttpStatus.SERVICE_UNAVAILABLE,
-        this.name,
+      throw new AiProviderError(
         'FALLBACK_LLM_API_KEY is not configured',
+        HttpStatus.SERVICE_UNAVAILABLE,
+        true,
       );
     }
 
@@ -67,10 +66,17 @@ export class OpenAiCompatibleProvider implements LlmProvider {
 
     if (!response.ok) {
       const body = await response.text().catch(() => '');
-      throw new LlmHttpError(
-        response.status,
-        this.name,
-        `Fallback LLM error (${response.status}): ${body.slice(0, 200)}`,
+      const message = `Fallback LLM error (${response.status}): ${body.slice(0, 200)}`;
+      if (response.status === 429) {
+        throw new AiRateLimitError(
+          message,
+          parseRetryAfterMs(response.headers.get('retry-after')),
+        );
+      }
+      throw new AiProviderError(
+        message,
+        HttpStatus.BAD_GATEWAY,
+        response.status >= 500,
       );
     }
 
@@ -91,10 +97,10 @@ export class OpenAiCompatibleProvider implements LlmProvider {
   }
 
   async embed(_texts: string[]): Promise<number[][]> {
-    throw new LlmHttpError(
-      HttpStatus.NOT_IMPLEMENTED,
-      this.name,
+    throw new AiProviderError(
       'Embeddings are only supported on the primary Gemini provider',
+      HttpStatus.NOT_IMPLEMENTED,
+      false,
     );
   }
 }

@@ -17,3 +17,6 @@ export const ConditionSchema = z.enum([
   "UNKNOWN",
 ])
 export type Condition = z.infer<typeof ConditionSchema>
+
+export const SearchProviderSchema = z.enum(["TAVILY"])
+export type SearchProvider = z.infer<typeof SearchProviderSchema>

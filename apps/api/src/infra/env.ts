@@ -1,3 +1,4 @@
+import { SearchProviderSchema } from '@buywise/dtos';
 import { z } from 'zod';
 
 export const apiEnvSchema = z
@@ -18,6 +19,7 @@ export const apiEnvSchema = z
       .url()
       .default('https://api.groq.com/openai/v1'),
     FALLBACK_LLM_MODEL: z.string().default('llama-3.3-70b-versatile'),
+    SEARCH_PROVIDER: SearchProviderSchema.default('TAVILY'),
     TAVILY_API_KEY: z.string().optional(),
     BREVO_API_KEY: z.string().optional(),
     SENTRY_DSN: z.string().optional(),

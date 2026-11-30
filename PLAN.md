@@ -38,6 +38,8 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [ ] SSRF private IP blocking & response-size cap.
   - [ ] Rate-limiting per minute per domain.
 - [ ] Implement `ingestion` pipeline:
+  - [x] `SearchPort` + normalized search domain errors (`modules/ingestion/search/`).
+  - [x] `TavilySearchProvider` (via `SafeFetcher` + Zod boundary validation) and `SEARCH_PROVIDER` exhaustive factory wired in `IngestionModule`.
   - [ ] Raw snapshot hashing (no raw HTML stored; `contentHash` only).
   - [ ] Schema.org `Product` JSON-LD parser for user-pasted URLs.
   - [ ] Zod schema normalization (currencies → minor units, units, option sets).
@@ -62,8 +64,8 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 ## Phase 3: AI Prompts & Hallucination Protection (Evidence Gate)
 
 - [ ] Implement `ai` module:
-  - [ ] `LlmProvider` interface (Gemini primary, Groq/OpenRouter fallback).
-  - [ ] Exponential backoff and 429 quota handling.
+  - [x] `LlmPort` Symbol-token interface (`LLM_PRIMARY_PORT`, `LLM_FALLBACK_PORT`), Gemini primary, Groq/OpenRouter fallback.
+  - [x] Exponential backoff, `Retry-After` (`retryAfterMs`), structured bypass telemetry, markdown fence stripping, and `EmbeddingUnavailableError` (no cross-provider embedding fallback).
   - [ ] Per-user daily research quota enforcement (config: 20/day registered, 5/hr guest).
 - [ ] Implement structured prompt pipelines:
   - [ ] `query-parser.prompt.ts`: Extracts category, constraints, budget.

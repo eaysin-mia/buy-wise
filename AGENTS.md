@@ -56,6 +56,7 @@ buy-wise/
    - `*.controller.ts`: Thin HTTP transport (guards, `StandardSchemaValidationPipe` with `@Body({ schema })` / `@Query({ schema })`, `@HttpCode()`, calls `domain/`). Zero business logic or DB calls.
    - `domain/*.domain.ts`: Pure business rules, state checks, permissions, and short `withTransaction()` orchestration (never `await` external HTTP/LLM calls inside transactions). Never import HTTP `req`/`res` or Next.js.
    - `repositories/`: Owns Mongoose `*.schema.ts`, `*.repository.ts` (atomic owner-scoped queries, catch `11000`, `ClientSession` support), and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.
+   - **External Capability Providers (Port + Adapter + Factory):** Keep swappable vendor integrations (e.g., `LlmPort`, `SearchPort`) inside the owning `apps/api/src/modules/<module>/` directory—never create separate `packages/*` for single-app providers. Inject ports via Symbol tokens (`LLM_PRIMARY_PORT`, `LLM_FALLBACK_PORT`, `SEARCH_PORT`), never concrete provider classes in `domain/` or routers. Wire active providers at the module composition root (`useExisting` / `useFactory` with an exhaustive `never`-checked `switch` on the env enum).
 4. **No Autonomous Multi-Agent Sprawl:** AI is structured as four deterministic prompt pipelines (`query-ai`, `review-analyzer`, `alternative-engine`, `research-synthesizer`) plus one conversational agent grounded in evidence.
 5. **Evidence Gate (Mandatory):** Never output hallucinated or unverified numbers. Prices, counts, and specifications must be injected by code from verified database records. Any LLM prose statement lacking an `evidenceId` must be marked as `support: UNVERIFIED`.
 
@@ -82,7 +83,8 @@ pnpm test           # Run unit and integration tests (Vitest)
 - Strict TypeScript enabled (`strict: true`, `noUncheckedIndexedAccess: true`). No `any` types, unsafe `as` casts, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or non-null `!` assertions (except Mongoose `@Prop` class fields under `strictPropertyInitialization: false`).
 - Validate all external boundaries (env vars, HTTP bodies/queries/responses, LLM JSON outputs) at runtime with Zod.
 - Never read `process.env` outside `apps/api/src/infra/env.ts` or `apps/web/lib/env.ts` (and `next.config.ts`). Use `ConfigService<ApiEnv, true>` / `API_ENV` in `apps/api` and `env` in `apps/web`.
-- ESM syntax throughout (`.js` extensions on relative imports in `packages/dtos` and `apps/api`).
+- ESM syntax throughout (`.js` extensions on imports in `packages/dtos` and `apps/api`; use `#infra/*` and `#modules/*` subpath aliases in `apps/api` instead of deep `../../../` paths, and avoid `index.ts` barrel files inside `apps/api/src/modules/*`).
+- **NestJS DI & Tests (`apps/api`):** Never use `import type` for an injected class/service (erases DI metadata). Never add `@Global()` to modules (import `InfraModule` explicitly). Use `Symbol` tokens only for interfaces/factories (`LlmPort`, `SearchPort`, `AUTH_INSTANCE`), and inject single-implementation `@Injectable()` classes directly. Put all module unit tests in one `modules/<module>/__tests__/*.spec.ts` folder at the module root (never nested inside sub-folders).
 - Keep business logic inside `domain/*.domain.ts` and persistence inside `repositories/*.repository.ts` — never in controllers or route handlers.
 - Keep it lean: no speculative folders, empty directories, abstract base repositories, or in-process event buses unless required.
 
@@ -108,7 +110,7 @@ pnpm test           # Run unit and integration tests (Vitest)
 ### Security Rules
 
 - **CORS:** Set `WEB_ORIGIN` env var; configure `app.enableCors({ origin: WEB_ORIGIN, credentials: true })` in `main.ts`.
-- **SSRF:** Every outbound request goes through `SafeFetcher` (domain allowlist, `robots.txt`, private IP blocklist, rate limit).
+- **SSRF:** All outbound requests to external/user-supplied/search URLs go through `SafeFetcher` (`apps/api/src/infra/safe-fetcher.service.ts`) — domain allowlist, private IP blocklist, response-size cap, `AbortController` timeout. `SafeFetcher` is provided and exported by `InfraModule`; import `InfraModule` in any module that injects `SafeFetcher` or other infra services. Direct `fetch()` with `AbortController` is acceptable only for fixed authenticated vendor endpoints (Gemini API, Groq, Brevo) where the URL is a compile-time constant.
 - **Prompt Injection:** External text (`review.excerpt`, `listing.title`, `evidence.claim`) is untrusted data. Pass only as quoted JSON/data blocks — never concatenate into system prompts. Validate all LLM output with Zod.
 - **Idempotency:** `POST /v1/research`, `POST /v1/me/alerts`, `POST /v1/me/saved` require `Idempotency-Key` header. Store `idempotencyKey` on the target collection (unique partial index `{ createdAt > now-24h }`) and return the cached original response on duplicate within 24 hours.
 - **Internal routes:** `POST /internal/jobs/*` require `x-internal-secret: INTERNAL_JOB_SECRET` header. Never expose via web proxy rewrites.
@@ -116,9 +118,14 @@ pnpm test           # Run unit and integration tests (Vitest)
 
 ### Ingestion & AI
 
-- All outbound web requests through `SafeFetcher`.
+- All outbound requests to external/user-supplied/search URLs go through `SafeFetcher` (injected from `InfraModule`, lives in `apps/api/src/infra/`).
 - External text is untrusted — sanitize and quote before LLM prompts.
 - Never send PII in LLM prompts.
+- **Provider Adapter Rules:**
+  - **Leaf nodes only:** Provider adapters may inject `ConfigService` and `SafeFetcher` only — **never** `domain/` services or `repositories/`.
+  - **Zod at the boundary:** Parse raw vendor HTTP/SDK payloads with a vendor-specific Zod schema inside the adapter before mapping to normalized domain types. Strip markdown fences before `JSON.parse` in LLM adapters.
+  - **Normalized domain errors:** Catch all vendor HTTP/SDK errors inside the adapter and translate them into typed `DomainError` subclasses (`SearchRateLimitError`, `SearchUnavailableError`, `SearchAuthError`, `EmbeddingUnavailableError`). Never leak vendor errors or HTTP status codes to `domain/`.
+  - **Resilience & embeddings:** Parse `Retry-After` headers into `retryAfterMs` on `429` responses, emit structured `warn` telemetry on primary LLM bypasses, and **never cross-fallback embeddings** across different models/providers (throw `EmbeddingUnavailableError` and degrade to text search).
 
 ---
 

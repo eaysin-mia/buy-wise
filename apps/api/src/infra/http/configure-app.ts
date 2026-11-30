@@ -1,4 +1,5 @@
 import { Server } from 'node:http';
+import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 
@@ -16,6 +17,7 @@ export function configureApp(
     credentials: true,
   });
 
+  app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.use(helmet());
   app.set('trust proxy', 1);
 

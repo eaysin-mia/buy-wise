@@ -1,36 +1,10 @@
-import type { ModelInfoDto } from '@buywise/dtos/ai';
 import type { ZodType } from 'zod';
 import { AiOutputInvalidError } from '../ai.errors.js';
 
-export type GenerateArgs<T> = {
-  schema: ZodType<T>;
-  system: string;
-  input: unknown;
-  promptVersion: string;
-  temperature?: number;
-};
-
-export type GenerateResult<T> = {
-  data: T;
-  modelInfo: ModelInfoDto;
-};
-
-export type LlmProvider = {
-  readonly name: string;
-  isConfigured(): boolean;
-  generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>>;
-  embed(texts: string[]): Promise<number[][]>;
-};
-
-export class LlmHttpError extends Error {
-  constructor(
-    public readonly statusCode: number,
-    public readonly provider: string,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'LlmHttpError';
-  }
+export function stripMarkdownFences(raw: string): string {
+  const trimmed = raw.trim();
+  const match = /^```(?:json)?\s*\n?([\s\S]*?)\n?```\s*$/.exec(trimmed);
+  return match?.[1] !== undefined ? match[1].trim() : raw;
 }
 
 export function formatUntrustedInputBlock(input: unknown): string {
@@ -54,7 +28,7 @@ export function parseAndValidateLlmJson<T>(
 
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(rawText);
+    parsedJson = JSON.parse(stripMarkdownFences(rawText));
   } catch {
     throw new AiOutputInvalidError(`${providerLabel} returned invalid JSON`);
   }

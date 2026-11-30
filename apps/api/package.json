@@ -6,6 +6,18 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
+  "imports": {
+    "#infra/*.js": {
+      "development": "./src/infra/*.ts",
+      "types": "./src/infra/*.ts",
+      "default": "./dist/infra/*.js"
+    },
+    "#modules/*.js": {
+      "development": "./src/modules/*.ts",
+      "types": "./src/modules/*.ts",
+      "default": "./dist/modules/*.js"
+    }
+  },
   "scripts": {
     "build": "nest build",
     "deploy": "nest deploy",

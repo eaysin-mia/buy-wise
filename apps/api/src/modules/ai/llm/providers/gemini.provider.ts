@@ -1,16 +1,18 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
-import type { ApiEnv } from '../../../infra/env.js';
-import { AiOutputInvalidError } from '../ai.errors.js';
+import type { ApiEnv } from '#infra/env.js';
+import { parseRetryAfterMs } from '#infra/http/parse-retry-after.js';
+import {
+  AiOutputInvalidError,
+  AiProviderError,
+  AiRateLimitError,
+} from '../../ai.errors.js';
 import {
   formatUntrustedInputBlock,
-  type GenerateArgs,
-  type GenerateResult,
-  LlmHttpError,
-  type LlmProvider,
   parseAndValidateLlmJson,
-} from './llm-provider.interface.js';
+} from '../llm.helpers.js';
+import type { GenerateArgs, GenerateResult, LlmPort } from '../llm.port.js';
 
 const GEMINI_GENERATE_MODEL = 'gemini-2.5-flash';
 const GEMINI_EMBED_MODEL = 'text-embedding-004';
@@ -39,7 +41,7 @@ const GeminiBatchEmbedResponseSchema = z.object({
 });
 
 @Injectable()
-export class GeminiProvider implements LlmProvider {
+export class GeminiProvider implements LlmPort {
   readonly name = 'gemini';
 
   constructor(private readonly config: ConfigService<ApiEnv, true>) {}
@@ -51,10 +53,10 @@ export class GeminiProvider implements LlmProvider {
   async generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>> {
     const apiKey = this.config.get('GEMINI_API_KEY', { infer: true });
     if (!apiKey) {
-      throw new LlmHttpError(
-        HttpStatus.SERVICE_UNAVAILABLE,
-        this.name,
+      throw new AiProviderError(
         'GEMINI_API_KEY is not configured',
+        HttpStatus.SERVICE_UNAVAILABLE,
+        true,
       );
     }
 
@@ -78,12 +80,7 @@ export class GeminiProvider implements LlmProvider {
     });
 
     if (!response.ok) {
-      const body = await response.text().catch(() => '');
-      throw new LlmHttpError(
-        response.status,
-        this.name,
-        `Gemini API error (${response.status}): ${body.slice(0, 200)}`,
-      );
+      await this.throwNormalizedError(response, 'Gemini API error');
     }
 
     const rawBody: unknown = await response.json();
@@ -107,10 +104,10 @@ export class GeminiProvider implements LlmProvider {
 
     const apiKey = this.config.get('GEMINI_API_KEY', { infer: true });
     if (!apiKey) {
-      throw new LlmHttpError(
-        HttpStatus.SERVICE_UNAVAILABLE,
-        this.name,
+      throw new AiProviderError(
         'GEMINI_API_KEY is not configured for embeddings',
+        HttpStatus.SERVICE_UNAVAILABLE,
+        true,
       );
     }
 
@@ -127,12 +124,7 @@ export class GeminiProvider implements LlmProvider {
     });
 
     if (!response.ok) {
-      const body = await response.text().catch(() => '');
-      throw new LlmHttpError(
-        response.status,
-        this.name,
-        `Gemini embed error (${response.status}): ${body.slice(0, 200)}`,
-      );
+      await this.throwNormalizedError(response, 'Gemini embed error');
     }
 
     const rawBody: unknown = await response.json();
@@ -142,5 +134,24 @@ export class GeminiProvider implements LlmProvider {
     }
 
     return (payload.data.embeddings ?? []).map((item) => item.values ?? []);
+  }
+
+  private async throwNormalizedError(
+    response: Response,
+    prefix: string,
+  ): Promise<never> {
+    const body = await response.text().catch(() => '');
+    const message = `${prefix} (${response.status}): ${body.slice(0, 200)}`;
+    if (response.status === 429) {
+      throw new AiRateLimitError(
+        message,
+        parseRetryAfterMs(response.headers.get('retry-after')),
+      );
+    }
+    throw new AiProviderError(
+      message,
+      HttpStatus.BAD_GATEWAY,
+      response.status >= 500,
+    );
   }
 }

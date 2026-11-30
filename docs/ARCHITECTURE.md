@@ -20,7 +20,7 @@ Modular monolith on a zero-cost stack. See also:
 | **Shared DTOs (`packages/dtos`)** | `@buywise/dtos` (Zod + `z.infer`)                                                                        | Root primitives (`@buywise/dtos`) + 1-to-1 domain subpaths (`@buywise/dtos/<module>`). Never `class-validator`. |
 | **Database**                      | MongoDB `8.0` (Atlas Free M0) · `mongodb` driver `7.9.x`                                                 | 3-node replica set (`withTransaction()` supported). No Redis, no BullMQ.                                  |
 | **Auth**                          | Better Auth `1.7.28` + `@better-auth/mongo-adapter`                                                      | Native `toNodeHandler(auth)` mount in NestJS (`admin` + `anonymous` plugins).                             |
-| **AI / Search / Email**           | Gemini API (free tier primary) + OpenAI-compatible fallback, Tavily, Brevo (dev: console logger), Sentry | Provider-abstracted via `LlmProvider`.                                                                    |
+| **AI / Search / Email**           | Gemini API (free tier primary) + OpenAI-compatible fallback, Tavily, Brevo (dev: console logger), Sentry | Provider-abstracted via `LlmPort` / `SearchPort` Port + Adapter pattern.                                  |
 
 ---
 
@@ -128,7 +128,6 @@ buy-wise/
 │  └─ api/
 │     └─ src/
 │        ├── modules/<module>/
-│        │   ├── index.ts                 # Public barrel (exports module + domain services only)
 │        │   ├── <module>.module.ts       # @Module wiring + NestModule.configure() if middleware needed
 │        │   ├── <module>.controller.ts   # HTTP transport: guards, StandardSchemaValidationPipe, calls domain/
 │        │   ├── <module>.errors.ts       # Typed domain errors & @buywise/dtos error codes
@@ -140,8 +139,10 @@ buy-wise/
 │        │       ├── <module>.mapper.ts   # Raw BSON / ObjectId / Date -> plain DTO (@buywise/dtos)
 │        │       └── <module>.repository.ts # Queries, aggregations, atomic ops, ClientSession support
 │        ├── infra/                       # Global DB connection, withTransaction(), AuthGuard,
-│        │                                # global exception filter, rate limit, env validation
-│        │   └── infra.module.ts
+│        │                                # SafeFetcher (SSRF guard), global exception filter, env validation
+│        │   ├── infra.module.ts          # Shared infra module — provides & exports SafeFetcher, TransactionService, AuthGuard (imported explicitly)
+│        │   ├── infra.errors.ts          # SafeFetchBlockedError
+│        │   └── safe-fetcher.service.ts  # SSRF guard: allowlist, private-IP block, response-size cap
 │        ├── system/                      # Health checks (/health, /ready), webhooks (rawBody), cron (/internal/jobs/*)
 │        ├── seed/                        # Reproducible JSON fixtures (Smartphones, Laptops, TWS/Audio)
 │        ├── app.module.ts
@@ -186,8 +187,8 @@ buy-wise/
 | `insights`  | `productInsight`, `issueCluster`, `productRelationship`, `ownershipCostItem`            | Derived insights, issues, alternatives, TCO.                                                       |
 | `evidence`  | `evidence`                                                                              | Provenance & spec conflict resolution.                                                             |
 | `research`  | `researchSession`, `researchMessage`, `researchReport`                                  | Multi-stage research orchestration & chat.                                                         |
-| `ai`        | `embedding`                                                                             | `LlmProvider`, 4 prompt pipelines, Evidence Gate.                                                  |
-| `ingestion` | `source`, `ingestionRun`, `job`                                                         | Source adapters, `SafeFetcher`, pipeline.                                                          |
+| `ai`        | `embedding`                                                                             | `LlmPort`, 4 prompt pipelines, Evidence Gate.                                                      |
+| `ingestion` | `source`, `ingestionRun`, `job`                                                         | Source adapters, `SearchPort`, pipeline. `SafeFetcher` lives in `infra/`.                          |
 | `alerts`    | `priceAlert`, `notification`                                                            | Phase 2 price alerts & delivery.                                                                   |
 | `me`        | `userPreference`, `savedProduct`                                                        | Phase 2 user preferences & watchlist.                                                              |
 | `admin`     | `adminAuditLog`                                                                         | Editor/admin moderation & metrics. Created in MVP (catalog merges require audit log from Phase 1). |
@@ -210,27 +211,29 @@ Source Adapter → Snapshot (contentHash only, no raw HTML stored) → Zod Valid
 - **MVP Seed & Discovery Strategy:**
   - Launch categories: **Smartphones**, **Laptops**, **TWS & Headphones (Audio)** via reproducible JSON fixtures in `apps/api/src/seed/`.
   - Live ingestion via user-pasted URLs (schema.org `Product` JSON-LD extraction through `SafeFetcher`).
-  - Tavily search capped within 1,000 monthly credits for spec/review discovery.
+  - Web discovery search via `SearchPort` (`SEARCH_PORT` Symbol token) in `modules/ingestion/search/`, wired from `SEARCH_PROVIDER` enum (`TAVILY` default, capped within 1,000 monthly credits). Each adapter routes HTTP through `SafeFetcher`, validates raw vendor payloads with Zod, and translates vendor errors into normalized domain errors (`SearchRateLimitError`, `SearchUnavailableError`, `SearchAuthError`).
 
 ---
 
 ## 7. AI Layer & Evidence Gate
 
 ```ts
-export interface LlmProvider {
-  generate<T>(args: {
-    schema: ZodSchema<T>;
-    system: string;
-    input: unknown;
-    temperature?: number;
-  }): Promise<{ data: T; modelInfo: ModelInfo }>;
+export const LLM_PRIMARY_PORT = Symbol('LLM_PRIMARY_PORT');
+export const LLM_FALLBACK_PORT = Symbol('LLM_FALLBACK_PORT');
+
+export interface LlmPort {
+  readonly name: string;
+  isConfigured(): boolean;
+  generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>>;
   embed(texts: string[]): Promise<number[][]>;
 }
 ```
 
 - **Structure:** `modules/ai` is a stateless AI engine (no HTTP controller or multi-stage state): 4 deterministic prompt files (`query-parser`, `review-analyzer`, `alternative-engine`, `research-synthesizer`) + 1 conversational follow-up handler grounded in session evidence. Multi-stage research orchestration (`9` `ResearchStage`s) lives in `modules/research` + `system/` `tick` jobs.
+- **Port + Adapter DI:** `LlmRouterService` injects `@Inject(LLM_PRIMARY_PORT)` and `@Inject(LLM_FALLBACK_PORT)` typed to `LlmPort` — never concrete provider classes. `AiModule` binds the concrete implementations at the composition root.
+- **Boundary Parsing & Error Handling:** All providers validate raw text through `parseAndValidateLlmJson`, which calls `stripMarkdownFences()` before `JSON.parse` + Zod validation. On `429` responses, providers parse `Retry-After` into `AiRateLimitError.retryAfterMs`, which `LlmRouterService.withRetry()` uses instead of blind exponential backoff.
 - **Evidence Gate (enforced in code):** Synthesizer receives structured records + `evidenceId`s only. Any claim lacking a valid `evidenceId` is saved as `support: UNVERIFIED` (`ClaimSupport`: `SUPPORTED | PARTIAL | UNVERIFIED`), `evidenceIds` per message are capped at `20`, and numbers (prices, counts, specs) are injected in code from DB records—never copied from LLM prose.
-- **Resilience:** Exponential backoff on 429s, fallback to OpenAI-compatible provider (Groq / OpenRouter / Cloudflare Workers AI) with `ModelInfo` provenance recorded, graceful degradation to text search when embeddings are unavailable, per-user daily research quotas (20/day registered, 5/hr guest), `Idempotency-Key` 24h dedup, and stuck-session reaper. Never send PII in LLM prompts.
+- **Resilience & Telemetry:** Exponential backoff (or `Retry-After`) on 429s, fallback to OpenAI-compatible provider (Groq / OpenRouter / Cloudflare Workers AI) with `ModelInfo` provenance recorded and structured `warn` telemetry (`{ provider, reason, latencyMs, fallbackUsed: true }`) emitted on every primary bypass. **Embeddings never cross-fallback:** `LlmRouterService.embed()` throws `EmbeddingUnavailableError` if the primary embedding provider fails or is unconfigured so callers degrade to MongoDB text search (`product.searchText`) rather than mixing incompatible vector spaces. Per-user daily research quotas (20/day registered, 5/hr guest), `Idempotency-Key` 24h dedup, and stuck-session reaper. Never send PII in LLM prompts.
 - **Polling:** `GET /v1/research/:id` is polled every **2 seconds** by `<ResearchProgress>` until `status` reaches `COMPLETED`, `FAILED`, or `CANCELLED`. No SSE or WebSockets.
 
 ---
@@ -247,6 +250,7 @@ export interface LlmProvider {
 | `INTERNAL_JOB_SECRET`                 | `api` + scheduler | Shared secret for `/internal/*`                               |
 | `GEMINI_API_KEY`                      | `api`             | Primary LLM & embeddings                                      |
 | `BREVO_API_KEY` (or `RESEND_API_KEY`) | `api`             | Transactional email (production)                              |
+| `SEARCH_PROVIDER`                     | `api`             | Active `SearchPort` enum (`TAVILY` default)                   |
 | `TAVILY_API_KEY`                      | `api`             | Web discovery search                                          |
 | `SENTRY_DSN`                          | `api`, `web`      | Error tracking                                                |
 

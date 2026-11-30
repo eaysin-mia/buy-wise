@@ -18,13 +18,16 @@ import {
   type ReviewExcerptInputDto,
 } from '@buywise/dtos/ai';
 import type { EvidenceRecordDto } from '@buywise/dtos/evidence';
-import { AiProviderError, AiQuotaExceededError } from '../ai.errors.js';
+import {
+  AiQuotaExceededError,
+  EmbeddingUnavailableError,
+} from '../ai.errors.js';
 import { ALTERNATIVE_ENGINE_SYSTEM_PROMPT } from '../prompts/alternative-engine.prompt.js';
 import { FOLLOW_UP_SYSTEM_PROMPT } from '../prompts/follow-up.prompt.js';
 import { QUERY_PARSER_SYSTEM_PROMPT } from '../prompts/query-parser.prompt.js';
 import { RESEARCH_SYNTHESIZER_SYSTEM_PROMPT } from '../prompts/research-synthesizer.prompt.js';
 import { REVIEW_ANALYZER_SYSTEM_PROMPT } from '../prompts/review-analyzer.prompt.js';
-import { LlmRouterService } from '../providers/llm-router.service.js';
+import { LlmRouterService } from '../llm/llm.router.js';
 import { EmbeddingRepository } from '../repositories/embedding.repository.js';
 import { EvidenceGateService } from './evidence-gate.service.js';
 
@@ -190,7 +193,9 @@ export class AiDomain {
 
     const [vector] = await this.llmRouter.embed([text]);
     if (!vector || vector.length === 0) {
-      throw new AiProviderError('Embedding provider returned an empty vector');
+      throw new EmbeddingUnavailableError(
+        'Embedding provider returned an empty vector',
+      );
     }
 
     return this.embeddingRepository.upsert({
