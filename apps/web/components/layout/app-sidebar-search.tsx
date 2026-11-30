@@ -86,7 +86,7 @@ export function AppSidebarSearch({ groups }: AppSidebarSearchProps) {
         open={open}
         onOpenChange={setOpen}
         title="Search"
-        description="Search pages, projects, and actions..."
+        description="Search pages and actions..."
         showOverlay={false}
         className="top-20 translate-y-0 shadow-2xl sm:max-w-xl"
       >

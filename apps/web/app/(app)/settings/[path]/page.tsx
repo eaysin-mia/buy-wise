@@ -2,7 +2,8 @@ import { viewPaths } from "@better-auth-ui/core"
 import { notFound } from "next/navigation"
 
 import { Settings } from "@workspace/ui/components/auth/settings/settings"
-import { AppContent, AppHeader } from "@/app/(app)/_components/app-header"
+import { AppContent, AppHeader } from "@/components/layout/app-header"
+import { APP_ROUTES } from "@/constants/app-routes"
 import { requirePageSession } from "@/features/auth/session"
 
 const validSettingsPaths = new Set<string>(Object.values(viewPaths.settings))
@@ -18,7 +19,7 @@ export default async function SettingsPage({
     notFound()
   }
 
-  await requirePageSession(`/settings/${path}`)
+  await requirePageSession(APP_ROUTES.SETTINGS_PATH(path))
 
   return (
     <>

@@ -47,7 +47,7 @@ export function Providers({ children }: { children: ReactNode }) {
           }
         }}
         basePaths={{
-          auth: "/auth",
+          auth: APP_ROUTES.AUTH,
           settings: APP_ROUTES.SETTINGS,
           admin: APP_ROUTES.ADMIN,
         }}

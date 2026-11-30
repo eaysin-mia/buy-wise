@@ -5,6 +5,7 @@ import { notFound } from "next/navigation"
 
 import { Auth } from "@workspace/ui/components/auth/auth"
 import { FieldDescription } from "@workspace/ui/components/field"
+import { APP_ROUTES } from "@/constants/app-routes"
 import { siteConfig } from "@/constants/config"
 import { redirectIfAuthenticated } from "@/features/auth/session"
 
@@ -87,8 +88,8 @@ export default async function AuthPage({
       {isEntryView && (
         <FieldDescription className="max-w-sm px-4 text-center text-balance">
           By continuing, you agree to {siteConfig.name}&apos;s{" "}
-          <Link href="/terms">Terms of Service</Link> and{" "}
-          <Link href="/privacy">Privacy Policy</Link>.
+          <Link href={APP_ROUTES.TERMS}>Terms of Service</Link> and{" "}
+          <Link href={APP_ROUTES.PRIVACY}>Privacy Policy</Link>.
         </FieldDescription>
       )}
     </div>

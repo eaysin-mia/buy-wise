@@ -1,10 +1,10 @@
 import { redirect } from "next/navigation"
-import { viewPaths } from "@better-auth-ui/core"
 
+import { APP_ROUTES } from "@/constants/app-routes"
 import { redirectIfAuthenticated } from "@/features/auth/session"
 
 export default async function AuthIndexPage() {
   await redirectIfAuthenticated()
 
-  redirect(`/auth/${viewPaths.auth.signIn}`)
+  redirect(APP_ROUTES.SIGN_IN)
 }

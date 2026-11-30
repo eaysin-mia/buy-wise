@@ -1,6 +1,6 @@
 import { cookies } from "next/headers"
-import { AppSidebar } from "@/app/(app)/_components/app-sidebar"
-import { MobileBottomNav } from "@/app/(app)/_components/mobile-bottom-nav"
+import { AppSidebar } from "@/components/layout/app-sidebar"
+import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav"
 import { isAdminRole } from "@/features/auth/rbac"
 import { getCurrentSession } from "@/features/auth/session"
 import { SidebarInset, SidebarProvider } from "@workspace/ui/components/sidebar"
