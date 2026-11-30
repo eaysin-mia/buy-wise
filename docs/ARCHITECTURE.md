@@ -17,7 +17,7 @@ Modular monolith on a zero-cost stack. See also:
 | **Frontend (`apps/web`)**         | Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `4.3.x`, `@workspace/ui`                         | Uses `proxy.ts` (`getSessionCookie` from `better-auth/cookies`). TanStack Query for client state/polling. |
 | **Shared UI (`packages/ui`)**     | `@workspace/ui` (shadcn/ui `base-nova` / Base UI, ReUI, Better Auth UI)                                  | Shared UI primitives (`@workspace/ui/components/*`), `cn()` (`@workspace/ui/lib/utils`), and Tailwind v4 theme tokens (`@workspace/ui/globals.css`). |
 | **Backend (`apps/api`)**          | NestJS `12.6.x` (ESM, Express), Mongoose                                                                 | `StandardSchemaValidationPipe` (`@nestjs/common`) with `@buywise/dtos`. Vitest + oxlint.                  |
-| **Shared DTOs (`packages/dtos`)** | `@buywise/dtos` (Zod + `z.infer`)                                                                        | Subpath exports (`@buywise/dtos/common`, `@buywise/dtos/<module>`). Never `class-validator`.              |
+| **Shared DTOs (`packages/dtos`)** | `@buywise/dtos` (Zod + `z.infer`)                                                                        | Root primitives (`@buywise/dtos`) + 1-to-1 domain subpaths (`@buywise/dtos/<module>`). Never `class-validator`. |
 | **Database**                      | MongoDB `8.0` (Atlas Free M0) · `mongodb` driver `7.9.x`                                                 | 3-node replica set (`withTransaction()` supported). No Redis, no BullMQ.                                  |
 | **Auth**                          | Better Auth `1.7.28` + `@better-auth/mongo-adapter`                                                      | Native `toNodeHandler(auth)` mount in NestJS (`admin` + `anonymous` plugins).                             |
 | **AI / Search / Email**           | Gemini API (free tier primary) + OpenAI-compatible fallback, Tavily, Brevo (dev: console logger), Sentry | Provider-abstracted via `LlmProvider`.                                                                    |
@@ -147,8 +147,8 @@ buy-wise/
 ├─ packages/
 │  ├─ dtos/
 │  │  └─ src/
-│  │     ├── common/                      # pagination.dto.ts, error-codes.ts
-│  │     └── <module>/                    # <action>.dto.ts, index.ts
+│  │     ├── index.ts, enums.ts, error-codes.ts, money.dto.ts, pagination.dto.ts
+│  │     └── <module>/                    # <module>.dto.ts, index.ts (1-to-1 with backend modules)
 │  ├─ ui/                                 # @workspace/ui: shadcn/ui (base-nova/Base UI), ReUI, Better Auth UI, globals.css theme tokens
 │  └─ typescript-config/                  # Shared tsconfig bases
 └─ docs/

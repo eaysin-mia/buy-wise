@@ -4,29 +4,17 @@ import {
   type ResearchSynthesizerOutputDto,
   ResearchSynthesizerOutputSchema,
 } from "@buywise/dtos/ai"
-import { z } from "zod"
+import {
+  type CreateResearchDto,
+  type CreateResearchResponseDto,
+  CreateResearchResponseSchema,
+} from "@buywise/dtos/research"
 
 import { API_ROUTES } from "@/constants/api-routes"
 import { apiClient } from "@/lib/api-client"
 
-const CreateResearchResponseSchema = z.object({
-  id: z.string().min(1),
-})
-
-export type CreateResearchResponseDto = z.infer<
-  typeof CreateResearchResponseSchema
->
-
-export interface CreateResearchInput {
-  rawInput: string
-  inputType: "QUERY" | "URL" | "PRODUCT"
-  mode: "PRODUCT" | "COMPARE" | "REQUIREMENTS" | "ALTERNATIVES" | "DEEP"
-  country: string
-  currency: string
-}
-
 export function startResearch(
-  input: CreateResearchInput,
+  input: CreateResearchDto,
   idempotencyKey: string
 ): Promise<CreateResearchResponseDto> {
   return apiClient(API_ROUTES.RESEARCH, {

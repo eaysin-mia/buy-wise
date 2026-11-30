@@ -6,9 +6,9 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { AuthSessionSchema } from '@buywise/dtos/auth';
 import { fromNodeHeaders } from 'better-auth/node';
 import {
-  type AuthSessionData,
   IS_OPTIONAL_AUTH_KEY,
   IS_PUBLIC_KEY,
   type RequestWithSession,
@@ -37,11 +37,12 @@ export class AuthGuard implements CanActivate {
     );
 
     const request = context.switchToHttp().getRequest<RequestWithSession>();
-    const session = (await this.auth.api
+    const rawSession: unknown = await this.auth.api
       .getSession({ headers: fromNodeHeaders(request.headers) })
-      .catch(() => null)) as AuthSessionData | null;
+      .catch(() => null);
+    const parsed = AuthSessionSchema.safeParse(rawSession);
 
-    if (!session) {
+    if (!parsed.success) {
       if (isOptional) {
         request.authSession = null;
         return true;
@@ -49,7 +50,7 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('Authentication required');
     }
 
-    request.authSession = session;
+    request.authSession = parsed.data;
     return true;
   }
 }

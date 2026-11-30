@@ -1,10 +1,7 @@
 import { useMutation } from "@tanstack/react-query"
+import type { CreateResearchDto } from "@buywise/dtos/research"
 
-import {
-  askResearchFollowUp,
-  type CreateResearchInput,
-  startResearch,
-} from "@/features/research/lib/api"
+import { askResearchFollowUp, startResearch } from "@/features/research/lib/api"
 
 export function useStartResearch() {
   return useMutation({
@@ -12,7 +9,7 @@ export function useStartResearch() {
       input,
       idempotencyKey,
     }: {
-      input: CreateResearchInput
+      input: CreateResearchDto
       idempotencyKey: string
     }) => startResearch(input, idempotencyKey),
   })

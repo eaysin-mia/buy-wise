@@ -1,28 +1,47 @@
 import { z } from "zod"
 
-import { EvidenceSupportSchema } from "../evidence/evidence.dto.js"
-import { VerdictSchema } from "../research/research.dto.js"
+import {
+  ClaimKindSchema,
+  ClaimSupportSchema,
+} from "../evidence/evidence.enums.js"
+import {
+  ReportSectionKeySchema,
+  ReportVerdictSchema,
+} from "../research/research.enums.js"
 
 export const SynthesizedClaimSchema = z.object({
   text: z.string().min(1),
-  evidenceIds: z.array(z.string().min(1)).default([]),
-  support: EvidenceSupportSchema.default("UNVERIFIED"),
+  support: ClaimSupportSchema.default("UNVERIFIED"),
+  claimKind: ClaimKindSchema.default("AI_DERIVED"),
+  evidenceIds: z.array(z.string().min(1)).max(20).default([]),
 })
 
 export type SynthesizedClaimDto = z.infer<typeof SynthesizedClaimSchema>
 
+export const FitItemBadgeSchema = z.object({
+  label: z.string().min(1),
+  evidenceIds: z.array(z.string().min(1)).max(20).default([]),
+})
+
+export const ProductFitSchema = z.object({
+  productId: z.string().min(1),
+  variantId: z.string().min(1),
+  rank: z.number().int().min(1),
+  passed: z.array(FitItemBadgeSchema).default([]),
+  tradeoffs: z.array(FitItemBadgeSchema).default([]),
+})
+
+export const ReportSectionDraftSchema = z.object({
+  key: ReportSectionKeySchema,
+  title: z.string().min(1),
+  body: z.string().min(1),
+  claims: z.array(SynthesizedClaimSchema).default([]),
+})
+
 export const ResearchSynthesizerOutputSchema = z.object({
-  verdict: VerdictSchema,
-  summary: z.string().min(1),
-  fitFor: z.array(SynthesizedClaimSchema),
-  avoidIf: z.array(SynthesizedClaimSchema),
-  tradeOffs: z.array(SynthesizedClaimSchema),
-  sections: z.array(
-    z.object({
-      title: z.string().min(1),
-      claims: z.array(SynthesizedClaimSchema),
-    })
-  ),
+  verdict: ReportVerdictSchema,
+  sections: z.array(ReportSectionDraftSchema),
+  fit: z.array(ProductFitSchema).default([]),
 })
 
 export type ResearchSynthesizerOutputDto = z.infer<
@@ -31,7 +50,8 @@ export type ResearchSynthesizerOutputDto = z.infer<
 
 export const FollowUpOutputSchema = z.object({
   answer: z.string().min(1),
-  claims: z.array(SynthesizedClaimSchema),
+  evidenceIds: z.array(z.string().min(1)).max(20).default([]),
+  claims: z.array(SynthesizedClaimSchema).default([]),
 })
 
 export type FollowUpOutputDto = z.infer<typeof FollowUpOutputSchema>

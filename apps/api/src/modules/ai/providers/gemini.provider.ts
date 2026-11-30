@@ -1,11 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ErrorCode } from '@buywise/dtos/common';
+import { z } from 'zod';
 import type { ApiEnv } from '../../../infra/env.js';
-import { DomainError } from '../../../infra/http/http-exception.filter.js';
+import { AiOutputInvalidError } from '../ai.errors.js';
 import {
   formatUntrustedInputBlock,
   type GenerateArgs,
+  type GenerateResult,
   LlmHttpError,
   type LlmProvider,
 } from './llm-provider.interface.js';
@@ -14,17 +15,27 @@ const GEMINI_GENERATE_MODEL = 'gemini-2.5-flash';
 const GEMINI_EMBED_MODEL = 'text-embedding-004';
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
-interface GeminiGenerateResponse {
-  candidates?: Array<{
-    content?: {
-      parts?: Array<{ text?: string }>;
-    };
-  }>;
-}
+const GeminiGenerateResponseSchema = z.object({
+  candidates: z
+    .array(
+      z.object({
+        content: z
+          .object({
+            parts: z
+              .array(z.object({ text: z.string().optional() }))
+              .optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
+});
 
-interface GeminiBatchEmbedResponse {
-  embeddings?: Array<{ values?: number[] }>;
-}
+const GeminiBatchEmbedResponseSchema = z.object({
+  embeddings: z
+    .array(z.object({ values: z.array(z.number()).optional() }))
+    .optional(),
+});
 
 @Injectable()
 export class GeminiProvider implements LlmProvider {
@@ -36,7 +47,7 @@ export class GeminiProvider implements LlmProvider {
     return Boolean(this.config.get('GEMINI_API_KEY', { infer: true }));
   }
 
-  async generate<T>(args: GenerateArgs<T>): Promise<T> {
+  async generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>> {
     const apiKey = this.config.get('GEMINI_API_KEY', { infer: true });
     if (!apiKey) {
       throw new LlmHttpError(
@@ -74,37 +85,37 @@ export class GeminiProvider implements LlmProvider {
       );
     }
 
-    const payload = (await response.json()) as GeminiGenerateResponse;
-    const rawText = payload.candidates?.[0]?.content?.parts?.[0]?.text;
+    const rawBody: unknown = await response.json();
+    const payload = GeminiGenerateResponseSchema.safeParse(rawBody);
+    const rawText = payload.success
+      ? payload.data.candidates?.[0]?.content?.parts?.[0]?.text
+      : undefined;
     if (!rawText) {
-      throw new DomainError(
-        ErrorCode.AI_OUTPUT_INVALID,
-        'Gemini returned empty response',
-        HttpStatus.BAD_GATEWAY,
-      );
+      throw new AiOutputInvalidError('Gemini returned empty response');
     }
 
     let parsedJson: unknown;
     try {
       parsedJson = JSON.parse(rawText);
     } catch {
-      throw new DomainError(
-        ErrorCode.AI_OUTPUT_INVALID,
-        'Gemini returned invalid JSON',
-        HttpStatus.BAD_GATEWAY,
-      );
+      throw new AiOutputInvalidError('Gemini returned invalid JSON');
     }
 
     const validated = args.schema.safeParse(parsedJson);
     if (!validated.success) {
-      throw new DomainError(
-        ErrorCode.AI_OUTPUT_INVALID,
+      throw new AiOutputInvalidError(
         `Gemini output failed schema validation: ${validated.error.message}`,
-        HttpStatus.BAD_GATEWAY,
       );
     }
 
-    return validated.data;
+    return {
+      data: validated.data,
+      modelInfo: {
+        provider: this.name,
+        model: GEMINI_GENERATE_MODEL,
+        promptVersion: args.promptVersion,
+      },
+    };
   }
 
   async embed(texts: string[]): Promise<number[][]> {
@@ -140,7 +151,12 @@ export class GeminiProvider implements LlmProvider {
       );
     }
 
-    const payload = (await response.json()) as GeminiBatchEmbedResponse;
-    return (payload.embeddings ?? []).map((item) => item.values ?? []);
+    const rawBody: unknown = await response.json();
+    const payload = GeminiBatchEmbedResponseSchema.safeParse(rawBody);
+    if (!payload.success) {
+      throw new AiOutputInvalidError('Gemini embed returned invalid response');
+    }
+
+    return (payload.data.embeddings ?? []).map((item) => item.values ?? []);
   }
 }

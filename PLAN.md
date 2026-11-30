@@ -9,7 +9,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 ## Phase 0: Monorepo Foundation & Auth Setup
 
 - [ ] Initialize Turborepo with `pnpm` workspaces (`apps/web`, `apps/api`, `packages/dtos`, `packages/ui`, `packages/typescript-config`).
-- [ ] Configure `packages/dtos` (`@buywise/dtos`) with subpath exports (`common/`, `<module>/`), base Zod schemas, `z.infer` DTO types, error codes, and currency/minor-unit helpers.
+- [ ] Configure `packages/dtos` (`@buywise/dtos`) with root primitives (`error-codes.ts`, `money.dto.ts`, `pagination.dto.ts`, `enums.ts`) and 1-to-1 domain subpath exports (`<module>/`), Zod schemas, and `z.infer` DTO types.
 - [ ] Scaffold `apps/api` with NestJS 12 (`modules/`, `infra/`, `system/`, `seed/`).
 - [ ] Configure `infra/` (`ConfigModule` Zod validation + `MongooseModule.forRootAsync`, `withTransaction()`, `AuthGuard`, `StandardSchemaValidationPipe`, `HttpExceptionFilter` via `APP_*` + `useExisting`, shared `configureApp(app)`, `ConsoleLogger({ json: true, redact })`, `enableShutdownHooks()`, Mongo-backed rate-limit guard).
 - [ ] Configure CORS in `main.ts`: `app.enableCors({ origin: process.env.WEB_ORIGIN, credentials: true })`.

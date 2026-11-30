@@ -1,5 +1,9 @@
 import { ConsoleLogger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import {
+  ExpressAdapter,
+  type NestExpressApplication,
+} from '@nestjs/platform-express';
 import { toNodeHandler } from 'better-auth/node';
 import express from 'express';
 import { AppModule, ObserveInstrument } from './app.module.js';
@@ -10,19 +14,23 @@ import {
 import { configureApp } from './infra/http/configure-app.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    bodyParser: false,
-    instrument: ObserveInstrument,
-    logger: new ConsoleLogger({
-      json: process.env.NODE_ENV === 'production',
-    }),
-  });
+  const server = express();
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule,
+    new ExpressAdapter(server),
+    {
+      bodyParser: false,
+      instrument: ObserveInstrument,
+      logger: new ConsoleLogger({
+        json: process.env.NODE_ENV === 'production',
+      }),
+    },
+  );
 
   configureApp(app);
 
   // Mount Better Auth natively on Express 5 before JSON body parsing
   const auth = app.get<AuthInstance>(AUTH_INSTANCE);
-  const server = app.getHttpAdapter().getInstance() as express.Express;
   server.all('/api/auth/*splat', toNodeHandler(auth));
 
   app.use(express.json({ limit: '1mb' }));

@@ -1,7 +1,6 @@
 import { z } from "zod"
 
-export const EmbeddingOwnerTypeSchema = z.enum(["PRODUCT"])
-export type EmbeddingOwnerType = z.infer<typeof EmbeddingOwnerTypeSchema>
+import { EmbeddingOwnerTypeSchema } from "./ai.enums.js"
 
 export const EmbeddingDtoSchema = z.object({
   id: z.string().min(1),

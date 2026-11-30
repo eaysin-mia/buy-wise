@@ -1,9 +1,9 @@
-import type { INestApplication } from '@nestjs/common';
-import type { Server } from 'node:http';
+import { Server } from 'node:http';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 
 export function configureApp(
-  app: INestApplication,
+  app: NestExpressApplication,
   webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:3000',
 ): void {
   const origins = webOrigin
@@ -17,15 +17,10 @@ export function configureApp(
   });
 
   app.use(helmet());
+  app.set('trust proxy', 1);
 
-  const httpAdapter = app.getHttpAdapter();
-  const instance = httpAdapter.getInstance() as {
-    set?: (key: string, val: unknown) => void;
-  };
-  instance.set?.('trust proxy', 1);
-
-  const server = app.getHttpServer() as Server | undefined;
-  if (server) {
+  const server: unknown = app.getHttpServer();
+  if (server instanceof Server) {
     server.keepAliveTimeout = 65_000;
     server.headersTimeout = 66_000;
   }

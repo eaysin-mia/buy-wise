@@ -1,8 +1,9 @@
+import { z } from "zod"
 import type { ZodType } from "zod"
 
 import { ApiError } from "@/lib/api-errors"
 
-export interface ApiClientOptions<T> {
+export type ApiClientOptions<T> = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   body?: unknown
   schema: ZodType<T>
@@ -10,13 +11,15 @@ export interface ApiClientOptions<T> {
   signal?: AbortSignal
 }
 
-interface ApiErrorPayload {
-  error?: {
-    code?: string
-    message?: string
-    statusCode?: number
-  }
-}
+const ApiErrorPayloadSchema = z.object({
+  error: z
+    .object({
+      code: z.string().optional(),
+      message: z.string().optional(),
+      statusCode: z.number().optional(),
+    })
+    .optional(),
+})
 
 export async function apiClient<T>(
   path: string,
@@ -39,16 +42,13 @@ export async function apiClient<T>(
   })
 
   if (!response.ok) {
-    const payload = (await response
-      .json()
-      .catch(() => null)) as ApiErrorPayload | null
-    throw new ApiError(
-      payload?.error?.message ?? `Request failed (${response.status})`,
-      {
-        statusCode: payload?.error?.statusCode ?? response.status,
-        code: payload?.error?.code ?? "INTERNAL_ERROR",
-      }
-    )
+    const raw: unknown = await response.json().catch(() => null)
+    const parsed = ApiErrorPayloadSchema.safeParse(raw)
+    const err = parsed.success ? parsed.data.error : undefined
+    throw new ApiError(err?.message ?? `Request failed (${response.status})`, {
+      statusCode: err?.statusCode ?? response.status,
+      code: err?.code ?? "INTERNAL_ERROR",
+    })
   }
 
   if (response.status === 204) {

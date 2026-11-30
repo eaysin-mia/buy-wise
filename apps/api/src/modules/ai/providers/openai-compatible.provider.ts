@@ -1,20 +1,27 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { ErrorCode } from '@buywise/dtos/common';
+import { z } from 'zod';
 import type { ApiEnv } from '../../../infra/env.js';
-import { DomainError } from '../../../infra/http/http-exception.filter.js';
+import { AiOutputInvalidError } from '../ai.errors.js';
 import {
   formatUntrustedInputBlock,
   type GenerateArgs,
+  type GenerateResult,
   LlmHttpError,
   type LlmProvider,
 } from './llm-provider.interface.js';
 
-interface OpenAiChatResponse {
-  choices?: Array<{
-    message?: { content?: string | null };
-  }>;
-}
+const OpenAiChatResponseSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        message: z
+          .object({ content: z.string().nullable().optional() })
+          .optional(),
+      }),
+    )
+    .optional(),
+});
 
 @Injectable()
 export class OpenAiCompatibleProvider implements LlmProvider {
@@ -26,7 +33,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     return Boolean(this.config.get('FALLBACK_LLM_API_KEY', { infer: true }));
   }
 
-  async generate<T>(args: GenerateArgs<T>): Promise<T> {
+  async generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>> {
     const apiKey = this.config.get('FALLBACK_LLM_API_KEY', { infer: true });
     if (!apiKey) {
       throw new LlmHttpError(
@@ -67,37 +74,37 @@ export class OpenAiCompatibleProvider implements LlmProvider {
       );
     }
 
-    const payload = (await response.json()) as OpenAiChatResponse;
-    const rawText = payload.choices?.[0]?.message?.content;
+    const rawBody: unknown = await response.json();
+    const payload = OpenAiChatResponseSchema.safeParse(rawBody);
+    const rawText = payload.success
+      ? payload.data.choices?.[0]?.message?.content
+      : undefined;
     if (!rawText) {
-      throw new DomainError(
-        ErrorCode.AI_OUTPUT_INVALID,
-        'Fallback LLM returned empty response',
-        HttpStatus.BAD_GATEWAY,
-      );
+      throw new AiOutputInvalidError('Fallback LLM returned empty response');
     }
 
     let parsedJson: unknown;
     try {
       parsedJson = JSON.parse(rawText);
     } catch {
-      throw new DomainError(
-        ErrorCode.AI_OUTPUT_INVALID,
-        'Fallback LLM returned invalid JSON',
-        HttpStatus.BAD_GATEWAY,
-      );
+      throw new AiOutputInvalidError('Fallback LLM returned invalid JSON');
     }
 
     const validated = args.schema.safeParse(parsedJson);
     if (!validated.success) {
-      throw new DomainError(
-        ErrorCode.AI_OUTPUT_INVALID,
+      throw new AiOutputInvalidError(
         `Fallback LLM output failed schema validation: ${validated.error.message}`,
-        HttpStatus.BAD_GATEWAY,
       );
     }
 
-    return validated.data;
+    return {
+      data: validated.data,
+      modelInfo: {
+        provider: this.name,
+        model,
+        promptVersion: args.promptVersion,
+      },
+    };
   }
 
   async embed(): Promise<number[][]> {

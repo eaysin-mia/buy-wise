@@ -1,7 +1,7 @@
 import { z } from "zod"
 
-export const SentimentSchema = z.enum(["POSITIVE", "NEGATIVE", "MIXED", "NEUTRAL"])
-export type Sentiment = z.infer<typeof SentimentSchema>
+import { ImportanceLevelSchema } from "../enums.js"
+import { SentimentSchema } from "./ai.enums.js"
 
 export const ReviewExcerptInputSchema = z.object({
   id: z.string().min(1),
@@ -22,7 +22,7 @@ export const ReviewThemeSummarySchema = z.object({
 
 export const IssueClusterDraftSchema = z.object({
   title: z.string().min(1),
-  severity: z.enum(["LOW", "MEDIUM", "HIGH"]),
+  severity: ImportanceLevelSchema,
   isolatedReport: z.boolean(),
   evidenceIds: z.array(z.string().min(1)),
 })

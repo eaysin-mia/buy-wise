@@ -6,8 +6,14 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import { ErrorCode } from '@buywise/dtos/common';
+import { ErrorCode } from '@buywise/dtos';
 import type { Request, Response } from 'express';
+import { z } from 'zod';
+
+const HttpErrorBodySchema = z.object({
+  message: z.union([z.string(), z.array(z.string())]).optional(),
+  code: z.string().optional(),
+});
 
 export class DomainError extends HttpException {
   readonly code: ErrorCode;
@@ -44,26 +50,29 @@ export class HttpExceptionFilter implements ExceptionFilter {
       const res = exception.getResponse();
       if (typeof res === 'string') {
         message = res;
-      } else if (typeof res === 'object' && res !== null) {
-        const record = res as Record<string, unknown>;
-        message =
-          typeof record['message'] === 'string'
-            ? record['message']
-            : Array.isArray(record['message'])
-              ? record['message'].join('; ')
-              : exception.message;
-        if (typeof record['code'] === 'string') {
-          code = record['code'];
-        } else if (status === HttpStatus.BAD_REQUEST) {
-          code = ErrorCode.VALIDATION_ERROR;
-        } else if (status === HttpStatus.UNAUTHORIZED) {
-          code = ErrorCode.UNAUTHORIZED;
-        } else if (status === HttpStatus.FORBIDDEN) {
-          code = ErrorCode.FORBIDDEN;
-        } else if (status === HttpStatus.NOT_FOUND) {
-          code = ErrorCode.NOT_FOUND;
-        } else if (status === HttpStatus.TOO_MANY_REQUESTS) {
-          code = ErrorCode.RATE_LIMIT_EXCEEDED;
+      } else {
+        const parsed = HttpErrorBodySchema.safeParse(res);
+        if (parsed.success) {
+          if (typeof parsed.data.message === 'string') {
+            message = parsed.data.message;
+          } else if (Array.isArray(parsed.data.message)) {
+            message = parsed.data.message.join('; ');
+          } else {
+            message = exception.message;
+          }
+          if (parsed.data.code) {
+            code = parsed.data.code;
+          } else if (status === HttpStatus.BAD_REQUEST) {
+            code = ErrorCode.VALIDATION_ERROR;
+          } else if (status === HttpStatus.UNAUTHORIZED) {
+            code = ErrorCode.UNAUTHORIZED;
+          } else if (status === HttpStatus.FORBIDDEN) {
+            code = ErrorCode.FORBIDDEN;
+          } else if (status === HttpStatus.NOT_FOUND) {
+            code = ErrorCode.NOT_FOUND;
+          } else if (status === HttpStatus.TOO_MANY_REQUESTS) {
+            code = ErrorCode.RATE_LIMIT_EXCEEDED;
+          }
         }
       }
     } else {

@@ -1,20 +1,19 @@
 import { z } from "zod"
 
-export const VerdictSchema = z.enum([
-  "BUY_NOW",
-  "WAIT",
-  "CONSIDER_ALTERNATIVES",
-  "INSUFFICIENT_DATA",
-])
+import { QueryInputTypeSchema, ResearchModeSchema } from "./research.enums.js"
 
-export type Verdict = z.infer<typeof VerdictSchema>
+export const CreateResearchSchema = z.object({
+  rawInput: z.string().min(1).max(2000),
+  inputType: QueryInputTypeSchema,
+  mode: ResearchModeSchema,
+  country: z.string().length(2).default("BD"),
+  currency: z.string().length(3).default("BDT"),
+})
+export type CreateResearchDto = z.infer<typeof CreateResearchSchema>
 
-export const ResearchModeSchema = z.enum([
-  "PRODUCT",
-  "COMPARE",
-  "REQUIREMENTS",
-  "ALTERNATIVES",
-  "DEEP",
-])
-
-export type ResearchMode = z.infer<typeof ResearchModeSchema>
+export const CreateResearchResponseSchema = z.object({
+  id: z.string().min(1),
+})
+export type CreateResearchResponseDto = z.infer<
+  typeof CreateResearchResponseSchema
+>

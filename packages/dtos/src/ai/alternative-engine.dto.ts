@@ -1,13 +1,9 @@
 import { z } from "zod"
 
-export const ProductRelationshipTypeSchema = z.enum([
-  "SUCCESSOR",
-  "ALTERNATIVE",
-  "ACCESSORY",
-  "BUNDLE_CONTAINS",
-])
-
-export const PricePositionSchema = z.enum(["CHEAPER", "SIMILAR", "PREMIUM"])
+import {
+  PricePositionSchema,
+  ProductRelationshipTypeSchema,
+} from "./ai.enums.js"
 
 export const AlternativeCandidateInputSchema = z.object({
   productId: z.string().min(1),

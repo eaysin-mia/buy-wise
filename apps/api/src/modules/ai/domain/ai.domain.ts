@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
   type AlternativeCandidateInputDto,
   type AlternativeEngineOutputDto,
@@ -7,6 +7,7 @@ import {
   type EmbeddingDto,
   type FollowUpOutputDto,
   FollowUpOutputSchema,
+  type ModelInfoDto,
   QueryIntentSchema,
   type QueryIntentDto,
   type QueryParserInputDto,
@@ -16,9 +17,8 @@ import {
   ReviewAnalysisSchema,
   type ReviewExcerptInputDto,
 } from '@buywise/dtos/ai';
-import { ErrorCode } from '@buywise/dtos/common';
 import type { EvidenceRecordDto } from '@buywise/dtos/evidence';
-import { DomainError } from '../../../infra/http/http-exception.filter.js';
+import { AiProviderError, AiQuotaExceededError } from '../ai.errors.js';
 import { ALTERNATIVE_ENGINE_SYSTEM_PROMPT } from '../prompts/alternative-engine.prompt.js';
 import { FOLLOW_UP_SYSTEM_PROMPT } from '../prompts/follow-up.prompt.js';
 import { QUERY_PARSER_SYSTEM_PROMPT } from '../prompts/query-parser.prompt.js';
@@ -48,21 +48,22 @@ export class AiDomain {
       ? GUEST_HOURLY_RESEARCH_QUOTA
       : REGISTERED_DAILY_RESEARCH_QUOTA;
     if (params.recentResearchCount >= limit) {
-      throw new DomainError(
-        ErrorCode.AI_QUOTA_EXCEEDED,
+      throw new AiQuotaExceededError(
         params.isAnonymous
           ? `Guest research limit reached (${limit}/hour)`
           : `Daily research limit reached (${limit}/day)`,
-        HttpStatus.TOO_MANY_REQUESTS,
       );
     }
   }
 
-  async parseQuery(input: QueryParserInputDto): Promise<QueryIntentDto> {
+  async parseQuery(
+    input: QueryParserInputDto,
+  ): Promise<{ data: QueryIntentDto; modelInfo: ModelInfoDto }> {
     return this.llmRouter.generate({
       schema: QueryIntentSchema,
       system: QUERY_PARSER_SYSTEM_PROMPT,
       input,
+      promptVersion: 'query-parser.v1',
       temperature: 0,
     });
   }
@@ -70,11 +71,12 @@ export class AiDomain {
   async analyzeReviews(
     excerpts: ReviewExcerptInputDto[],
     validEvidenceIds: ReadonlySet<string>,
-  ): Promise<ReviewAnalysisDto> {
-    const raw = await this.llmRouter.generate({
+  ): Promise<{ data: ReviewAnalysisDto; modelInfo: ModelInfoDto }> {
+    const { data: raw, modelInfo } = await this.llmRouter.generate({
       schema: ReviewAnalysisSchema,
       system: REVIEW_ANALYZER_SYSTEM_PROMPT,
       input: { excerpts },
+      promptVersion: 'review-analyzer.v1',
       temperature: 0.1,
     });
 
@@ -82,72 +84,83 @@ export class AiDomain {
       ids.filter((id) => validEvidenceIds.has(id));
 
     return {
-      overallSentiment: raw.overallSentiment,
-      themes: raw.themes.map((t) => ({
-        ...t,
-        evidenceIds: filterIds(t.evidenceIds),
-      })),
-      pros: raw.pros.map((p) => ({
-        ...p,
-        evidenceIds: filterIds(p.evidenceIds),
-      })),
-      cons: raw.cons.map((c) => ({
-        ...c,
-        evidenceIds: filterIds(c.evidenceIds),
-      })),
-      issueClusters: raw.issueClusters.map((ic) => ({
-        ...ic,
-        evidenceIds: filterIds(ic.evidenceIds),
-      })),
+      modelInfo,
+      data: {
+        overallSentiment: raw.overallSentiment,
+        themes: raw.themes
+          .map((t) => ({ ...t, evidenceIds: filterIds(t.evidenceIds) }))
+          .filter((t) => t.evidenceIds.length > 0),
+        pros: raw.pros
+          .map((p) => ({ ...p, evidenceIds: filterIds(p.evidenceIds) }))
+          .filter((p) => p.evidenceIds.length > 0),
+        cons: raw.cons
+          .map((c) => ({ ...c, evidenceIds: filterIds(c.evidenceIds) }))
+          .filter((c) => c.evidenceIds.length > 0),
+        issueClusters: raw.issueClusters
+          .map((ic) => ({ ...ic, evidenceIds: filterIds(ic.evidenceIds) }))
+          .filter((ic) => ic.evidenceIds.length > 0),
+      },
     };
   }
 
   async compareAlternatives(
     candidates: AlternativeCandidateInputDto[],
     validEvidenceIds: ReadonlySet<string>,
-  ): Promise<AlternativeEngineOutputDto> {
-    const raw = await this.llmRouter.generate({
+  ): Promise<{ data: AlternativeEngineOutputDto; modelInfo: ModelInfoDto }> {
+    const { data: raw, modelInfo } = await this.llmRouter.generate({
       schema: AlternativeEngineOutputSchema,
       system: ALTERNATIVE_ENGINE_SYSTEM_PROMPT,
       input: { candidates },
+      promptVersion: 'alternative-engine.v1',
       temperature: 0.1,
     });
 
     return {
-      alternatives: raw.alternatives.map((alt) => ({
-        ...alt,
-        evidenceIds: alt.evidenceIds.filter((id) => validEvidenceIds.has(id)),
-      })),
+      modelInfo,
+      data: {
+        alternatives: raw.alternatives.map((alt) => ({
+          ...alt,
+          evidenceIds: alt.evidenceIds.filter((id) => validEvidenceIds.has(id)),
+        })),
+      },
     };
   }
 
   async synthesizeReport(
     verifiedContext: Record<string, unknown>,
     validEvidenceIds: ReadonlySet<string>,
-  ): Promise<ResearchSynthesizerOutputDto> {
-    const raw = await this.llmRouter.generate({
+  ): Promise<{ data: ResearchSynthesizerOutputDto; modelInfo: ModelInfoDto }> {
+    const { data: raw, modelInfo } = await this.llmRouter.generate({
       schema: ResearchSynthesizerOutputSchema,
       system: RESEARCH_SYNTHESIZER_SYSTEM_PROMPT,
       input: verifiedContext,
+      promptVersion: 'research-synthesizer.v1',
       temperature: 0.1,
     });
 
-    return this.evidenceGate.applyReportGate(raw, validEvidenceIds);
+    return {
+      modelInfo,
+      data: this.evidenceGate.applyReportGate(raw, validEvidenceIds),
+    };
   }
 
   async answerFollowUp(
     question: string,
     sessionEvidence: EvidenceRecordDto[],
-  ): Promise<FollowUpOutputDto> {
+  ): Promise<{ data: FollowUpOutputDto; modelInfo: ModelInfoDto }> {
     const validIds = new Set(sessionEvidence.map((e) => e.id));
-    const raw = await this.llmRouter.generate({
+    const { data: raw, modelInfo } = await this.llmRouter.generate({
       schema: FollowUpOutputSchema,
       system: FOLLOW_UP_SYSTEM_PROMPT,
       input: { question, evidence: sessionEvidence },
+      promptVersion: 'follow-up.v1',
       temperature: 0.1,
     });
 
-    return this.evidenceGate.applyFollowUpGate(raw, validIds);
+    return {
+      modelInfo,
+      data: this.evidenceGate.applyFollowUpGate(raw, validIds),
+    };
   }
 
   async ensureProductEmbedding(
@@ -167,11 +180,7 @@ export class AiDomain {
 
     const [vector] = await this.llmRouter.embed([text]);
     if (!vector || vector.length === 0) {
-      throw new DomainError(
-        ErrorCode.AI_PROVIDER_ERROR,
-        'Embedding provider returned an empty vector',
-        HttpStatus.BAD_GATEWAY,
-      );
+      throw new AiProviderError('Embedding provider returned an empty vector');
     }
 
     return this.embeddingRepository.upsert({

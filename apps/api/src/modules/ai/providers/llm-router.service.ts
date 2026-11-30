@@ -1,8 +1,12 @@
 import { HttpStatus, Injectable, Logger, Optional } from '@nestjs/common';
-import { ErrorCode } from '@buywise/dtos/common';
 import { DomainError } from '../../../infra/http/http-exception.filter.js';
+import { AiProviderError } from '../ai.errors.js';
 import { GeminiProvider } from './gemini.provider.js';
-import { type GenerateArgs, LlmHttpError } from './llm-provider.interface.js';
+import {
+  type GenerateArgs,
+  type GenerateResult,
+  LlmHttpError,
+} from './llm-provider.interface.js';
 import { OpenAiCompatibleProvider } from './openai-compatible.provider.js';
 
 export type SleepFn = (ms: number) => Promise<void>;
@@ -25,7 +29,7 @@ export class LlmRouterService {
     this.sleep = sleepFn ?? defaultSleep;
   }
 
-  async generate<T>(args: GenerateArgs<T>): Promise<T> {
+  async generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>> {
     if (this.primary.isConfigured()) {
       try {
         return await this.withRetry(() => this.primary.generate(args));
@@ -47,8 +51,7 @@ export class LlmRouterService {
       }
     }
 
-    throw new DomainError(
-      ErrorCode.AI_PROVIDER_ERROR,
+    throw new AiProviderError(
       'No LLM provider is configured',
       HttpStatus.SERVICE_UNAVAILABLE,
     );
@@ -96,16 +99,14 @@ export class LlmRouterService {
   private toDomainError(error: unknown): DomainError {
     if (error instanceof DomainError) return error;
     if (error instanceof LlmHttpError) {
-      return new DomainError(
-        ErrorCode.AI_PROVIDER_ERROR,
+      return new AiProviderError(
         error.message,
         error.statusCode === 429
           ? HttpStatus.TOO_MANY_REQUESTS
           : HttpStatus.BAD_GATEWAY,
       );
     }
-    return new DomainError(
-      ErrorCode.AI_PROVIDER_ERROR,
+    return new AiProviderError(
       error instanceof Error ? error.message : 'Unknown LLM failure',
       HttpStatus.BAD_GATEWAY,
     );

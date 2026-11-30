@@ -1,17 +1,24 @@
+import type { ModelInfoDto } from '@buywise/dtos/ai';
 import type { ZodType } from 'zod';
 
-export interface GenerateArgs<T> {
+export type GenerateArgs<T> = {
   schema: ZodType<T>;
   system: string;
   input: unknown;
+  promptVersion: string;
   temperature?: number;
-}
+};
 
-export interface LlmProvider {
+export type GenerateResult<T> = {
+  data: T;
+  modelInfo: ModelInfoDto;
+};
+
+export type LlmProvider = {
   readonly name: string;
-  generate<T>(args: GenerateArgs<T>): Promise<T>;
+  generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>>;
   embed(texts: string[]): Promise<number[][]>;
-}
+};
 
 export class LlmHttpError extends Error {
   constructor(

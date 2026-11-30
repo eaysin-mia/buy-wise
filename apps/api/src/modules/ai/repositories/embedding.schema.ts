@@ -1,13 +1,20 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { type HydratedDocument, Types } from 'mongoose';
+import { EmbeddingOwnerTypeSchema } from '@buywise/dtos/ai';
+import type { EmbeddingOwnerType } from '@buywise/dtos/ai';
+import { Types } from 'mongoose';
+import type { HydratedDocument } from 'mongoose';
 
 @Schema({
   collection: 'embedding',
   timestamps: { createdAt: true, updatedAt: false },
 })
 export class EmbeddingDocument {
-  @Prop({ type: String, required: true, enum: ['PRODUCT'] })
-  ownerType!: 'PRODUCT';
+  @Prop({
+    type: String,
+    required: true,
+    enum: EmbeddingOwnerTypeSchema.options,
+  })
+  ownerType!: EmbeddingOwnerType;
 
   @Prop({ type: Types.ObjectId, required: true })
   ownerId!: Types.ObjectId;

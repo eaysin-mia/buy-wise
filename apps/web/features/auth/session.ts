@@ -3,31 +3,13 @@ import "server-only"
 import { cache } from "react"
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
+import { type AuthSessionDto, AuthSessionSchema } from "@buywise/dtos/auth"
 
 import { API_ROUTES } from "@/constants/api-routes"
 import { APP_ROUTES } from "@/constants/app-routes"
 import { isAdminRole } from "@/features/auth/rbac"
 import { ForbiddenError, UnauthorizedError } from "@/lib/api-errors"
 import { env } from "@/lib/env"
-
-export interface SessionUser {
-  id: string
-  email: string
-  name: string
-  image?: string | null
-  role?: string | null
-  isAnonymous?: boolean | null
-  emailVerified?: boolean
-}
-
-export interface Session {
-  user: SessionUser
-  session: {
-    id: string
-    userId: string
-    expiresAt: string
-  }
-}
 
 export const DEFAULT_AUTH_REDIRECT = APP_ROUTES.ACCOUNT
 
@@ -53,24 +35,27 @@ export function getSafeRedirectTo(
 /**
  * Request-memoized server session reader forwarding incoming cookies to apps/api.
  */
-export const getCurrentSession = cache(async (): Promise<Session | null> => {
-  try {
-    const incomingHeaders = await headers()
-    const cookie = incomingHeaders.get("cookie")
-    if (!cookie) return null
+export const getCurrentSession = cache(
+  async (): Promise<AuthSessionDto | null> => {
+    try {
+      const incomingHeaders = await headers()
+      const cookie = incomingHeaders.get("cookie")
+      if (!cookie) return null
 
-    const response = await fetch(`${env.API_URL}${API_ROUTES.AUTH_SESSION}`, {
-      headers: { cookie },
-      cache: "no-store",
-    })
+      const response = await fetch(`${env.API_URL}${API_ROUTES.AUTH_SESSION}`, {
+        headers: { cookie },
+        cache: "no-store",
+      })
 
-    if (!response.ok) return null
-    const data = (await response.json()) as Session | null
-    return data?.user ? data : null
-  } catch {
-    return null
+      if (!response.ok) return null
+      const raw: unknown = await response.json()
+      const parsed = AuthSessionSchema.safeParse(raw)
+      return parsed.success ? parsed.data : null
+    } catch {
+      return null
+    }
   }
-})
+)
 
 export async function getCurrentUser() {
   const session = await getCurrentSession()
@@ -80,7 +65,9 @@ export async function getCurrentUser() {
 /**
  * Require an authenticated session for Server Component pages, redirecting to sign-in otherwise.
  */
-export async function requirePageSession(redirectTo: string): Promise<Session> {
+export async function requirePageSession(
+  redirectTo: string
+): Promise<AuthSessionDto> {
   const session = await getCurrentSession()
   if (!session) {
     redirect(
