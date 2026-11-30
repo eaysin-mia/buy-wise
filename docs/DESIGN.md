@@ -119,11 +119,11 @@ All route paths and dynamic builders (e.g., `APP_ROUTES.product(slug)`) must be 
 | `/compare`                                                  | Side-by-side `ComparisonGrid` (up to 3 variants).                                                                    |
 | `/alternatives/[slug]`                                      | Alternative explorer grouped by `PricePosition` and `RelationType`.                                                  |
 | `/research`                                                 | User's research session history.                                                                                     |
-| `/research/[id]`                                            | Live `ResearchProgress` → `ReportView` → follow-up chat panel.                                                       |
+| `/research/[id]`                                            | Live `ResearchProgress` → `ReportView` → `ResearchChat` + `ResearchComposer`.                                        |
+| `/research/share/[token]`                                   | Public read-only shared `ReportView` (`GET /v1/research/share/:token`).                                              |
 | `/watchlist`                                                | Saved/tracked products, active alerts, recent price changes (Phase 2).                                               |
-| `/account`                                                  | Preferences, notification settings, active sessions, account deletion (Phase 2).                                     |
-| `/account/notifications`                                    | In-app notification inbox; mark read/read-all (Phase 2).                                                             |
-| `/sign-in`, `/sign-up`, `/forgot-password`, `/verify-email` | Better Auth UI forms. After sign-in or sign-up, redirect to the last active research session (`/research/[id]`) if one exists in the session context; otherwise redirect to `/`. |
+| `/settings/[path]`                                          | Better Auth UI settings (`/settings/account`, `/settings/security`, etc.); `/settings/preferences` and `/settings/notifications` for preferences and notification inbox (Phase 2). |
+| `/auth/[path]`                                              | Better Auth UI forms (`/auth/sign-in`, `/auth/sign-up`, `/auth/forgot-password`, `/auth/reset-password`, etc.). After sign-in or sign-up, redirect to `redirectTo` or the last active research session (`/research/[id]`) if one exists; otherwise redirect to `/`. |
 | `/admin/...`                                                | Match review queue, catalog CRUD, sources, ingestion runs, audit log, metrics, storage (`EDITOR`/`ADMIN`).           |
 
 ---

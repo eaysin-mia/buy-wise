@@ -110,7 +110,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [ ] `IN_APP` delivery: write `notification` row; mark read via `POST /v1/me/notifications/:id/read`.
   - [ ] `WEB_PUSH` gated to Phase 6 (requires `pushSubscription` collection + VAPID keys).
   - [ ] Email bounce handling: set `DELIVERY_FAILING` on alert after repeated failures.
-- [ ] Build Phase 2 UI: Watchlist page, Alert form, Preferences form, Notification inbox on `/account`.
+- [ ] Build Phase 2 UI: Watchlist page (`/watchlist`), Alert form, Preferences page (`/settings/preferences`), Notification inbox (`/settings/notifications`).
 
 ---
 

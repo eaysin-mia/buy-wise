@@ -4,13 +4,17 @@ export const API_ROUTES = {
   SEARCH: "/v1/search",
   CATEGORIES: "/v1/categories",
   PRODUCTS: "/v1/products",
+  PRODUCTS_RESOLVE: "/v1/products/resolve",
   PRODUCT_BY_SLUG: (slug: string) => `/v1/products/${encodeURIComponent(slug)}`,
+  PRODUCT_REFRESH: (id: string) => `/v1/products/${encodeURIComponent(id)}/refresh`,
   COMPARE: "/v1/compare",
   OUT_REDIRECT: (listingId: string) =>
     `/v1/out/${encodeURIComponent(listingId)}`,
 
   RESEARCH: "/v1/research",
   RESEARCH_BY_ID: (id: string) => `/v1/research/${encodeURIComponent(id)}`,
+  RESEARCH_CLARIFY: (id: string) =>
+    `/v1/research/${encodeURIComponent(id)}/clarify`,
   RESEARCH_CANCEL: (id: string) =>
     `/v1/research/${encodeURIComponent(id)}/cancel`,
   RESEARCH_REPORT: (id: string) =>
@@ -30,6 +34,7 @@ export const API_ROUTES = {
   ME_WATCHLIST: "/v1/me/watchlist",
   ME_ALERTS: "/v1/me/alerts",
   ME_NOTIFICATIONS: "/v1/me/notifications",
+  ME_NOTIFICATIONS_READ_ALL: "/v1/me/notifications/read-all",
   ME_NOTIFICATION_READ: (id: string) =>
     `/v1/me/notifications/${encodeURIComponent(id)}/read`,
 } as const
