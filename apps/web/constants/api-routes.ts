@@ -6,7 +6,8 @@ export const API_ROUTES = {
   PRODUCTS: "/v1/products",
   PRODUCTS_RESOLVE: "/v1/products/resolve",
   PRODUCT_BY_SLUG: (slug: string) => `/v1/products/${encodeURIComponent(slug)}`,
-  PRODUCT_REFRESH: (id: string) => `/v1/products/${encodeURIComponent(id)}/refresh`,
+  PRODUCT_REFRESH: (id: string) =>
+    `/v1/products/${encodeURIComponent(id)}/refresh`,
   COMPARE: "/v1/compare",
   OUT_REDIRECT: (listingId: string) =>
     `/v1/out/${encodeURIComponent(listingId)}`,

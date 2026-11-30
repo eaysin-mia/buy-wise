@@ -58,7 +58,55 @@ describe('EvidenceGateService', () => {
       support: 'UNVERIFIED',
       claimKind: 'AI_DERIVED',
     });
-    expect(report.fit[0]?.tradeoffs[0]?.evidenceIds).toEqual([]);
+    expect(report.fit[0]?.tradeoffs[0]).toEqual({
+      label: UNVERIFIED_CLAIM_FALLBACK,
+      evidenceIds: [],
+    });
+  });
+
+  it('injects verified numbers and scrubs unresolved placeholders and unverified section bodies', () => {
+    const validIds = new Set(['ev-1']);
+    const report = gate.applyReportGate(
+      {
+        verdict: 'BUY_NOW',
+        sections: [
+          {
+            key: 'CURRENT_PRICES',
+            title: 'Prices',
+            body: 'Lowest is {{lowestPrice}} (was {{missingKey}}).',
+            claims: [
+              {
+                text: 'In stock',
+                evidenceIds: ['ev-1'],
+                support: 'SUPPORTED',
+                claimKind: 'SYSTEM_OBSERVATION',
+              },
+            ],
+          },
+          {
+            key: 'WARRANTY',
+            title: 'Warranty',
+            body: '2-year global warranty',
+            claims: [
+              {
+                text: '2-year global warranty',
+                evidenceIds: ['ev-unknown'],
+                support: 'SUPPORTED',
+                claimKind: 'SOURCE_CLAIM',
+              },
+            ],
+          },
+        ],
+        fit: [],
+      },
+      validIds,
+      { lowestPrice: 'BDT 45,000' },
+    );
+
+    expect(report.sections[0]?.body).toBe(
+      `Lowest is BDT 45,000 (was ${UNVERIFIED_CLAIM_FALLBACK}).`,
+    );
+    expect(report.sections[1]?.body).toBe(UNVERIFIED_CLAIM_FALLBACK);
   });
 
   it('injects verified numbers from DB records without trusting prose', () => {
