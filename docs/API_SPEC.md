@@ -62,7 +62,7 @@ All product endpoints accept `country` (default from user preference, else `BD`)
 | :----- | :------------------------------- | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`  | `/v1/products/:idOrSlug`         | `OPTIONAL` | Overview: brand, category, lifecycle, images, default variant, resolved `specs`, freshness, refresh state (or `{ redirectTo }` if merged).         |
 | `GET`  | `/v1/products/:id/variants`      | `OPTIONAL` | All variants with normalized option matrix.                                                                                                        |
-| `GET`  | `/v1/products/:id/listings`      | `OPTIONAL` | Seller offers. Query: `variantId`, `condition`, `sellerType`, `sort` (`price` \| `total` \| `seller`). Includes `flags` and `isAffiliate`.         |
+| `GET`  | `/v1/products/:id/listings`      | `OPTIONAL` | Seller offers. Query: `variantId`, `condition` (`NEW` \| `OPEN_BOX` \| `REFURBISHED` \| `USED` \| `NON_NEW`), `sellerType`, `sort` (`price` \| `total` \| `seller`). Returns `outPath` (`/v1/out/:listingId`), `flags`, `isAffiliate`, and `savingsVsNewMinor` (for non-`NEW` offers). |
 | `GET`  | `/v1/products/:id/price-summary` | `OPTIONAL` | From `variantPriceSummary`: current lowest, all-time & 30/90/365d stats, `changePct`, `PriceStatus`.                                               |
 | `GET`  | `/v1/products/:id/price-history` | `OPTIONAL` | Daily series from `priceDaily`. Query: `variantId`, `range` (`30d` \| `90d` \| `365d` \| `all`).                                                   |
 | `GET`  | `/v1/products/:id/specs`         | `OPTIONAL` | Resolved specs grouped by `specDefinition.group`, including `claimed` vs `measured` on conflicts.                                                  |
@@ -71,11 +71,11 @@ All product endpoints accept `country` (default from user preference, else `BD`)
 | `GET`  | `/v1/products/:id/reviews`       | `OPTIONAL` | Paginated review excerpts (`kind`, `sentiment`, `themeKey`, `variantId`, `cursor`). Excerpts only (≤500 chars).                                    |
 | `GET`  | `/v1/products/:id/issues`        | `OPTIONAL` | _(Phase 2)_ Clustered recurring complaints with counts, prevalence %, confidence, and representative snippets.                                     |
 | `GET`  | `/v1/products/:id/community`     | `OPTIONAL` | _(Phase 2)_ Community posts labeled as community opinion.                                                                                          |
-| `GET`  | `/v1/products/:id/alternatives`  | `OPTIONAL` | Query: `type` (`successor` \| `alternative` \| `accessory` \| `bundle`), `pricePosition` (`cheaper` \| `similar` \| `premium`), `sameBrand`.       |
+| `GET`  | `/v1/products/:id/alternatives`  | `OPTIONAL` | Query: `type` (`successor` \| `alternative` \| `accessory` \| `bundle`), `pricePosition` (`cheaper` \| `similar` \| `premium`), `sameBrand`, `includeConditionAlternatives` (default `true`). Returns `productAlternatives` and `conditionAlternatives` (`OPEN_BOX` / `REFURBISHED` / `USED` listings with `savingsVsNewMinor` and `outPath`). |
 | `GET`  | `/v1/products/:id/warranty`      | `OPTIONAL` | _(Phase 2)_ Warranty terms by country (`MANUFACTURER`, `OFFICIAL_DISTRIBUTOR`, `SELLER`).                                                          |
 | `GET`  | `/v1/products/:id/cost-items`    | `OPTIONAL` | _(Phase 2)_ Ownership cost items + computed total for `?horizonMonths=<n>` (or reason if incomplete).                                              |
 | `GET`  | `/v1/compare`                    | `OPTIONAL` | Compare up to 3 variants (`?variantIds=a,b,c&country=`). Normalized spec table, prices, ratings, issues, warranty. Never declares a single winner. |
-| `GET`  | `/v1/out/:listingId`             | `OPTIONAL` | `302` redirect to `outboundUrl` (affiliate link). Sets no tracking cookies; stores no click logs.                                                  |
+| `GET`  | `/v1/out/:listingId`             | `OPTIONAL` | Every user-clickable product/seller link routes here. Converts `canonicalUrl` via `source.affiliate.linkTemplate` when `source.affiliate.enabled` is true (or uses `outboundUrl`), falls back to `canonicalUrl`, validates `http(s)` scheme, and returns `302`. Sets no tracking cookies; stores no click logs. |
 
 ---
 

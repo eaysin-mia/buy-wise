@@ -657,7 +657,7 @@ One row per data source adapter.
   trust: Partial<Record<EvidenceSubject, number>>,     // 0..1 per claim type (PRD §3.8: reliability depends on claim type)
   policy: { respectsRobotsTxt: boolean; rateLimitPerMinute: number; termsUrl?: string;
             storeFullText: boolean; maxExcerptChars: number; imageRights: ImageRights },
-  affiliate: { enabled: boolean; programId?: string; disclosureText?: string },
+  affiliate: { enabled: boolean; programId?: string; linkTemplate?: string; disclosureText?: string },
   health: { consecutiveFailures: number; lastSuccessAt?: Date; lastFailureAt?: Date; lastError?: string },
   status: SourceStatus, createdAt, updatedAt }
 ```
@@ -689,7 +689,7 @@ One seller's offer for one variant on one source. Holds the current snapshot. Hi
   listingKey: string,                  // `${sourceId}|${sellerId}|${externalId ?? canonicalUrl}`
   sourceId, sellerId,
   externalId?: string, url: string, canonicalUrl: string,   // canonicalUrl = tracking params stripped
-  outboundUrl?: string, isAffiliate: boolean,
+  outboundUrl?: string, isAffiliate: boolean,                 // outboundUrl = affiliate-converted URL when source.affiliate.enabled = true
   title: string, rawAttributes?: Record<string, string>,    // size-capped, raw extracted key/values
   productId?: ObjectId, variantId?: ObjectId,               // null while UNMATCHED
   match: { result: MatchResult; state: MatchState; method: MatchMethod; confidence: number /*0..1*/;
@@ -710,6 +710,7 @@ Indexes:
 
 - `{listingKey:1}` unique
 - `{variantId:1, country:1, status:1, "current.priceMinor":1}` (where-to-buy, lowest price)
+- `{productId:1, country:1, condition:1, status:1, "current.priceMinor":1}` (used/refurbished/open-box alternatives by price)
 - `{productId:1, country:1, status:1}`
 - `{status:1, nextCheckAt:1}` (scheduler)
 - `{"match.state":1, updatedAt:-1}` partial `{"match.state":"NEEDS_REVIEW"}` (editor review queue)
@@ -722,6 +723,8 @@ Rules:
 - Only `ACTIVE` listings with `availability` in `IN_STOCK` or `LOW_STOCK` feed price statistics.
 - Flags are warning signals, never fraud labels. No flag name accuses a seller.
 - One worker per listing at a time (queue job keyed by `listingId`), so `current` doesn't race.
+- Every user-clickable product/seller link routes through `GET /v1/out/:listingId`, which converts `canonicalUrl` via `source.affiliate.linkTemplate` when `source.affiliate.enabled` is true (or uses `outboundUrl` if pre-computed), falling back to `canonicalUrl` when disabled.
+- `OPEN_BOX`, `REFURBISHED`, and `USED` listings are excluded from `NEW` price statistics and surfaced as Condition Alternatives with savings computed against the `NEW` `variantPriceSummary.lowestMinor`.
 
 ### 4.10 `priceObservation` (standard collection on Atlas Free M0; optional time-series on dedicated)
 

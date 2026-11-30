@@ -62,7 +62,8 @@ BuyWise consolidates fragmented product research (manufacturer specs, retailer p
 ### 3.4 Product, Seller & Price Intelligence
 
 - **Product pages** show: name, brand, category, release date (with precision), generation, variants, normalized specs, official URL, rights-checked images, availability, and warranty.
-- **Seller listings** track: seller name/type, item price, shipping, estimated total (when shipping is known), currency, condition, availability, seller URL, warranty, return policy, and `lastCheckedAt`.
+- **Seller listings** track: seller name/type, item price, shipping, estimated total (when shipping is known), currency, condition (`NEW`, `OPEN_BOX`, `REFURBISHED`, `USED`), availability, seller URL, affiliate-converted click path (`/v1/out/:listingId`), warranty, return policy, and `lastCheckedAt`.
+- **Condition alternatives (Open-Box / Refurbished / Second-Hand):** All `OPEN_BOX`, `REFURBISHED`, and `USED` listings are excluded from the `NEW` headline price/statistics and listed separately as **Condition Alternatives** alongside savings vs. the lowest `NEW` offer, condition, warranty/return notes, and `USED_OR_REFURBISHED` warning signals.
 - **Price intelligence** computes (within same currency/condition): current lowest, historical low/high, average, median, 7d/30d/90d trends, and `PriceStatus` (`AT_HISTORICAL_LOW`, `NEAR_LOW`, `TYPICAL`, `ABOVE_TYPICAL`, `INSUFFICIENT_DATA`).
 - **Price alerts** _(Phase 2)_: Target price, % drop, or back-in-stock, filtered by seller, country, and condition. Notifications respect the user's channel preferences (`userPreference.notifications`). Phase 2 channels: `EMAIL` and `IN_APP`. `WEB_PUSH` deferred to Phase 3 (requires `pushSubscription` collection + VAPID keys).
 - **Personal preferences** _(Phase 2)_: Editable `budgetSensitivity`, `longevityPreference`, `repairabilityImportance`, `warrantyImportance`, `localSellerPreference`, `premiumPreference`, `preferredBrandIds`, `avoidedBrandIds`, and notification channels (`userPreference`).
@@ -118,7 +119,7 @@ BuyWise consolidates fragmented product research (manufacturer specs, retailer p
 
 - **Prompt Injection Isolation:** External web/review text is untrusted data. Never concatenate into system prompts; pass as quoted data and validate outputs with Zod.
 - **SSRF & Scraping Safety:** All outbound fetches go through `SafeFetcher` (domain allowlist, `robots.txt`, rate limits, private IP blocklist).
-- **Editorial Independence:** Affiliate links (`listing.isAffiliate`) must be clearly disclosed and must never influence ranking, verdicts, or analysis.
+- **Editorial Independence & Affiliate Link Conversion:** Every user-clickable outbound product/seller link routes through `/v1/out/:listingId` and is converted into an affiliate link when the listing's `source.affiliate.enabled` is true (falling back to `canonicalUrl` otherwise). Affiliate links (`listing.isAffiliate`) must be clearly disclosed and must never influence ranking, verdicts, or analysis.
 
 ---
 
