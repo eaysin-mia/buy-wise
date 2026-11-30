@@ -7,18 +7,26 @@ Standardizes the LLM provider contract, deduplicates structured JSON response pa
 ## Requirements
 
 ### Requirement: LlmProvider contract includes configuration check and consistent embed signature
-Every LLM provider implementing `LlmProvider` SHALL expose `isConfigured(): boolean` and accept `texts: string[]` in `embed(texts: string[]): Promise<number[][]>`.
+Every LLM provider implementing `LlmPort` SHALL expose `isConfigured(): boolean` and accept `texts: string[]` in `embed(texts: string[]): Promise<number[][]>`. Providers SHALL be injected via typed Symbol tokens (`LLM_PRIMARY_PORT`, `LLM_FALLBACK_PORT`) typed to the `LlmPort` interface. No consumer of `LlmRouterService` or domain service SHALL import a concrete provider class (`GeminiProvider`, `OpenAiCompatibleProvider`) directly.
 
 #### Scenario: Router checks provider readiness through the interface
 - **WHEN** `LlmRouterService` evaluates primary or fallback availability
-- **THEN** both providers satisfy `LlmProvider` including `isConfigured()` and `embed(texts)`
+- **THEN** both providers satisfy `LlmPort` including `isConfigured()` and `embed(texts)`
+
+#### Scenario: Domain injects LlmRouterService only
+- **WHEN** `AiDomain` calls `this.llmRouter.generate()`
+- **THEN** it has no compile-time dependency on `GeminiProvider` or `OpenAiCompatibleProvider`
 
 ### Requirement: LLM providers share a single JSON parsing and Zod validation pipeline
-All LLM providers SHALL validate raw text responses through a shared JSON parsing and Zod schema validation helper that throws `AiOutputInvalidError` on empty, malformed JSON, or schema-invalid outputs.
+All LLM providers SHALL validate raw text responses through a shared pipeline that: (1) strips markdown code fences (` ```json ``` ` or ` ``` `) from the raw string before parsing, (2) parses JSON, (3) validates against the caller-supplied Zod schema, and throws `AiOutputInvalidError` on empty input, stripped-but-still-invalid JSON, malformed JSON, or schema-invalid outputs.
 
 #### Scenario: Malformed JSON or schema mismatch triggers AiOutputInvalidError
 - **WHEN** either Gemini or OpenAI-compatible fallback returns empty text, invalid JSON, or JSON failing the target Zod schema
 - **THEN** the shared validation helper throws `AiOutputInvalidError` with provider context
+
+#### Scenario: Fallback provider wraps output in markdown fences
+- **WHEN** a fallback LLM provider returns a response body containing ` ```json\n{"ok":true}\n``` `
+- **THEN** `parseAndValidateLlmJson` strips the fences, parses `{"ok":true}`, and returns `{ ok: true }` without throwing
 
 ### Requirement: AiDomain forwards verified database numbers to EvidenceGateService
 `AiDomain.synthesizeReport()` and `AiDomain.answerFollowUp()` SHALL accept optional `verifiedNumbers` records and pass them to `EvidenceGateService` so numeric placeholders are deterministically populated from verified database values.
@@ -26,3 +34,32 @@ All LLM providers SHALL validate raw text responses through a shared JSON parsin
 #### Scenario: Verified numbers are injected during report synthesis and follow-up
 - **WHEN** `AiDomain.synthesizeReport` or `AiDomain.answerFollowUp` is called with `verifiedNumbers`
 - **THEN** `EvidenceGateService` injects matching `{{key}}` placeholders and scrubs unresolved placeholders
+
+### Requirement: AiRateLimitError / AiProviderError carries retryAfterMs from provider response header
+`AiRateLimitError / AiProviderError` SHALL include an optional `retryAfterMs?: number` field. Provider adapters SHALL populate it by parsing the `Retry-After` response header (seconds as integer × 1000) when the HTTP status is `429`. `LlmRouterService.withRetry()` SHALL use `retryAfterMs` as the sleep duration when present, overriding the default exponential backoff delay.
+
+#### Scenario: Provider returns 429 with Retry-After header
+- **WHEN** a provider HTTP response is `429` with header `Retry-After: 5`
+- **THEN** `LlmRouterService` sleeps 5000 ms before the next retry attempt, not the default exponential delay
+
+#### Scenario: Provider returns 429 without Retry-After header
+- **WHEN** a provider HTTP response is `429` with no `Retry-After` header
+- **THEN** `LlmRouterService` falls back to exponential backoff starting at 500 ms
+
+### Requirement: LlmRouterService emits structured telemetry on every provider bypass
+When `LlmRouterService` bypasses the primary provider (due to 429, 5xx, or primary not configured) and routes to the fallback, it SHALL emit a structured `warn` log entry containing at minimum: `provider` (name of bypassed provider), `reason` (error message), `latencyMs` (time spent on the failed primary attempt), and `fallbackUsed: true`. It SHALL NOT silently swallow the bypass.
+
+#### Scenario: Primary provider returns 429 and fallback is used
+- **WHEN** the primary provider throws `AiRateLimitError / AiProviderError` with status `429` and the fallback provider succeeds
+- **THEN** a structured warn log is emitted with `fallbackUsed: true` before the fallback result is returned
+
+### Requirement: Embedding fallback to a secondary model is explicitly forbidden
+`LlmRouterService.embed()` SHALL attempt embeddings only on the primary provider. If the primary provider fails or is not configured, it SHALL throw `EmbeddingUnavailableError` immediately without attempting any other provider. Callers SHALL degrade to MongoDB text search when `EmbeddingUnavailableError` is caught. Cross-provider embedding (mixing vectors from different models) is prohibited.
+
+#### Scenario: Primary provider embedding fails
+- **WHEN** the primary provider's `embed()` throws for any reason
+- **THEN** `LlmRouterService.embed()` throws `EmbeddingUnavailableError` and does NOT call any other provider's `embed()`
+
+#### Scenario: Caller degrades on EmbeddingUnavailableError
+- **WHEN** `AiDomain.ensureProductEmbedding()` catches `EmbeddingUnavailableError`
+- **THEN** it falls back to MongoDB text search rather than propagating the error to the HTTP layer
