@@ -21,6 +21,8 @@ export const apiEnvSchema = z
     TAVILY_API_KEY: z.string().optional(),
     BREVO_API_KEY: z.string().optional(),
     SENTRY_DSN: z.string().optional(),
+    OBSERVE_APP_KEY: z.string().optional(),
+    OBSERVE_APP_SECRET: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     if (

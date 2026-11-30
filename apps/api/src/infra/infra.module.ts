@@ -14,24 +14,7 @@ import { TransactionService } from './database/transaction.service.js';
 import { type ApiEnv, validateEnv } from './env.js';
 import { HttpExceptionFilter } from './http/http-exception.filter.js';
 
-function readApiEnv(config: ConfigService<ApiEnv, true>): ApiEnv {
-  return {
-    NODE_ENV: config.get('NODE_ENV', { infer: true }),
-    PORT: config.get('PORT', { infer: true }),
-    MONGODB_URI: config.get('MONGODB_URI', { infer: true }),
-    BETTER_AUTH_SECRET: config.get('BETTER_AUTH_SECRET', { infer: true }),
-    BETTER_AUTH_URL: config.get('BETTER_AUTH_URL', { infer: true }),
-    WEB_ORIGIN: config.get('WEB_ORIGIN', { infer: true }),
-    INTERNAL_JOB_SECRET: config.get('INTERNAL_JOB_SECRET', { infer: true }),
-    GEMINI_API_KEY: config.get('GEMINI_API_KEY', { infer: true }),
-    FALLBACK_LLM_API_KEY: config.get('FALLBACK_LLM_API_KEY', { infer: true }),
-    FALLBACK_LLM_BASE_URL: config.get('FALLBACK_LLM_BASE_URL', { infer: true }),
-    FALLBACK_LLM_MODEL: config.get('FALLBACK_LLM_MODEL', { infer: true }),
-    TAVILY_API_KEY: config.get('TAVILY_API_KEY', { infer: true }),
-    BREVO_API_KEY: config.get('BREVO_API_KEY', { infer: true }),
-    SENTRY_DSN: config.get('SENTRY_DSN', { infer: true }),
-  };
-}
+export const API_ENV = Symbol('API_ENV');
 
 @Global()
 @Module({
@@ -51,16 +34,19 @@ function readApiEnv(config: ConfigService<ApiEnv, true>): ApiEnv {
   providers: [
     TransactionService,
     {
+      provide: API_ENV,
+      useFactory: (): ApiEnv => validateEnv(process.env),
+    },
+    {
       provide: AUTH_MONGO_CLIENT,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<ApiEnv, true>) =>
-        createAuthMongoClient(readApiEnv(config)),
+      inject: [API_ENV],
+      useFactory: (env: ApiEnv) => createAuthMongoClient(env),
     },
     {
       provide: AUTH_INSTANCE,
-      inject: [AUTH_MONGO_CLIENT, ConfigService],
-      useFactory: (client: MongoClient, config: ConfigService<ApiEnv, true>) =>
-        createAuthInstance(client, readApiEnv(config)),
+      inject: [AUTH_MONGO_CLIENT, API_ENV],
+      useFactory: (client: MongoClient, env: ApiEnv) =>
+        createAuthInstance(client, env),
     },
     AuthGuard,
     HttpExceptionFilter,
@@ -73,7 +59,7 @@ function readApiEnv(config: ConfigService<ApiEnv, true>): ApiEnv {
       useExisting: HttpExceptionFilter,
     },
   ],
-  exports: [TransactionService, AUTH_INSTANCE, AuthGuard],
+  exports: [API_ENV, TransactionService, AUTH_INSTANCE, AuthGuard],
 })
 export class InfraModule implements OnModuleDestroy {
   constructor(

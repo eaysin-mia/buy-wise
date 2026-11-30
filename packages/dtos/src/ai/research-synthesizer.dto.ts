@@ -23,6 +23,8 @@ export const FitItemBadgeSchema = z.object({
   evidenceIds: z.array(z.string().min(1)).max(20).default([]),
 })
 
+export type FitItemBadgeDto = z.infer<typeof FitItemBadgeSchema>
+
 export const ProductFitSchema = z.object({
   productId: z.string().min(1),
   variantId: z.string().min(1),
@@ -31,12 +33,16 @@ export const ProductFitSchema = z.object({
   tradeoffs: z.array(FitItemBadgeSchema).default([]),
 })
 
+export type ProductFitDto = z.infer<typeof ProductFitSchema>
+
 export const ReportSectionDraftSchema = z.object({
   key: ReportSectionKeySchema,
   title: z.string().min(1),
   body: z.string().min(1),
   claims: z.array(SynthesizedClaimSchema).default([]),
 })
+
+export type ReportSectionDraftDto = z.infer<typeof ReportSectionDraftSchema>
 
 export const ResearchSynthesizerOutputSchema = z.object({
   verdict: ReportVerdictSchema,

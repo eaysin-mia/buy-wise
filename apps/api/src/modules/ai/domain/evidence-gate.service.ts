@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type {
+  FitItemBadgeDto,
   FollowUpOutputDto,
   ResearchSynthesizerOutputDto,
   SynthesizedClaimDto,
@@ -14,9 +15,10 @@ export class EvidenceGateService {
     claim: SynthesizedClaimDto,
     validEvidenceIds: ReadonlySet<string>,
   ): SynthesizedClaimDto {
-    const verifiedIds = claim.evidenceIds
-      .filter((id) => validEvidenceIds.has(id))
-      .slice(0, MAX_MESSAGE_EVIDENCE_IDS);
+    const verifiedIds = this.filterEvidenceIds(
+      claim.evidenceIds,
+      validEvidenceIds,
+    );
 
     if (verifiedIds.length === 0) {
       return {
@@ -40,24 +42,6 @@ export class EvidenceGateService {
     validEvidenceIds: ReadonlySet<string>,
     verifiedNumbers?: Record<string, string | number>,
   ): ResearchSynthesizerOutputDto {
-    const filterIds = (ids: string[]) =>
-      ids
-        .filter((id) => validEvidenceIds.has(id))
-        .slice(0, MAX_MESSAGE_EVIDENCE_IDS);
-
-    const gateFitItems = <T extends { label: string; evidenceIds: string[] }>(
-      items: T[],
-    ): T[] =>
-      items.map((item) => {
-        const verifiedIds = filterIds(item.evidenceIds);
-        return {
-          ...item,
-          label:
-            verifiedIds.length > 0 ? item.label : UNVERIFIED_CLAIM_FALLBACK,
-          evidenceIds: verifiedIds,
-        };
-      });
-
     return {
       verdict: report.verdict,
       sections: report.sections.map((section) => {
@@ -79,8 +63,8 @@ export class EvidenceGateService {
       }),
       fit: report.fit.map((item) => ({
         ...item,
-        passed: gateFitItems(item.passed),
-        tradeoffs: gateFitItems(item.tradeoffs),
+        passed: this.gateFitItems(item.passed, validEvidenceIds),
+        tradeoffs: this.gateFitItems(item.tradeoffs, validEvidenceIds),
       })),
     };
   }
@@ -93,9 +77,10 @@ export class EvidenceGateService {
     const claims = output.claims.map((c) =>
       this.enforceClaim(c, validEvidenceIds),
     );
-    const verifiedTopIds = output.evidenceIds
-      .filter((id) => validEvidenceIds.has(id))
-      .slice(0, MAX_MESSAGE_EVIDENCE_IDS);
+    const verifiedTopIds = this.filterEvidenceIds(
+      output.evidenceIds,
+      validEvidenceIds,
+    );
     const hasAnyVerified =
       claims.some((c) => c.support !== 'UNVERIFIED') ||
       verifiedTopIds.length > 0;
@@ -118,6 +103,31 @@ export class EvidenceGateService {
         return String(verifiedNumbers[key]);
       }
       return match;
+    });
+  }
+
+  private filterEvidenceIds(
+    ids: readonly string[],
+    validEvidenceIds: ReadonlySet<string>,
+  ): string[] {
+    return ids
+      .filter((id) => validEvidenceIds.has(id))
+      .slice(0, MAX_MESSAGE_EVIDENCE_IDS);
+  }
+
+  private gateFitItems(
+    items: readonly FitItemBadgeDto[],
+    validEvidenceIds: ReadonlySet<string>,
+  ): FitItemBadgeDto[] {
+    return items.map((item) => {
+      const verifiedIds = this.filterEvidenceIds(
+        item.evidenceIds,
+        validEvidenceIds,
+      );
+      return {
+        label: verifiedIds.length > 0 ? item.label : UNVERIFIED_CLAIM_FALLBACK,
+        evidenceIds: verifiedIds,
+      };
     });
   }
 

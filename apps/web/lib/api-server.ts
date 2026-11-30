@@ -1,10 +1,9 @@
 import "server-only"
 
 import { headers } from "next/headers"
-import { z } from "zod"
 import type { ZodType } from "zod"
 
-import { ApiError } from "@/lib/api-errors"
+import { parseApiErrorResponse } from "@/lib/api-errors"
 import { env } from "@/lib/env"
 
 export type ApiServerOptions<T> = {
@@ -15,16 +14,6 @@ export type ApiServerOptions<T> = {
   revalidate?: number | false
   cache?: RequestCache
 }
-
-const ApiErrorPayloadSchema = z.object({
-  error: z
-    .object({
-      code: z.string().optional(),
-      message: z.string().optional(),
-      statusCode: z.number().optional(),
-    })
-    .optional(),
-})
 
 export async function apiServer<T>(
   path: string,
@@ -61,16 +50,7 @@ export async function apiServer<T>(
   })
 
   if (!response.ok) {
-    const raw: unknown = await response.json().catch(() => null)
-    const parsed = ApiErrorPayloadSchema.safeParse(raw)
-    const err = parsed.success ? parsed.data.error : undefined
-    throw new ApiError(
-      err?.message ?? `API request failed (${response.status})`,
-      {
-        statusCode: err?.statusCode ?? response.status,
-        code: err?.code ?? "INTERNAL_ERROR",
-      }
-    )
+    throw await parseApiErrorResponse(response, "API request failed")
   }
 
   if (response.status === 204) {

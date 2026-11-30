@@ -1,14 +1,17 @@
-export const ErrorCode = {
-  VALIDATION_ERROR: "VALIDATION_ERROR",
-  UNAUTHORIZED: "UNAUTHORIZED",
-  FORBIDDEN: "FORBIDDEN",
-  NOT_FOUND: "NOT_FOUND",
-  CONFLICT: "CONFLICT",
-  RATE_LIMIT_EXCEEDED: "RATE_LIMIT_EXCEEDED",
-  AI_QUOTA_EXCEEDED: "AI_QUOTA_EXCEEDED",
-  AI_PROVIDER_ERROR: "AI_PROVIDER_ERROR",
-  AI_OUTPUT_INVALID: "AI_OUTPUT_INVALID",
-  INTERNAL_ERROR: "INTERNAL_ERROR",
-} as const
+import { z } from "zod"
 
-export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]
+export const ErrorCodeSchema = z.enum([
+  "VALIDATION_ERROR",
+  "UNAUTHORIZED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "CONFLICT",
+  "RATE_LIMIT_EXCEEDED",
+  "AI_QUOTA_EXCEEDED",
+  "AI_PROVIDER_ERROR",
+  "AI_OUTPUT_INVALID",
+  "INTERNAL_ERROR",
+])
+
+export const ErrorCode = ErrorCodeSchema.enum
+export type ErrorCode = z.infer<typeof ErrorCodeSchema>

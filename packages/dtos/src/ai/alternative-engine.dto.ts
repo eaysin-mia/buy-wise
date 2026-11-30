@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { CurrencyCodeSchema } from "../enums.js"
 import {
   PricePositionSchema,
   ProductRelationshipTypeSchema,
@@ -11,9 +12,9 @@ export const AlternativeCandidateInputSchema = z.object({
   relationship: ProductRelationshipTypeSchema,
   pricePosition: PricePositionSchema,
   priceDeltaMinor: z.number().int(),
-  currency: z.string().length(3),
+  currency: CurrencyCodeSchema,
   keySpecs: z.record(z.string(), z.string()),
-  evidenceIds: z.array(z.string().min(1)),
+  evidenceIds: z.array(z.string().min(1)).max(20),
 })
 
 export type AlternativeCandidateInputDto = z.infer<
@@ -28,7 +29,7 @@ export const AlternativeExplanationSchema = z.object({
   differences: z.array(z.string().min(1)),
   advantages: z.array(z.string().min(1)),
   tradeOffs: z.array(z.string().min(1)),
-  evidenceIds: z.array(z.string().min(1)),
+  evidenceIds: z.array(z.string().min(1)).max(20),
 })
 
 export const AlternativeEngineOutputSchema = z.object({

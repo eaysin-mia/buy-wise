@@ -6,7 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
-import { ErrorCode } from '@buywise/dtos';
+import { ErrorCode, ErrorCodeSchema } from '@buywise/dtos';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 
@@ -14,6 +14,15 @@ const HttpErrorBodySchema = z.object({
   message: z.union([z.string(), z.array(z.string())]).optional(),
   code: z.string().optional(),
 });
+
+const STATUS_TO_ERROR_CODE: Readonly<Record<number, ErrorCode>> = {
+  [HttpStatus.BAD_REQUEST]: ErrorCode.VALIDATION_ERROR,
+  [HttpStatus.UNAUTHORIZED]: ErrorCode.UNAUTHORIZED,
+  [HttpStatus.FORBIDDEN]: ErrorCode.FORBIDDEN,
+  [HttpStatus.NOT_FOUND]: ErrorCode.NOT_FOUND,
+  [HttpStatus.CONFLICT]: ErrorCode.CONFLICT,
+  [HttpStatus.TOO_MANY_REQUESTS]: ErrorCode.RATE_LIMIT_EXCEEDED,
+};
 
 export class DomainError extends HttpException {
   readonly code: ErrorCode;
@@ -38,7 +47,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
-    let code: string = ErrorCode.INTERNAL_ERROR;
+    let code: ErrorCode = ErrorCode.INTERNAL_ERROR;
     let message = 'Internal server error';
 
     if (exception instanceof DomainError) {
@@ -47,6 +56,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
       message = exception.message;
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
+      const mappedStatusCode = STATUS_TO_ERROR_CODE[status];
+      if (mappedStatusCode) {
+        code = mappedStatusCode;
+      }
+
       const res = exception.getResponse();
       if (typeof res === 'string') {
         message = res;
@@ -60,18 +74,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
           } else {
             message = exception.message;
           }
+
           if (parsed.data.code) {
-            code = parsed.data.code;
-          } else if (status === HttpStatus.BAD_REQUEST) {
-            code = ErrorCode.VALIDATION_ERROR;
-          } else if (status === HttpStatus.UNAUTHORIZED) {
-            code = ErrorCode.UNAUTHORIZED;
-          } else if (status === HttpStatus.FORBIDDEN) {
-            code = ErrorCode.FORBIDDEN;
-          } else if (status === HttpStatus.NOT_FOUND) {
-            code = ErrorCode.NOT_FOUND;
-          } else if (status === HttpStatus.TOO_MANY_REQUESTS) {
-            code = ErrorCode.RATE_LIMIT_EXCEEDED;
+            const parsedCode = ErrorCodeSchema.safeParse(parsed.data.code);
+            if (parsedCode.success) {
+              code = parsedCode.data;
+            }
           }
         }
       }

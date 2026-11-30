@@ -4,7 +4,7 @@ import helmet from 'helmet';
 
 export function configureApp(
   app: NestExpressApplication,
-  webOrigin = process.env.WEB_ORIGIN ?? 'http://localhost:3000',
+  webOrigin: string,
 ): void {
   const origins = webOrigin
     .split(',')

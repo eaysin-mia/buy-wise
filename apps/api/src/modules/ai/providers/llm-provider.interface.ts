@@ -1,5 +1,6 @@
 import type { ModelInfoDto } from '@buywise/dtos/ai';
 import type { ZodType } from 'zod';
+import { AiOutputInvalidError } from '../ai.errors.js';
 
 export type GenerateArgs<T> = {
   schema: ZodType<T>;
@@ -16,6 +17,7 @@ export type GenerateResult<T> = {
 
 export type LlmProvider = {
   readonly name: string;
+  isConfigured(): boolean;
   generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>>;
   embed(texts: string[]): Promise<number[][]>;
 };
@@ -39,4 +41,30 @@ export function formatUntrustedInputBlock(input: unknown): string {
     JSON.stringify(input),
     '</untrusted_data>',
   ].join('\n');
+}
+
+export function parseAndValidateLlmJson<T>(
+  rawText: string | null | undefined,
+  schema: ZodType<T>,
+  providerLabel: string,
+): T {
+  if (!rawText) {
+    throw new AiOutputInvalidError(`${providerLabel} returned empty response`);
+  }
+
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(rawText);
+  } catch {
+    throw new AiOutputInvalidError(`${providerLabel} returned invalid JSON`);
+  }
+
+  const validated = schema.safeParse(parsedJson);
+  if (!validated.success) {
+    throw new AiOutputInvalidError(
+      `${providerLabel} output failed schema validation: ${validated.error.message}`,
+    );
+  }
+
+  return validated.data;
 }

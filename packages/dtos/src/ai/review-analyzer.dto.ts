@@ -17,14 +17,14 @@ export const ReviewThemeSummarySchema = z.object({
   theme: z.string().min(1),
   sentiment: SentimentSchema,
   summary: z.string().min(1),
-  evidenceIds: z.array(z.string().min(1)),
+  evidenceIds: z.array(z.string().min(1)).max(20),
 })
 
 export const IssueClusterDraftSchema = z.object({
   title: z.string().min(1),
   severity: ImportanceLevelSchema,
   isolatedReport: z.boolean(),
-  evidenceIds: z.array(z.string().min(1)),
+  evidenceIds: z.array(z.string().min(1)).max(20),
 })
 
 export const ReviewAnalysisSchema = z.object({
@@ -33,13 +33,13 @@ export const ReviewAnalysisSchema = z.object({
   pros: z.array(
     z.object({
       point: z.string().min(1),
-      evidenceIds: z.array(z.string().min(1)),
+      evidenceIds: z.array(z.string().min(1)).max(20),
     })
   ),
   cons: z.array(
     z.object({
       point: z.string().min(1),
-      evidenceIds: z.array(z.string().min(1)),
+      evidenceIds: z.array(z.string().min(1)).max(20),
     })
   ),
   issueClusters: z.array(IssueClusterDraftSchema),

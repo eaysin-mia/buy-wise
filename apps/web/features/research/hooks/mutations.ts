@@ -1,5 +1,8 @@
 import { useMutation } from "@tanstack/react-query"
-import type { CreateResearchDto } from "@buywise/dtos/research"
+import type {
+  CreateResearchDto,
+  CreateResearchMessageDto,
+} from "@buywise/dtos/research"
 
 import { askResearchFollowUp, startResearch } from "@/features/research/lib/api"
 
@@ -17,6 +20,7 @@ export function useStartResearch() {
 
 export function useResearchFollowUp(sessionId: string) {
   return useMutation({
-    mutationFn: (question: string) => askResearchFollowUp(sessionId, question),
+    mutationFn: (input: CreateResearchMessageDto) =>
+      askResearchFollowUp(sessionId, input),
   })
 }

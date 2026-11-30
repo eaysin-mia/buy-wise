@@ -2,13 +2,13 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { ApiEnv } from '../../../infra/env.js';
-import { AiOutputInvalidError } from '../ai.errors.js';
 import {
   formatUntrustedInputBlock,
   type GenerateArgs,
   type GenerateResult,
   LlmHttpError,
   type LlmProvider,
+  parseAndValidateLlmJson,
 } from './llm-provider.interface.js';
 
 const OpenAiChatResponseSchema = z.object({
@@ -79,26 +79,9 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     const rawText = payload.success
       ? payload.data.choices?.[0]?.message?.content
       : undefined;
-    if (!rawText) {
-      throw new AiOutputInvalidError('Fallback LLM returned empty response');
-    }
-
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(rawText);
-    } catch {
-      throw new AiOutputInvalidError('Fallback LLM returned invalid JSON');
-    }
-
-    const validated = args.schema.safeParse(parsedJson);
-    if (!validated.success) {
-      throw new AiOutputInvalidError(
-        `Fallback LLM output failed schema validation: ${validated.error.message}`,
-      );
-    }
 
     return {
-      data: validated.data,
+      data: parseAndValidateLlmJson(rawText, args.schema, 'Fallback LLM'),
       modelInfo: {
         provider: this.name,
         model,
@@ -107,7 +90,7 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     };
   }
 
-  async embed(): Promise<number[][]> {
+  async embed(_texts: string[]): Promise<number[][]> {
     throw new LlmHttpError(
       HttpStatus.NOT_IMPLEMENTED,
       this.name,

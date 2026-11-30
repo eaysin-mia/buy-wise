@@ -6,6 +6,7 @@ import {
 } from "@buywise/dtos/ai"
 import {
   type CreateResearchDto,
+  type CreateResearchMessageDto,
   type CreateResearchResponseDto,
   CreateResearchResponseSchema,
 } from "@buywise/dtos/research"
@@ -35,11 +36,11 @@ export function getResearchReport(
 
 export function askResearchFollowUp(
   sessionId: string,
-  question: string
+  input: CreateResearchMessageDto
 ): Promise<FollowUpOutputDto> {
   return apiClient(API_ROUTES.RESEARCH_MESSAGES(sessionId), {
     method: "POST",
-    body: { question },
+    body: input,
     schema: FollowUpOutputSchema,
   })
 }

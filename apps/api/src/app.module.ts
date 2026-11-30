@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import type { ApiEnv } from './infra/env.js';
 import { InfraModule } from './infra/infra.module.js';
 import { AiModule } from './modules/ai/ai.module.js';
 
@@ -9,10 +11,16 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
   imports: [
-    ObserveModule.forRoot({
-      appKey: process.env.OBSERVE_APP_KEY ?? 'YOUR_APP_KEY',
-      appSecret: process.env.OBSERVE_APP_SECRET ?? 'YOUR_APP_SECRET',
-      serviceId: 'buywise-api',
+    ObserveModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<ApiEnv, true>) => ({
+        appKey:
+          config.get('OBSERVE_APP_KEY', { infer: true }) ?? 'YOUR_APP_KEY',
+        appSecret:
+          config.get('OBSERVE_APP_SECRET', { infer: true }) ??
+          'YOUR_APP_SECRET',
+        serviceId: 'buywise-api',
+      }),
     }),
     InfraModule,
     AiModule,

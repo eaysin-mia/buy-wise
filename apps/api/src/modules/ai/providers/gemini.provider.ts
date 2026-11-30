@@ -9,6 +9,7 @@ import {
   type GenerateResult,
   LlmHttpError,
   type LlmProvider,
+  parseAndValidateLlmJson,
 } from './llm-provider.interface.js';
 
 const GEMINI_GENERATE_MODEL = 'gemini-2.5-flash';
@@ -90,26 +91,9 @@ export class GeminiProvider implements LlmProvider {
     const rawText = payload.success
       ? payload.data.candidates?.[0]?.content?.parts?.[0]?.text
       : undefined;
-    if (!rawText) {
-      throw new AiOutputInvalidError('Gemini returned empty response');
-    }
-
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(rawText);
-    } catch {
-      throw new AiOutputInvalidError('Gemini returned invalid JSON');
-    }
-
-    const validated = args.schema.safeParse(parsedJson);
-    if (!validated.success) {
-      throw new AiOutputInvalidError(
-        `Gemini output failed schema validation: ${validated.error.message}`,
-      );
-    }
 
     return {
-      data: validated.data,
+      data: parseAndValidateLlmJson(rawText, args.schema, 'Gemini'),
       modelInfo: {
         provider: this.name,
         model: GEMINI_GENERATE_MODEL,

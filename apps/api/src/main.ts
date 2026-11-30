@@ -1,4 +1,5 @@
 import { ConsoleLogger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import {
   ExpressAdapter,
@@ -11,6 +12,7 @@ import {
   AUTH_INSTANCE,
   type AuthInstance,
 } from './infra/auth/auth.instance.js';
+import type { ApiEnv } from './infra/env.js';
 import { configureApp } from './infra/http/configure-app.js';
 
 async function bootstrap() {
@@ -27,7 +29,8 @@ async function bootstrap() {
     },
   );
 
-  configureApp(app);
+  const config = app.get(ConfigService<ApiEnv, true>);
+  configureApp(app, config.get('WEB_ORIGIN', { infer: true }));
 
   // Mount Better Auth natively on Express 5 before JSON body parsing
   const auth = app.get<AuthInstance>(AUTH_INSTANCE);
@@ -36,7 +39,7 @@ async function bootstrap() {
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true }));
 
-  await app.listen(process.env.PORT ?? 3001);
+  await app.listen(config.get('PORT', { infer: true }));
 }
 
 await bootstrap();

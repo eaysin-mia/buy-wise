@@ -1,12 +1,16 @@
 import { z } from "zod"
 
-import { ImportanceLevelSchema } from "../enums.js"
+import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  ImportanceLevelSchema,
+} from "../enums.js"
 import { RequirementTypeSchema } from "../research/research.enums.js"
 
 export const QueryParserInputSchema = z.object({
   rawInput: z.string().min(1).max(2000),
-  country: z.string().length(2).default("BD"),
-  currency: z.string().length(3).default("BDT"),
+  country: CountryCodeSchema.default("BD"),
+  currency: CurrencyCodeSchema.default("BDT"),
 })
 
 export type QueryParserInputDto = z.infer<typeof QueryParserInputSchema>
@@ -19,10 +23,14 @@ export const ParsedRequirementSchema = z.object({
   unit: z.string().min(1).optional(),
 })
 
+export type ParsedRequirementDto = z.infer<typeof ParsedRequirementSchema>
+
 export const ParsedPrioritySchema = z.object({
   attribute: z.string().min(1),
   level: ImportanceLevelSchema,
 })
+
+export type ParsedPriorityDto = z.infer<typeof ParsedPrioritySchema>
 
 export const QueryIntentSchema = z.object({
   categoryText: z.string().min(1).nullable(),
@@ -32,10 +40,10 @@ export const QueryIntentSchema = z.object({
     .object({
       minMinor: z.number().int().nonnegative().optional(),
       maxMinor: z.number().int().nonnegative().optional(),
-      currency: z.string().length(3),
+      currency: CurrencyCodeSchema,
     })
     .optional(),
-  country: z.string().length(2),
+  country: CountryCodeSchema,
   usage: z.array(z.string().min(1)).default([]),
   requirements: z.array(ParsedRequirementSchema).default([]),
   priorities: z.array(ParsedPrioritySchema).default([]),

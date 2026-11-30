@@ -79,10 +79,19 @@ pnpm test           # Run unit and integration tests (Vitest)
 
 ### TypeScript & Style
 
-- Strict TypeScript enabled. No `any` types or unsafe casts; validate all external boundaries at runtime with Zod.
-- ESM syntax throughout.
+- Strict TypeScript enabled (`strict: true`, `noUncheckedIndexedAccess: true`). No `any` types, unsafe `as` casts, `@ts-ignore`, `@ts-expect-error`, `eslint-disable`, or non-null `!` assertions (except Mongoose `@Prop` class fields under `strictPropertyInitialization: false`).
+- Validate all external boundaries (env vars, HTTP bodies/queries/responses, LLM JSON outputs) at runtime with Zod.
+- Never read `process.env` outside `apps/api/src/infra/env.ts` or `apps/web/lib/env.ts` (and `next.config.ts`). Use `ConfigService<ApiEnv, true>` / `API_ENV` in `apps/api` and `env` in `apps/web`.
+- ESM syntax throughout (`.js` extensions on relative imports in `packages/dtos` and `apps/api`).
 - Keep business logic inside `domain/*.domain.ts` and persistence inside `repositories/*.repository.ts` — never in controllers or route handlers.
 - Keep it lean: no speculative folders, empty directories, abstract base repositories, or in-process event buses unless required.
+
+### DTO Lifecycle & Frontend Data Fetching
+
+- **Single source of truth (`packages/dtos`):** Define all enums/codes with `z.enum([...])` + `z.infer` (exporting both `*Schema` and type). Reuse shared normalized primitives (`CountryCodeSchema`, `CurrencyCodeSchema`, `MoneySchema`, `PaginationQuerySchema`) rather than inline `z.string().length(...)`. Cap externally/LLM-supplied arrays (e.g., `.max(20)`) and export `z.infer` types for all reusable sub-schemas.
+- **No parallel plain TS interfaces in `apps/web`:** Never declare unvalidated API/pagination/error interfaces in `apps/web/types/` — derive everything from `@buywise/dtos`.
+- **Transport layer (`apps/web/features/*/lib/api.ts`):** Type request inputs with `@buywise/dtos` DTOs (never ad-hoc object literals), pass `API_ROUTES.*`, and parse responses with `apiClient` / `apiServer` + a Zod schema.
+- **React Query layer (`apps/web/features/*/hooks/{queries,mutations}.ts`):** Use key factories (`*Keys`) and `queryOptions()`, type only mutation variables, and rely on TanStack Query v5 type inference from `lib/api.ts` (never add manual `useQuery<T>` or `useMutation<T>` generics).
 
 ### Routing — Single Source of Truth
 

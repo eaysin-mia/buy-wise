@@ -32,6 +32,18 @@ export const REGISTERED_DAILY_RESEARCH_QUOTA = 20;
 export const GUEST_HOURLY_RESEARCH_QUOTA = 5;
 const PRODUCT_EMBEDDING_MODEL = 'text-embedding-004';
 
+function filterItemsByEvidence<T extends { evidenceIds: string[] }>(
+  items: T[],
+  validEvidenceIds: ReadonlySet<string>,
+): T[] {
+  return items
+    .map((item) => ({
+      ...item,
+      evidenceIds: item.evidenceIds.filter((id) => validEvidenceIds.has(id)),
+    }))
+    .filter((item) => item.evidenceIds.length > 0);
+}
+
 @Injectable()
 export class AiDomain {
   constructor(
@@ -80,25 +92,17 @@ export class AiDomain {
       temperature: 0.1,
     });
 
-    const filterIds = (ids: string[]) =>
-      ids.filter((id) => validEvidenceIds.has(id));
-
     return {
       modelInfo,
       data: {
         overallSentiment: raw.overallSentiment,
-        themes: raw.themes
-          .map((t) => ({ ...t, evidenceIds: filterIds(t.evidenceIds) }))
-          .filter((t) => t.evidenceIds.length > 0),
-        pros: raw.pros
-          .map((p) => ({ ...p, evidenceIds: filterIds(p.evidenceIds) }))
-          .filter((p) => p.evidenceIds.length > 0),
-        cons: raw.cons
-          .map((c) => ({ ...c, evidenceIds: filterIds(c.evidenceIds) }))
-          .filter((c) => c.evidenceIds.length > 0),
-        issueClusters: raw.issueClusters
-          .map((ic) => ({ ...ic, evidenceIds: filterIds(ic.evidenceIds) }))
-          .filter((ic) => ic.evidenceIds.length > 0),
+        themes: filterItemsByEvidence(raw.themes, validEvidenceIds),
+        pros: filterItemsByEvidence(raw.pros, validEvidenceIds),
+        cons: filterItemsByEvidence(raw.cons, validEvidenceIds),
+        issueClusters: filterItemsByEvidence(
+          raw.issueClusters,
+          validEvidenceIds,
+        ),
       },
     };
   }
@@ -129,6 +133,7 @@ export class AiDomain {
   async synthesizeReport(
     verifiedContext: Record<string, unknown>,
     validEvidenceIds: ReadonlySet<string>,
+    verifiedNumbers?: Record<string, string | number>,
   ): Promise<{ data: ResearchSynthesizerOutputDto; modelInfo: ModelInfoDto }> {
     const { data: raw, modelInfo } = await this.llmRouter.generate({
       schema: ResearchSynthesizerOutputSchema,
@@ -140,13 +145,18 @@ export class AiDomain {
 
     return {
       modelInfo,
-      data: this.evidenceGate.applyReportGate(raw, validEvidenceIds),
+      data: this.evidenceGate.applyReportGate(
+        raw,
+        validEvidenceIds,
+        verifiedNumbers,
+      ),
     };
   }
 
   async answerFollowUp(
     question: string,
     sessionEvidence: EvidenceRecordDto[],
+    verifiedNumbers?: Record<string, string | number>,
   ): Promise<{ data: FollowUpOutputDto; modelInfo: ModelInfoDto }> {
     const validIds = new Set(sessionEvidence.map((e) => e.id));
     const { data: raw, modelInfo } = await this.llmRouter.generate({
@@ -159,7 +169,7 @@ export class AiDomain {
 
     return {
       modelInfo,
-      data: this.evidenceGate.applyFollowUpGate(raw, validIds),
+      data: this.evidenceGate.applyFollowUpGate(raw, validIds, verifiedNumbers),
     };
   }
 

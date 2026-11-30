@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { CountryCodeSchema, CurrencyCodeSchema } from "../enums.js"
 import {
   QueryInputTypeSchema,
   ResearchModeSchema,
@@ -10,8 +11,8 @@ export const CreateResearchSchema = z.object({
   rawInput: z.string().min(1).max(2000),
   inputType: QueryInputTypeSchema,
   mode: ResearchModeSchema,
-  country: z.string().length(2).default("BD"),
-  currency: z.string().length(3).default("BDT"),
+  country: CountryCodeSchema.default("BD"),
+  currency: CurrencyCodeSchema.default("BDT"),
   productIds: z.array(z.string().min(1)).max(20).optional(),
   variantIds: z.array(z.string().min(1)).max(20).optional(),
 })
