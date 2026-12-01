@@ -9,6 +9,9 @@ function mapJobPayload(payload?: JobPayloadSubdocument): JobPayloadDto {
     ...(payload.productId ? { productId: payload.productId } : {}),
     ...(payload.variantId ? { variantId: payload.variantId } : {}),
     ...(payload.listingId ? { listingId: payload.listingId } : {}),
+    ...(payload.researchSessionId
+      ? { researchSessionId: payload.researchSessionId }
+      : {}),
     ...(payload.url ? { url: payload.url } : {}),
     ...(payload.query ? { query: payload.query } : {}),
     ...(payload.trigger ? { trigger: payload.trigger } : {}),

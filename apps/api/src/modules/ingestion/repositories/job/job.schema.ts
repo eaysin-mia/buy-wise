@@ -26,6 +26,9 @@ export class JobPayloadSubdocument {
   listingId?: string;
 
   @Prop({ required: false })
+  researchSessionId?: string;
+
+  @Prop({ required: false })
   url?: string;
 
   @Prop({ required: false })

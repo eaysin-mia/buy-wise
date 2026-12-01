@@ -8,7 +8,10 @@ import type {
   PublicListingItemDto,
   SellerDto,
 } from '@buywise/dtos/listings';
-import type { SourceDto } from '@buywise/dtos/sources';
+import type {
+  DailyPriceRollupResultDto,
+  SourceDto,
+} from '@buywise/dtos/sources';
 import {
   type TransactionContext,
   TransactionService,
@@ -27,7 +30,10 @@ import {
   mapSourceTypeToSellerType,
   slugifySeller,
 } from '../domain/outbound-url.rules.js';
-import { ListingRepository } from '../repositories/listing/listing.repository.js';
+import {
+  ListingRepository,
+  type UpsertIngestedListingInput,
+} from '../repositories/listing/listing.repository.js';
 import { SellerRepository } from '../repositories/seller/seller.repository.js';
 
 @Injectable()
@@ -79,7 +85,7 @@ export class ListingsService {
   }
 
   upsertIngestedListing(
-    input: Parameters<ListingRepository['upsertIngested']>[0],
+    input: UpsertIngestedListingInput,
     tx?: TransactionContext,
   ): Promise<ListingDto> {
     return this.listings.upsertIngested(input, tx);
@@ -278,9 +284,9 @@ export class ListingsService {
     );
   }
 
-  async runDailyPriceRollup(dateIso = new Date().toISOString()): Promise<{
-    variantsProcessed: number;
-  }> {
+  async runDailyPriceRollup(
+    dateIso = new Date().toISOString(),
+  ): Promise<DailyPriceRollupResultDto> {
     const offers = await this.listings.findActiveMatchedOffers();
     const groups = new Map<
       string,

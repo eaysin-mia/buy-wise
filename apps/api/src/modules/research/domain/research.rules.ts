@@ -1,0 +1,341 @@
+import type { ImportanceLevel } from '@buywise/dtos';
+import type { ParsedRequirementDto, QueryIntentDto } from '@buywise/dtos/ai';
+import type { EvidenceDto } from '@buywise/dtos/evidence';
+import type { PublicListingItemDto } from '@buywise/dtos/listings';
+import type { VariantPriceSummaryDto } from '@buywise/dtos/prices';
+import type {
+  ClarificationAnswersDto,
+  ClarificationQuestionDto,
+  QueryInputType,
+  ReportPriceSnapshotItemDto,
+  ReportSourceCitationDto,
+  ResearchReportDto,
+  ResearchSessionIntentDto,
+  ResearchStage,
+  ResearchStageStateDto,
+} from '@buywise/dtos/research';
+import type { SourceDto } from '@buywise/dtos/sources';
+
+export const REPORT_SCHEMA_VERSION = 1;
+export const RESEARCH_STALE_TIMEOUT_MS = 10 * 60 * 1000;
+export const REPORT_STALE_WINDOW_MS = 6 * 60 * 60 * 1000;
+export const PRICE_FRESHNESS_MS = 6 * 60 * 60 * 1000;
+export const REVIEW_FRESHNESS_MS = 7 * 24 * 60 * 60 * 1000;
+export const SPEC_FRESHNESS_MS = 30 * 24 * 60 * 60 * 1000;
+export const IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
+export const GUEST_QUOTA_WINDOW_MS = 60 * 60 * 1000;
+export const REGISTERED_QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+export interface ClarificationEvaluationInput {
+  readonly inputType: QueryInputType;
+  readonly rawInput: string;
+  readonly parsedIntent: QueryIntentDto;
+  readonly attachedProductIds: readonly string[];
+  readonly explicitRequirements: readonly ParsedRequirementDto[];
+}
+
+export interface ApplyClarificationsInput {
+  readonly intent: ResearchSessionIntentDto;
+  readonly clarifications: readonly ClarificationQuestionDto[];
+  readonly answers?: ClarificationAnswersDto;
+  readonly skip: boolean;
+}
+
+export interface AppliedClarificationsResult {
+  readonly intent: ResearchSessionIntentDto;
+  readonly clarifications: ClarificationQuestionDto[];
+}
+
+export interface VerifiedNumbersInput {
+  readonly listings: readonly PublicListingItemDto[];
+  readonly priceSummaries: readonly VariantPriceSummaryDto[];
+  readonly evidence: readonly EvidenceDto[];
+  readonly currency: string;
+}
+
+export const ORDERED_RESEARCH_STAGES: readonly ResearchStage[] = [
+  'IDENTIFY_PRODUCT',
+  'FIND_SELLERS',
+  'COLLECT_PRICES',
+  'COLLECT_SPECS',
+  'COLLECT_REVIEWS',
+  'COLLECT_COMMUNITY',
+  'FIND_ALTERNATIVES',
+  'ANALYZE',
+  'BUILD_REPORT',
+];
+
+export function createInitialStages(): ResearchStageStateDto[] {
+  return ORDERED_RESEARCH_STAGES.map((key) => ({
+    key,
+    status: 'PENDING',
+  }));
+}
+
+export function extractUrlHostname(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export function buildClarificationsForQuery(
+  input: ClarificationEvaluationInput,
+): ClarificationQuestionDto[] {
+  if (input.inputType !== 'NATURAL_LANGUAGE') {
+    return [];
+  }
+  if (
+    input.attachedProductIds.length > 0 ||
+    input.parsedIntent.productNames.length > 0
+  ) {
+    return [];
+  }
+
+  const questions: ClarificationQuestionDto[] = [];
+  const hasBudget =
+    input.parsedIntent.budget?.maxMinor !== undefined ||
+    input.parsedIntent.budget?.minMinor !== undefined;
+  const hasConstraints =
+    input.parsedIntent.usage.length > 0 ||
+    input.parsedIntent.requirements.length > 0 ||
+    input.explicitRequirements.length > 0;
+  const hasCategory = Boolean(input.parsedIntent.categoryText);
+  const lowConfidence = input.parsedIntent.parseConfidence < 0.7;
+
+  if (!hasBudget && (lowConfidence || !hasConstraints)) {
+    questions.push({
+      key: 'budget',
+      question: `What is your target budget range (${input.parsedIntent.country})?`,
+      options: ['Budget', 'Mid-range', 'Flagship / No strict cap'],
+    });
+  }
+
+  if (!hasConstraints) {
+    questions.push({
+      key: 'primary_use',
+      question: 'What will you primarily use this product for?',
+      options: [
+        'Everyday & portability',
+        'Work & productivity',
+        'Gaming / heavy performance',
+        'Travel & battery life',
+      ],
+    });
+  }
+
+  if (
+    questions.length < 3 &&
+    (!hasCategory || input.parsedIntent.priorities.length === 0) &&
+    lowConfidence
+  ) {
+    questions.push({
+      key: 'priority',
+      question: 'Which factor matters most to you?',
+      options: ['Value for money', 'Longevity & warranty', 'Top performance'],
+    });
+  }
+
+  return questions.slice(0, 3);
+}
+
+export function applyClarificationAnswers(
+  input: ApplyClarificationsInput,
+): AppliedClarificationsResult {
+  const answers = input.skip ? {} : (input.answers ?? {});
+  const updatedClarifications = input.clarifications.map((item) => {
+    const answer = answers[item.key]?.trim();
+    return answer ? { ...item, answer } : item;
+  });
+
+  if (input.skip || Object.keys(answers).length === 0) {
+    return {
+      intent: input.intent,
+      clarifications: updatedClarifications,
+    };
+  }
+
+  const usage = [...input.intent.usage];
+  const requirements = [...input.intent.requirements];
+  const priorities = [...input.intent.priorities];
+
+  const primaryUse = answers.primary_use?.trim();
+  if (primaryUse && !usage.includes(primaryUse)) {
+    usage.push(primaryUse);
+  }
+
+  const priority = answers.priority?.trim();
+  if (priority) {
+    const level: ImportanceLevel = 'HIGH';
+    priorities.push({ attribute: priority, level });
+  }
+
+  const budgetAnswer = answers.budget?.trim();
+  if (budgetAnswer) {
+    requirements.push({
+      key: 'budget_tier',
+      label: budgetAnswer,
+      type: 'SOFT_PREFERENCE',
+      value: budgetAnswer,
+    });
+  }
+
+  return {
+    intent: {
+      ...input.intent,
+      usage: usage.slice(0, 20),
+      requirements: requirements.slice(0, 20),
+      priorities: priorities.slice(0, 20),
+    },
+    clarifications: updatedClarifications,
+  };
+}
+
+export function isWithinFreshness(
+  isoTimestamp: string | undefined,
+  freshnessMs: number,
+  nowMs = Date.now(),
+): boolean {
+  if (!isoTimestamp) {
+    return false;
+  }
+  const parsedMs = Date.parse(isoTimestamp);
+  if (!Number.isFinite(parsedMs)) {
+    return false;
+  }
+  return nowMs - parsedMs <= freshnessMs;
+}
+
+export function formatMajorPrice(priceMinor: number, currency: string): string {
+  const exp =
+    currency === 'JPY' || currency === 'KRW' || currency === 'VND' ? 0 : 2;
+  const factor = 10 ** exp;
+  return `${currency} ${(priceMinor / factor).toFixed(exp)}`;
+}
+
+export function buildVerifiedNumbersMap(
+  input: VerifiedNumbersInput,
+): Record<string, string | number> {
+  const numbers: Record<string, string | number> = {
+    offer_count: input.listings.length,
+    evidence_count: input.evidence.length,
+    spec_count: input.evidence.filter((e) => e.subject === 'SPECIFICATION')
+      .length,
+  };
+
+  const lowestListing = input.listings
+    .filter((l) => l.status === 'ACTIVE' && l.current.priceMinor !== undefined)
+    .sort(
+      (a, b) =>
+        (a.current.priceMinor ?? Number.MAX_SAFE_INTEGER) -
+        (b.current.priceMinor ?? Number.MAX_SAFE_INTEGER),
+    )[0];
+
+  if (lowestListing?.current.priceMinor !== undefined) {
+    numbers.lowest_price_minor = lowestListing.current.priceMinor;
+    numbers.lowest_price = formatMajorPrice(
+      lowestListing.current.priceMinor,
+      lowestListing.currency,
+    );
+  }
+
+  const primarySummary = input.priceSummaries[0];
+  if (primarySummary?.currentLowest) {
+    numbers.summary_lowest = formatMajorPrice(
+      primarySummary.currentLowest.priceMinor,
+      input.currency,
+    );
+  }
+  if (primarySummary?.allTime.lowestMinor !== undefined) {
+    numbers.all_time_low = formatMajorPrice(
+      primarySummary.allTime.lowestMinor,
+      input.currency,
+    );
+  }
+  if (primarySummary?.windows.d30?.avgMinor !== undefined) {
+    numbers.d30_avg = formatMajorPrice(
+      primarySummary.windows.d30.avgMinor,
+      input.currency,
+    );
+  }
+
+  return numbers;
+}
+
+export function collectReportEvidenceIds(
+  report: Pick<ResearchReportDto, 'sections' | 'fit'>,
+): string[] {
+  const ids = new Set<string>();
+  for (const section of report.sections) {
+    for (const claim of section.claims) {
+      for (const id of claim.evidenceIds) {
+        ids.add(id);
+      }
+    }
+  }
+  for (const fitItem of report.fit) {
+    for (const item of [...fitItem.passed, ...fitItem.tradeoffs]) {
+      for (const id of item.evidenceIds) {
+        ids.add(id);
+      }
+    }
+  }
+  return [...ids];
+}
+
+export function buildReportSourceCitations(
+  evidenceList: readonly EvidenceDto[],
+  sourcesById: ReadonlyMap<string, SourceDto>,
+): ReportSourceCitationDto[] {
+  const seen = new Set<string>();
+  const citations: ReportSourceCitationDto[] = [];
+
+  for (const ev of evidenceList) {
+    if (seen.has(ev.id) || ev.status === 'RETRACTED') {
+      continue;
+    }
+    seen.add(ev.id);
+    const source = sourcesById.get(ev.sourceId);
+    citations.push({
+      evidenceId: ev.id,
+      sourceId: ev.sourceId,
+      sourceName: source?.name ?? 'Verified Source',
+      sourceDomain: source?.domain ?? 'unknown',
+      url: ev.url,
+      claim: ev.claim,
+      claimKind: ev.claimKind,
+      confidence: ev.confidence,
+      observedAt: ev.observedAt,
+    });
+  }
+
+  return citations;
+}
+
+export function toPriceSnapshotItems(
+  listings: readonly PublicListingItemDto[],
+): ReportPriceSnapshotItemDto[] {
+  const snapshots: ReportPriceSnapshotItemDto[] = [];
+  for (const listing of listings) {
+    if (!listing.variantId || listing.current.priceMinor === undefined) {
+      continue;
+    }
+    snapshots.push({
+      variantId: listing.variantId,
+      listingId: listing.id,
+      sellerId: listing.sellerId,
+      priceMinor: listing.current.priceMinor,
+      currency: listing.currency,
+      observedAt: listing.lastCheckedAt || listing.current.lastChangedAt,
+    });
+    if (snapshots.length >= 50) {
+      break;
+    }
+  }
+  return snapshots;
+}

@@ -32,13 +32,7 @@ export class EmbeddingRepository {
   }
 
   async upsert(
-    params: {
-      ownerType: EmbeddingOwnerType;
-      ownerId: string;
-      model: string;
-      textHash: string;
-      vector: number[];
-    },
+    params: Omit<EmbeddingDto, 'id' | 'dimensions' | 'createdAt'>,
     session?: ClientSession,
   ): Promise<EmbeddingDto> {
     const doc = await this.model

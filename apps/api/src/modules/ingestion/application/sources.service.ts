@@ -74,6 +74,10 @@ export class SourcesService {
     return this.sources.findById(id, tx);
   }
 
+  findSourcesByIds(ids: readonly string[]): Promise<SourceDto[]> {
+    return this.sources.findByIds(ids);
+  }
+
   async findActiveByHostname(hostname: string): Promise<SourceDto | null> {
     return this.sources.findActiveByHostname(hostname);
   }

@@ -131,4 +131,72 @@ describe('JobRepository & backoff', () => {
     expect(dead?.status).toBe('DEAD');
     expect(dead?.isLive).toBe(false);
   });
+
+  it('claims a specific queued job atomically via claimById and cancels live queued jobs by dedupeKey', async () => {
+    const claimedDoc = makeJobDoc({
+      status: 'RUNNING',
+      isLive: true,
+      attempts: 1,
+    });
+    const findOneAndUpdate = vi.fn(() => ({
+      lean: () => ({
+        exec: async () => claimedDoc,
+      }),
+    }));
+    const updateMany = vi.fn(() => ({
+      exec: async () => ({ modifiedCount: 1 }),
+    }));
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        JobRepository,
+        {
+          provide: getModelToken(JobDocument.name),
+          useValue: { findOneAndUpdate, updateMany },
+        },
+      ],
+    }).compile();
+
+    const repo = moduleRef.get(JobRepository);
+    const nowMs = Date.UTC(2026, 11, 1, 0, 0, 0);
+    const claimed = await repo.claimById({
+      jobId: '65f1a2b3c4d5e6f7a8b9c010',
+      workerId: 'fastpath-1',
+      leaseMs: 45_000,
+      nowMs,
+    });
+    expect(claimed?.status).toBe('RUNNING');
+    expect(findOneAndUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'QUEUED' }),
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          status: 'RUNNING',
+          lockedBy: 'fastpath-1',
+          lockedUntil: new Date(nowMs + 45_000),
+        }),
+        $inc: { attempts: 1 },
+      }),
+      { returnDocument: 'after', runValidators: true },
+    );
+
+    const cancelledCount = await repo.cancelQueuedByDedupeKey(
+      'research:65f1a2b3c4d5e6f7a8b9c010',
+      'User cancelled',
+    );
+    expect(cancelledCount).toBe(1);
+    expect(updateMany).toHaveBeenCalledWith(
+      {
+        dedupeKey: 'research:65f1a2b3c4d5e6f7a8b9c010',
+        status: 'QUEUED',
+        isLive: true,
+      },
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          status: 'FAILED',
+          isLive: false,
+          lastError: 'User cancelled',
+        }),
+      }),
+    );
+  });
 });

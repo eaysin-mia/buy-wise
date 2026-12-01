@@ -62,23 +62,24 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 
 ## Phase 3: AI Prompts & Hallucination Protection (Evidence Gate)
 
-- [ ] Implement `ai` module:
+- [x] Implement `ai` module:
   - [x] `LlmPort` Symbol-token interface (`LLM_PRIMARY_PORT`, `LLM_FALLBACK_PORT`), Gemini primary, Groq/OpenRouter fallback.
   - [x] Exponential backoff, `Retry-After` (`retryAfterMs`), structured bypass telemetry, markdown fence stripping, and `EmbeddingUnavailableError` (no cross-provider embedding fallback).
-  - [ ] Per-user daily research quota enforcement (config: 20/day registered, 5/hr guest).
-- [ ] Implement structured prompt pipelines:
-  - [ ] `query-parser.prompt.ts`: Extracts category, constraints, budget.
-  - [ ] `review-analyzer.prompt.ts`: Cluster pros, cons, issue frequencies.
-  - [ ] `alternative-engine.prompt.ts`: Compares alternatives and price positions.
-  - [ ] `research-synthesizer.prompt.ts`: Generates structured buying report.
-- [ ] **Evidence Gate (`evidence-gate.rules.ts`):**
-  - [ ] Validate all claims cite existing `evidenceId`s.
-  - [ ] Enforce `support: UNVERIFIED` on unsourced assertions.
-  - [ ] Code-level injection of numbers (prices, specs, counts) — never from LLM prose.
-- [ ] Implement `research` module with multi-stage session tracking and conversational follow-up.
-- [ ] Implement `Idempotency-Key` dedup for `POST /v1/research`, `POST /v1/me/alerts`, `POST /v1/me/saved`:
-  - [ ] Store `idempotencyKey` on target collection (unique index, partial `{createdAt > now-24h}`).
-  - [ ] On duplicate key error (11000), return the original response.
+  - [x] Per-user daily research quota enforcement (config: 20/day registered, 5/hr guest).
+- [x] Implement structured prompt pipelines:
+  - [x] `query-parser.prompt.ts`: Extracts category, constraints, budget.
+  - [x] `review-analyzer.prompt.ts`: Cluster pros, cons, issue frequencies.
+  - [x] `alternative-engine.prompt.ts`: Compares alternatives and price positions.
+  - [x] `research-synthesizer.prompt.ts`: Generates structured buying report.
+- [x] **Evidence Gate (`evidence-gate.rules.ts`):**
+  - [x] Validate all claims cite existing `evidenceId`s.
+  - [x] Enforce `support: UNVERIFIED` on unsourced assertions.
+  - [x] Code-level injection of numbers (prices, specs, counts) — never from LLM prose.
+- [x] Implement `research` module with multi-stage session tracking and conversational follow-up.
+- [x] Implement `Idempotency-Key` dedup for `POST /v1/research` *(Phase 5 repeats for `POST /v1/me/alerts` & `POST /v1/me/saved`)*:
+  - [x] Store `idempotencyKey` on `researchSession` (compound `(userId, idempotencyKey)` unique partial index + 24h replay window; repeat pattern for `alerts`/`saved` in Phase 5).
+  - [x] On duplicate key error (11000), return the original response.
+- [ ] Implement `Idempotency-Key` dedup for `POST /v1/me/alerts` and `POST /v1/me/saved` (Phase 5).
 
 ---
 

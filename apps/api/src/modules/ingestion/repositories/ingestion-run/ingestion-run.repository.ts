@@ -19,6 +19,19 @@ import { IngestionRunDocument } from './ingestion-run.schema.js';
 
 const RUN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+export interface CreateIngestionRunInput {
+  readonly sourceId: string;
+  readonly kind: RunKind;
+  readonly trigger: RunTrigger;
+  readonly target?: IngestionRunTargetDto;
+  readonly status: RunStatus;
+  readonly counts?: Partial<IngestionRunCountsDto>;
+  readonly errors?: readonly IngestionErrorDto[];
+  readonly durationMs?: number;
+  readonly startedAt?: Date;
+  readonly finishedAt?: Date;
+}
+
 @Injectable()
 export class IngestionRunRepository {
   constructor(
@@ -26,18 +39,7 @@ export class IngestionRunRepository {
     private readonly model: Model<IngestionRunDocument>,
   ) {}
 
-  async create(input: {
-    sourceId: string;
-    kind: RunKind;
-    trigger: RunTrigger;
-    target?: IngestionRunTargetDto;
-    status: RunStatus;
-    counts?: Partial<IngestionRunCountsDto>;
-    errors?: IngestionErrorDto[];
-    durationMs?: number;
-    startedAt?: Date;
-    finishedAt?: Date;
-  }): Promise<IngestionRunDto> {
+  async create(input: CreateIngestionRunInput): Promise<IngestionRunDto> {
     const now = new Date();
     const [doc] = await this.model.create([
       {

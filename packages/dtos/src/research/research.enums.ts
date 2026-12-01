@@ -11,10 +11,15 @@ export type ResearchMode = z.infer<typeof ResearchModeSchema>
 
 export const QueryInputTypeSchema = z.enum([
   "PRODUCT_NAME",
+  "MODEL_NUMBER",
   "URL",
   "NATURAL_LANGUAGE",
+  "CATEGORY",
 ])
 export type QueryInputType = z.infer<typeof QueryInputTypeSchema>
+
+export const MessageRoleSchema = z.enum(["USER", "ASSISTANT"])
+export type MessageRole = z.infer<typeof MessageRoleSchema>
 
 export const ResearchStatusSchema = z.enum([
   "NEEDS_CLARIFICATION",
@@ -78,5 +83,6 @@ export const ReportSectionKeySchema = z.enum([
   "ALTERNATIVES",
   "WARRANTY",
   "TOTAL_COST",
+  "USER_ANALYSIS",
 ])
 export type ReportSectionKey = z.infer<typeof ReportSectionKeySchema>

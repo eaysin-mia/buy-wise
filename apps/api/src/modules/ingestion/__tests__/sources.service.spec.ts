@@ -188,4 +188,16 @@ describe('SourcesService', () => {
       }),
     ).rejects.toThrow(InvalidSourceOperationError);
   });
+
+  it('batches findSourcesByIds through SourceRepository', async () => {
+    const source = makeSource();
+    const findByIds = vi.fn(async () => [source]);
+    const service = await createService({
+      sources: { findByIds },
+    });
+
+    const result = await service.findSourcesByIds([source.id]);
+    expect(findByIds).toHaveBeenCalledWith([source.id]);
+    expect(result).toEqual([source]);
+  });
 });

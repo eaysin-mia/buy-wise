@@ -4,6 +4,7 @@ import type {
   CreateSourceDto,
   PaginatedSourcesDto,
   SourceDto,
+  SourceHealthDto,
   SourceQueryDto,
   UpdateSourceDto,
 } from '@buywise/dtos/sources';
@@ -47,6 +48,20 @@ export class SourceRepository {
       .lean()
       .exec();
     return doc ? mapSourceToDto(doc) : null;
+  }
+
+  async findByIds(ids: readonly string[]): Promise<SourceDto[]> {
+    const objectIds = [...new Set(ids)]
+      .filter((id) => Types.ObjectId.isValid(id))
+      .map((id) => new Types.ObjectId(id));
+    if (objectIds.length === 0) {
+      return [];
+    }
+    const docs = await this.model
+      .find({ _id: { $in: objectIds } })
+      .lean()
+      .exec();
+    return docs.map(mapSourceToDto);
   }
 
   async findByKey(
@@ -182,13 +197,7 @@ export class SourceRepository {
 
   async updateHealth(
     id: string,
-    input: {
-      consecutiveFailures: number;
-      lastSuccessAt?: string;
-      lastFailureAt?: string;
-      lastError?: string;
-      status?: SourceStatus;
-    },
+    input: SourceHealthDto & { status?: SourceStatus },
     tx?: TransactionContext,
   ): Promise<SourceDto | null> {
     if (!Types.ObjectId.isValid(id)) {

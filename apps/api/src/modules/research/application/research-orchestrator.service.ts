@@ -1,0 +1,679 @@
+import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import type { IngestionErrorCode } from '@buywise/dtos';
+import type {
+  AlternativeCandidateInputDto,
+  AlternativeEngineOutputDto,
+  ModelInfoDto,
+  PricePosition,
+  ProductRelationshipType,
+  ResearchSynthesizerInputDto,
+  ReviewAnalysisDto,
+  ReviewExcerptInputDto,
+} from '@buywise/dtos/ai';
+import type { ProductDto, ResolvedSpecDto } from '@buywise/dtos/catalog';
+import type { EvidenceDto } from '@buywise/dtos/evidence';
+import type { PublicListingItemDto } from '@buywise/dtos/listings';
+import type { VariantPriceSummaryDto } from '@buywise/dtos/prices';
+import type {
+  ResearchSessionDto,
+  ResearchStage,
+  ResearchStageCountsDto,
+  ResearchStageStateDto,
+} from '@buywise/dtos/research';
+import type { JobDto } from '@buywise/dtos/sources';
+import { AiService } from '#modules/ai/application/ai.service.js';
+import { CatalogService } from '#modules/catalog/application/catalog.service.js';
+import { EvidenceService } from '#modules/evidence/application/evidence.service.js';
+import { JobQueueService } from '#modules/ingestion/application/job-queue.service.js';
+import { ListingsService } from '#modules/listings/application/listings.service.js';
+import { RefreshProductUseCase } from '#modules/matching/application/refresh-product.use-case.js';
+import { ResolveProductUseCase } from '#modules/matching/application/resolve-product.use-case.js';
+import { PricesService } from '#modules/prices/application/prices.service.js';
+import {
+  buildVerifiedNumbersMap,
+  isWithinFreshness,
+  PRICE_FRESHNESS_MS,
+  REPORT_SCHEMA_VERSION,
+  REPORT_STALE_WINDOW_MS,
+  toPriceSnapshotItems,
+} from '../domain/research.rules.js';
+import { ResearchReportRepository } from '../repositories/research-report/research-report.repository.js';
+import { ResearchSessionRepository } from '../repositories/research-session/research-session.repository.js';
+
+const FAST_PATH_LEASE_MS = 60_000;
+
+interface StageExecutionResult {
+  readonly skipped?: boolean;
+  readonly counts?: ResearchStageCountsDto;
+}
+
+interface StageRunOptions {
+  readonly fatal?: boolean;
+}
+
+interface AiStageResult<T> {
+  readonly data: T;
+  readonly modelInfo: ModelInfoDto;
+}
+
+interface ResearchPipelineContext {
+  readonly sessionId: string;
+  readonly session: ResearchSessionDto;
+  readonly currency: string;
+  readonly stages: ResearchStageStateDto[];
+  partialFailure: boolean;
+  readonly products: ProductDto[];
+  readonly targetVariantIds: Set<string>;
+  readonly listings: PublicListingItemDto[];
+  readonly priceSummaries: VariantPriceSummaryDto[];
+  readonly evidenceById: Map<string, EvidenceDto>;
+  readonly specsByProductId: Map<string, ResolvedSpecDto[]>;
+  reviewAnalysis: AiStageResult<ReviewAnalysisDto> | null;
+  alternativeAnalysis: AiStageResult<AlternativeEngineOutputDto> | null;
+}
+
+@Injectable()
+export class ResearchOrchestratorService implements OnModuleDestroy {
+  private readonly logger = new Logger(ResearchOrchestratorService.name);
+  private readonly inFlight = new Set<Promise<void>>();
+  private shuttingDown = false;
+
+  constructor(
+    private readonly sessions: ResearchSessionRepository,
+    private readonly reports: ResearchReportRepository,
+    private readonly jobs: JobQueueService,
+    private readonly ai: AiService,
+    private readonly catalog: CatalogService,
+    private readonly evidence: EvidenceService,
+    private readonly listings: ListingsService,
+    private readonly prices: PricesService,
+    private readonly resolveProductUseCase: ResolveProductUseCase,
+    private readonly refreshProductUseCase: RefreshProductUseCase,
+  ) {}
+
+  async onModuleDestroy(): Promise<void> {
+    this.shuttingDown = true;
+    await Promise.allSettled(this.inFlight);
+  }
+
+  async enqueueAndTrigger(sessionId: string): Promise<JobDto> {
+    const job = await this.jobs.enqueue({
+      type: 'RESEARCH_STAGE',
+      payload: { researchSessionId: sessionId },
+      dedupeKey: `research:${sessionId}`,
+    });
+
+    if (!this.shuttingDown) {
+      const task = this.launchFastPath(sessionId, job.id).finally(() => {
+        this.inFlight.delete(task);
+      });
+      this.inFlight.add(task);
+    }
+
+    return job;
+  }
+
+  async executeQueuedJob(job: JobDto): Promise<void> {
+    const sessionId = job.payload.researchSessionId;
+    if (!sessionId) {
+      this.logger.warn(
+        { jobId: job.id },
+        'RESEARCH_STAGE job missing payload.researchSessionId',
+      );
+      return;
+    }
+    await this.runPipeline(sessionId);
+  }
+
+  async runPipeline(sessionId: string): Promise<void> {
+    const session = await this.sessions.findById(sessionId);
+    if (!session || session.status === 'CANCELLED') {
+      return;
+    }
+
+    const startedSession = await this.sessions.markRunning(
+      sessionId,
+      new Date(),
+    );
+    if (!startedSession || startedSession.status === 'CANCELLED') {
+      return;
+    }
+
+    const currency =
+      startedSession.intent.budget?.currency ??
+      (startedSession.intent.country === 'BD' ? 'BDT' : 'USD');
+
+    const ctx: ResearchPipelineContext = {
+      sessionId,
+      session: startedSession,
+      currency,
+      stages: startedSession.stages.map((s) => ({ ...s })),
+      partialFailure: false,
+      products: [],
+      targetVariantIds: new Set<string>(startedSession.intent.variantIds),
+      listings: [],
+      priceSummaries: [],
+      evidenceById: new Map<string, EvidenceDto>(),
+      specsByProductId: new Map<string, ResolvedSpecDto[]>(),
+      reviewAnalysis: null,
+      alternativeAnalysis: null,
+    };
+
+    if (
+      !(await this.runStage(ctx, 'IDENTIFY_PRODUCT', () =>
+        this.identifyProducts(ctx),
+      ))
+    ) {
+      return;
+    }
+    if (
+      !(await this.runStage(ctx, 'FIND_SELLERS', () =>
+        this.collectListings(ctx),
+      ))
+    ) {
+      return;
+    }
+    if (
+      !(await this.runStage(ctx, 'COLLECT_PRICES', () =>
+        this.collectPriceSummaries(ctx),
+      ))
+    ) {
+      return;
+    }
+    if (
+      !(await this.runStage(ctx, 'COLLECT_SPECS', () =>
+        this.collectSpecsAndEvidence(ctx),
+      ))
+    ) {
+      return;
+    }
+
+    const reviewExcerpts = this.buildReviewExcerpts(ctx.evidenceById);
+    if (
+      !(await this.runStage(ctx, 'COLLECT_REVIEWS', async () => ({
+        skipped: reviewExcerpts.length === 0,
+        counts: { reviews: reviewExcerpts.length },
+      })))
+    ) {
+      return;
+    }
+
+    const communityCount = [...ctx.evidenceById.values()].filter(
+      (ev) => ev.claimKind === 'COMMUNITY_OPINION',
+    ).length;
+    if (
+      !(await this.runStage(ctx, 'COLLECT_COMMUNITY', async () => ({
+        skipped: communityCount === 0,
+        counts: { posts: communityCount },
+      })))
+    ) {
+      return;
+    }
+
+    const validEvidenceIds = new Set(ctx.evidenceById.keys());
+    if (
+      !(await this.runStage(ctx, 'FIND_ALTERNATIVES', () =>
+        this.analyzeAlternatives(ctx, validEvidenceIds),
+      ))
+    ) {
+      return;
+    }
+    if (
+      !(await this.runStage(ctx, 'ANALYZE', () =>
+        this.analyzeReviews(ctx, reviewExcerpts, validEvidenceIds),
+      ))
+    ) {
+      return;
+    }
+
+    await this.runStage(
+      ctx,
+      'BUILD_REPORT',
+      () => this.buildAndPersistReport(ctx, validEvidenceIds),
+      { fatal: true },
+    );
+  }
+
+  private async launchFastPath(
+    sessionId: string,
+    jobId: string,
+  ): Promise<void> {
+    const claimed = await this.jobs.claimById({
+      jobId,
+      workerId: `fastpath-${process.pid}`,
+      leaseMs: FAST_PATH_LEASE_MS,
+    });
+    if (!claimed) {
+      return;
+    }
+
+    try {
+      await this.runPipeline(sessionId);
+      await this.jobs.complete(claimed.id);
+    } catch (err) {
+      const errorMessage = err instanceof Error ? err.message : String(err);
+      this.logger.warn(
+        { sessionId, jobId: claimed.id, error: errorMessage },
+        'Fast-path research pipeline failed; scheduled backoff retry',
+      );
+      await this.jobs.failWithBackoff({
+        jobId: claimed.id,
+        errorMessage,
+        attempts: claimed.attempts,
+        maxAttempts: claimed.maxAttempts,
+      });
+    }
+  }
+
+  private async isCancelled(sessionId: string): Promise<boolean> {
+    if (this.shuttingDown) {
+      return true;
+    }
+    const current = await this.sessions.findById(sessionId);
+    return !current || current.status === 'CANCELLED';
+  }
+
+  private async runStage(
+    ctx: ResearchPipelineContext,
+    key: ResearchStage,
+    work: () => Promise<StageExecutionResult>,
+    opts?: StageRunOptions,
+  ): Promise<boolean> {
+    if (await this.isCancelled(ctx.sessionId)) {
+      return false;
+    }
+
+    const stage = ctx.stages.find((s) => s.key === key);
+    if (stage) {
+      stage.status = 'RUNNING';
+      stage.startedAt = new Date().toISOString();
+    }
+    await this.sessions.updateProgress({
+      sessionId: ctx.sessionId,
+      stages: ctx.stages,
+      productIds: ctx.products.map((p) => p.id),
+    });
+
+    try {
+      const result = await work();
+      if (stage) {
+        stage.status = result.skipped ? 'SKIPPED' : 'DONE';
+        stage.finishedAt = new Date().toISOString();
+        if (result.counts) {
+          stage.counts = result.counts;
+        }
+      }
+      await this.sessions.updateProgress({
+        sessionId: ctx.sessionId,
+        stages: ctx.stages,
+        productIds: ctx.products.map((p) => p.id),
+      });
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const code: IngestionErrorCode =
+        key === 'ANALYZE' || key === 'BUILD_REPORT'
+          ? 'AI_FAILED'
+          : 'FETCH_FAILED';
+      if (stage) {
+        stage.status = 'FAILED';
+        stage.finishedAt = new Date().toISOString();
+        stage.error = { code, message: message.slice(0, 500) };
+      }
+      ctx.partialFailure = true;
+      if (opts?.fatal) {
+        await this.sessions.markFailed({
+          sessionId: ctx.sessionId,
+          stages: ctx.stages,
+          code,
+          message,
+          completedAt: new Date(),
+        });
+        throw err;
+      }
+      await this.sessions.updateProgress({
+        sessionId: ctx.sessionId,
+        stages: ctx.stages,
+        productIds: ctx.products.map((p) => p.id),
+      });
+      return true;
+    }
+  }
+
+  private async identifyProducts(
+    ctx: ResearchPipelineContext,
+  ): Promise<StageExecutionResult> {
+    const candidateIds = new Set<string>([
+      ...ctx.session.productIds,
+      ...ctx.session.intent.productIds,
+    ]);
+
+    if (candidateIds.size === 0) {
+      if (ctx.session.inputType === 'URL') {
+        const resolved = await this.resolveProductUseCase.resolveProduct({
+          input: ctx.session.rawInput,
+          inputType: 'URL',
+          country: ctx.session.intent.country,
+          currency: ctx.currency,
+        });
+        if (resolved.productId) {
+          candidateIds.add(resolved.productId);
+        }
+        for (const cid of resolved.candidates) {
+          candidateIds.add(cid);
+        }
+      } else {
+        const queries = [
+          ...ctx.session.intent.productNames,
+          ...ctx.session.intent.brandNames,
+          ...(ctx.session.intent.categoryText
+            ? [ctx.session.intent.categoryText]
+            : []),
+          ctx.session.rawInput,
+        ];
+        for (const query of queries) {
+          if (!query.trim()) continue;
+          const found = await this.catalog.searchActiveProducts(query, 5);
+          for (const product of found) {
+            candidateIds.add(product.id);
+            if (candidateIds.size >= 5) break;
+          }
+          if (candidateIds.size >= 5) break;
+        }
+      }
+    }
+
+    for (const productId of [...candidateIds].slice(0, 20)) {
+      const product = await this.catalog.findProductById(productId);
+      if (!product || product.status !== 'ACTIVE') continue;
+      ctx.products.push(product);
+      if (product.defaultVariantId) {
+        ctx.targetVariantIds.add(product.defaultVariantId);
+      }
+    }
+
+    return {
+      skipped: ctx.products.length === 0,
+      counts: { products: ctx.products.length },
+    };
+  }
+
+  private async collectListings(
+    ctx: ResearchPipelineContext,
+  ): Promise<StageExecutionResult> {
+    if (ctx.products.length === 0) {
+      return { skipped: true, counts: { listings: 0 } };
+    }
+    const nowMs = Date.now();
+    for (const product of ctx.products) {
+      const res = await this.listings.getProductListings(product.id, {
+        country: ctx.session.intent.country,
+        sort: 'price',
+      });
+      ctx.listings.push(...res.items);
+
+      const latestObserved = res.items
+        .map((item) => item.lastCheckedAt)
+        .sort()
+        .at(-1);
+      if (!isWithinFreshness(latestObserved, PRICE_FRESHNESS_MS, nowMs)) {
+        try {
+          await this.refreshProductUseCase.refreshProduct(product.id);
+        } catch (refreshErr) {
+          this.logger.warn(
+            {
+              productId: product.id,
+              error:
+                refreshErr instanceof Error
+                  ? refreshErr.message
+                  : String(refreshErr),
+            },
+            'Non-fatal stale listing refresh enqueue failed',
+          );
+        }
+      }
+    }
+    return { counts: { listings: ctx.listings.length } };
+  }
+
+  private async collectPriceSummaries(
+    ctx: ResearchPipelineContext,
+  ): Promise<StageExecutionResult> {
+    if (ctx.targetVariantIds.size === 0) {
+      return { skipped: true, counts: { summaries: 0 } };
+    }
+    for (const variantId of [...ctx.targetVariantIds].slice(0, 20)) {
+      const summary = await this.prices.findVariantPriceSummary({
+        variantId,
+        country: ctx.session.intent.country,
+        currency: ctx.currency,
+        condition: 'NEW',
+      });
+      if (summary) {
+        ctx.priceSummaries.push(summary);
+      }
+    }
+    return {
+      skipped: ctx.priceSummaries.length === 0 && ctx.listings.length === 0,
+      counts: { summaries: ctx.priceSummaries.length },
+    };
+  }
+
+  private async collectSpecsAndEvidence(
+    ctx: ResearchPipelineContext,
+  ): Promise<StageExecutionResult> {
+    if (ctx.products.length === 0) {
+      return { skipped: true, counts: { evidence: 0 } };
+    }
+    for (const product of ctx.products) {
+      const specRes = await this.evidence.getProductSpecs(product.id, {});
+      ctx.specsByProductId.set(product.id, specRes.specs);
+
+      const evPage = await this.evidence.listProductEvidence(product.id, {
+        limit: 50,
+      });
+      for (const ev of evPage.items) {
+        ctx.evidenceById.set(ev.id, ev);
+      }
+    }
+    return { counts: { evidence: ctx.evidenceById.size } };
+  }
+
+  private buildReviewExcerpts(
+    evidenceById: ReadonlyMap<string, EvidenceDto>,
+  ): ReviewExcerptInputDto[] {
+    return [...evidenceById.values()]
+      .filter(
+        (ev) =>
+          ev.claimKind === 'USER_OPINION' ||
+          ev.claimKind === 'INDEPENDENT_MEASUREMENT',
+      )
+      .slice(0, 30)
+      .map((ev) => ({
+        id: ev.id,
+        evidenceId: ev.id,
+        rating: null,
+        verifiedPurchase: false,
+        excerpt: ev.claim.slice(0, 500),
+      }));
+  }
+
+  private async analyzeAlternatives(
+    ctx: ResearchPipelineContext,
+    validEvidenceIds: ReadonlySet<string>,
+  ): Promise<StageExecutionResult> {
+    if (ctx.products.length < 2 || validEvidenceIds.size === 0) {
+      return { skipped: true, counts: { candidates: ctx.products.length } };
+    }
+
+    const primaryProduct = ctx.products[0];
+    const baseSummary = ctx.priceSummaries[0]?.currentLowest?.priceMinor ?? 0;
+    const allEvidence = [...ctx.evidenceById.values()];
+
+    const altCandidates: AlternativeCandidateInputDto[] = ctx.products
+      .slice(1, 6)
+      .filter((candidate) => candidate.id !== primaryProduct?.id)
+      .map((candidate) => {
+        const evIds = allEvidence
+          .filter((ev) => ev.productId === candidate.id)
+          .map((ev) => ev.id)
+          .slice(0, 20);
+        const keySpecs: Record<string, string> = {};
+        for (const spec of (ctx.specsByProductId.get(candidate.id) ?? []).slice(
+          0,
+          10,
+        )) {
+          if (spec.valueText) {
+            keySpecs[spec.key] = spec.valueText;
+          } else if (spec.valueNumber !== undefined) {
+            keySpecs[spec.key] = `${spec.valueNumber}${spec.unit ?? ''}`;
+          }
+        }
+        const candidateListingPrice = ctx.listings.find(
+          (l) =>
+            l.productId === candidate.id && l.current.priceMinor !== undefined,
+        )?.current.priceMinor;
+        const delta =
+          candidateListingPrice !== undefined
+            ? candidateListingPrice - baseSummary
+            : 0;
+        const relationship: ProductRelationshipType = 'ALTERNATIVE';
+        const pricePosition: PricePosition =
+          delta < -100 ? 'CHEAPER' : delta > 100 ? 'PREMIUM' : 'SIMILAR';
+
+        return {
+          productId: candidate.id,
+          name: candidate.name,
+          relationship,
+          pricePosition,
+          priceDeltaMinor: delta,
+          currency: ctx.currency,
+          keySpecs,
+          evidenceIds:
+            evIds.length > 0 ? evIds : [...validEvidenceIds].slice(0, 1),
+        };
+      });
+
+    if (altCandidates.length === 0) {
+      return { skipped: true, counts: { alternatives: 0 } };
+    }
+
+    ctx.alternativeAnalysis = await this.ai.compareAlternatives(
+      altCandidates,
+      validEvidenceIds,
+    );
+    return {
+      counts: {
+        alternatives: ctx.alternativeAnalysis.data.alternatives.length,
+      },
+    };
+  }
+
+  private async analyzeReviews(
+    ctx: ResearchPipelineContext,
+    reviewExcerpts: ReviewExcerptInputDto[],
+    validEvidenceIds: ReadonlySet<string>,
+  ): Promise<StageExecutionResult> {
+    if (reviewExcerpts.length === 0) {
+      return { skipped: true, counts: { themes: 0 } };
+    }
+    ctx.reviewAnalysis = await this.ai.analyzeReviews(
+      reviewExcerpts,
+      validEvidenceIds,
+    );
+    return {
+      counts: { themes: ctx.reviewAnalysis.data.themes.length },
+    };
+  }
+
+  private async buildAndPersistReport(
+    ctx: ResearchPipelineContext,
+    validEvidenceIds: ReadonlySet<string>,
+  ): Promise<StageExecutionResult> {
+    if (await this.isCancelled(ctx.sessionId)) {
+      return { skipped: true };
+    }
+
+    const allEvidence = [...ctx.evidenceById.values()];
+    const verifiedNumbers = buildVerifiedNumbersMap({
+      listings: ctx.listings,
+      priceSummaries: ctx.priceSummaries,
+      evidence: allEvidence,
+      currency: ctx.currency,
+    });
+
+    const verifiedContext: ResearchSynthesizerInputDto = {
+      mode: ctx.session.mode,
+      rawInput: ctx.session.rawInput,
+      country: ctx.session.intent.country,
+      currency: ctx.currency,
+      products: ctx.products.slice(0, 20).map((p) => ({
+        id: p.id,
+        name: p.name,
+        slug: p.slug,
+        defaultVariantId: p.defaultVariantId,
+        specs: ctx.specsByProductId.get(p.id) ?? [],
+      })),
+      priceSummaries: ctx.priceSummaries.slice(0, 20),
+      listings: ctx.listings.slice(0, 20),
+      evidence: allEvidence.slice(0, 50).map((ev) => ({
+        id: ev.id,
+        productId: ev.productId,
+        subject: ev.subject,
+        subjectKey: ev.subjectKey,
+        claimKind: ev.claimKind,
+        claim: ev.claim,
+        confidence: ev.confidence,
+      })),
+      ...(ctx.reviewAnalysis
+        ? { reviewAnalysis: ctx.reviewAnalysis.data }
+        : {}),
+      ...(ctx.alternativeAnalysis
+        ? { alternatives: ctx.alternativeAnalysis.data.alternatives }
+        : {}),
+    };
+
+    const synthesized = await this.ai.synthesizeReport(
+      verifiedContext,
+      validEvidenceIds,
+      verifiedNumbers,
+    );
+
+    if (await this.isCancelled(ctx.sessionId)) {
+      return { skipped: true };
+    }
+
+    const now = new Date();
+    const staleAfter = new Date(now.getTime() + REPORT_STALE_WINDOW_MS);
+    const savedReport = await this.reports.upsertBySessionId({
+      sessionId: ctx.sessionId,
+      userId: ctx.session.userId,
+      schemaVersion: REPORT_SCHEMA_VERSION,
+      verdict: synthesized.data.verdict,
+      sections: synthesized.data.sections,
+      fit: synthesized.data.fit,
+      priceSnapshot: toPriceSnapshotItems(ctx.listings),
+      dataSnapshotAt: now,
+      staleAfter,
+      modelInfo: synthesized.modelInfo,
+    });
+
+    const buildStage = ctx.stages.find((s) => s.key === 'BUILD_REPORT');
+    if (buildStage) {
+      buildStage.status = 'DONE';
+      buildStage.finishedAt = now.toISOString();
+      buildStage.counts = { sections: savedReport.sections.length };
+    }
+
+    await this.sessions.finalizeSuccess({
+      sessionId: ctx.sessionId,
+      status: ctx.partialFailure ? 'PARTIAL' : 'COMPLETED',
+      stages: ctx.stages,
+      productIds: ctx.products.map((p) => p.id).slice(0, 20),
+      reportId: savedReport.id,
+      completedAt: now,
+    });
+
+    return { counts: { sections: savedReport.sections.length } };
+  }
+}

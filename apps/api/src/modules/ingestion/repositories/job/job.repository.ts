@@ -20,6 +20,35 @@ export function computeJobBackoffMs(attempts: number): number {
   return 2 ** exp * BASE_BACKOFF_MS;
 }
 
+export interface EnqueueJobInput {
+  readonly type: JobType;
+  readonly payload: JobPayloadDto;
+  readonly dedupeKey?: string;
+  readonly runAtIso?: string;
+  readonly maxAttempts?: number;
+}
+
+export interface ClaimNextJobInput {
+  readonly workerId: string;
+  readonly leaseMs?: number;
+  readonly nowMs?: number;
+}
+
+export interface ClaimJobByIdInput {
+  readonly jobId: string;
+  readonly workerId: string;
+  readonly leaseMs?: number;
+  readonly nowMs?: number;
+}
+
+export interface FailJobInput {
+  readonly jobId: string;
+  readonly errorMessage: string;
+  readonly attempts: number;
+  readonly maxAttempts: number;
+  readonly nowMs?: number;
+}
+
 @Injectable()
 export class JobRepository {
   constructor(
@@ -28,13 +57,7 @@ export class JobRepository {
   ) {}
 
   async enqueue(
-    input: {
-      type: JobType;
-      payload: JobPayloadDto;
-      dedupeKey?: string;
-      runAtIso?: string;
-      maxAttempts?: number;
-    },
+    input: EnqueueJobInput,
     tx?: TransactionContext,
   ): Promise<JobDto> {
     const session = TransactionService.unwrapSession(tx);
@@ -119,11 +142,7 @@ export class JobRepository {
     return exhaustedRes.modifiedCount + requeuedRes.modifiedCount;
   }
 
-  async claimNextDue(input: {
-    workerId: string;
-    leaseMs?: number;
-    nowMs?: number;
-  }): Promise<JobDto | null> {
+  async claimNextDue(input: ClaimNextJobInput): Promise<JobDto | null> {
     const nowMs = input.nowMs ?? Date.now();
     const now = new Date(nowMs);
     const lockedUntil = new Date(nowMs + (input.leaseMs ?? 30_000));
@@ -146,11 +165,70 @@ export class JobRepository {
         {
           sort: { runAt: 1 },
           returnDocument: 'after',
+          runValidators: true,
         },
       )
+      .lean()
       .exec();
 
     return doc ? mapJobToDto(doc) : null;
+  }
+
+  async claimById(input: ClaimJobByIdInput): Promise<JobDto | null> {
+    if (!Types.ObjectId.isValid(input.jobId)) {
+      return null;
+    }
+    const nowMs = input.nowMs ?? Date.now();
+    const lockedUntil = new Date(nowMs + (input.leaseMs ?? 30_000));
+
+    const doc = await this.model
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(input.jobId),
+          status: 'QUEUED',
+        },
+        {
+          $set: {
+            status: 'RUNNING',
+            isLive: true,
+            lockedBy: input.workerId,
+            lockedUntil,
+          },
+          $inc: { attempts: 1 },
+        },
+        {
+          returnDocument: 'after',
+          runValidators: true,
+        },
+      )
+      .lean()
+      .exec();
+
+    return doc ? mapJobToDto(doc) : null;
+  }
+
+  async cancelQueuedByDedupeKey(
+    dedupeKey: string,
+    reason = 'Cancelled by caller',
+  ): Promise<number> {
+    const res = await this.model
+      .updateMany(
+        {
+          dedupeKey,
+          status: 'QUEUED',
+          isLive: true,
+        },
+        {
+          $set: {
+            status: 'FAILED',
+            isLive: false,
+            lastError: reason.slice(0, 1000),
+          },
+          $unset: { lockedBy: 1, lockedUntil: 1 },
+        },
+      )
+      .exec();
+    return res.modifiedCount;
   }
 
   async complete(jobId: string): Promise<JobDto | null> {
@@ -170,13 +248,7 @@ export class JobRepository {
     return doc ? mapJobToDto(doc) : null;
   }
 
-  async failWithBackoff(input: {
-    jobId: string;
-    errorMessage: string;
-    attempts: number;
-    maxAttempts: number;
-    nowMs?: number;
-  }): Promise<JobDto | null> {
+  async failWithBackoff(input: FailJobInput): Promise<JobDto | null> {
     if (!Types.ObjectId.isValid(input.jobId)) {
       return null;
     }

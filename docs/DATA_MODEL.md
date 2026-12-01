@@ -1082,13 +1082,15 @@ Don't copy the user's email here. Read it from Better Auth at send time. Stop se
   isShared: boolean,                                         // false by default; user opts in to share
   shareToken?: string,                                       // URL-safe random token; unique index; only set when isShared = true
   intent: {
-    categoryId?: ObjectId, categoryText?: string, brandIds: ObjectId[], productIds: ObjectId[], variantIds: ObjectId[],
+    categoryId?: ObjectId, categoryText?: string, brandIds: ObjectId[], brandNames: string[], productIds: ObjectId[], productNames: string[], variantIds: ObjectId[],
     budget?: { minMinor?: Minor; maxMinor?: Minor; currency: string },
     country: string, usage: string[],
     requirements: { key: string; label: string; type: RequirementType; value?: string | number | boolean; unit?: string }[],
     priorities: { attribute: string; level: ImportanceLevel }[],
     parsedBy: ModelInfo, parseConfidence: number },
   preferencesSnapshot?: Partial<UserPreferenceFields>,     // frozen so old reports stay explainable
+  idempotencyKey?: string,                                 // 24h replay dedup key (unique per userId)
+  quotaCharges: Date[],                                    // timestamps charged against AI research quota
   status: ResearchStatus,
   clarifications?: { key: string; question: string; options: string[]; answer?: string }[],
   stages: { key: ResearchStage; status: StageStatus; startedAt?: Date; finishedAt?: Date;
@@ -1099,7 +1101,7 @@ Don't copy the user's email here. Read it from Better Auth at send time. Stop se
   startedAt?: Date, completedAt?: Date, createdAt, updatedAt }
 ```
 
-Indexes: `{userId:1, createdAt:-1}` · `{status:1, updatedAt:1}` (reaper for stuck sessions) · `{productIds:1}` · `{shareToken:1}` (unique, partial `{shareToken:{$exists:true}}`)
+Indexes: `{userId:1, createdAt:-1}` · `{userId:1, quotaCharges:1}` · `{userId:1, idempotencyKey:1}` (unique, partial `{idempotencyKey:{$exists:true}}`) · `{status:1, updatedAt:1}` (partial `{status:'RUNNING'}` reaper) · `{productIds:1}` · `{shareToken:1}` (unique, partial `{shareToken:{$exists:true}}`)
 
 `stages` drives the progress UI from PRD §3.4. A reaper marks sessions `FAILED` when `RUNNING` and `updatedAt` is older than your timeout.
 - **Clarification rule:** `NEEDS_CLARIFICATION` is used only for ambiguous `NATURAL_LANGUAGE` queries (max 1 turn, 1–3 skippable questions; never for `PRODUCT_NAME`, `MODEL_NUMBER`, or `URL`) and does not consume research quota until queued.

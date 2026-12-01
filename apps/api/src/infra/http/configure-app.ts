@@ -2,7 +2,6 @@ import { Server } from 'node:http';
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { toNodeHandler } from 'better-auth/node';
-import express from 'express';
 import helmet from 'helmet';
 import type { AuthInstance } from '../auth/auth.instance.js';
 import { requestIdMiddleware } from './request-id.middleware.js';
@@ -32,10 +31,12 @@ export function configureApp(
     server.all('/api/auth/*splat', toNodeHandler(options.auth));
   }
 
-  app.use(express.json({ limit: '1mb' }));
-  app.use(express.urlencoded({ extended: true }));
+  app.useBodyParser('json', { limit: '1mb' });
+  app.useBodyParser('urlencoded', { extended: true });
 
-  app.useGlobalPipes(new StandardSchemaValidationPipe());
+  app.useGlobalPipes(
+    new StandardSchemaValidationPipe({ validateCustomDecorators: true }),
+  );
   app.use(helmet());
   app.set('trust proxy', 1);
   app.set('query parser', 'extended');

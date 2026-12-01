@@ -1,0 +1,81 @@
+# Spec Delta
+
+## Purpose
+
+Orchestrates persistent multi-stage AI product research sessions (`researchSession`), evidence-gated buying reports (`researchReport`), and grounded follow-up Q&A (`researchMessage`) with `Idempotency-Key` deduplication, per-user quotas, clarification turns, report sharing, and stale session recovery.
+
+## ADDED Requirements
+
+### Requirement: Research creation enforces Idempotency-Key deduplication and role-aware quotas
+`POST /v1/research` (`@Session()`) SHALL require an `Idempotency-Key` header, enforce 24-hour idempotent replay without re-running queries or charging extra quota, and reject new queued sessions exceeding 5/hour for anonymous guests or 20/day for registered users.
+
+#### Scenario: Missing or blank Idempotency-Key header is rejected
+- **WHEN** a client sends `POST /v1/research` without a non-empty `Idempotency-Key` header
+- **THEN** the API responds with `400 Bad Request` (`VALIDATION_ERROR`) without creating a session
+
+#### Scenario: Replaying an Idempotency-Key within 24 hours returns the cached response
+- **WHEN** the same user resends `POST /v1/research` with a previously used `Idempotency-Key` within 24 hours
+- **THEN** the API returns `202 Accepted` with the original `{ id, status?, clarifications? }` payload without creating a duplicate session or consuming quota
+
+#### Scenario: Exceeding guest or registered quota returns 429 AI_QUOTA_EXCEEDED
+- **WHEN** an anonymous user has 5 or a registered user has 20 non-clarification sessions queued within the quota window
+- **THEN** `POST /v1/research` responds with `429` (`AI_QUOTA_EXCEEDED`)
+
+### Requirement: Ambiguous natural-language queries pause once for skippable clarifications
+When `POST /v1/research` receives an ambiguous `NATURAL_LANGUAGE` query lacking constraints, the system SHALL save `NEEDS_CLARIFICATION` with up to 3 skippable questions without consuming quota until `POST /v1/research/:id/clarify` queues the session.
+
+#### Scenario: Ambiguous natural-language query pauses without quota cost
+- **WHEN** a user submits an underspecified `NATURAL_LANGUAGE` query without attached `@`-mention products or key constraints
+- **THEN** the API responds `202 Accepted` with `status: "NEEDS_CLARIFICATION"` and 1–3 skippable `clarifications`, leaving quota unchanged
+
+#### Scenario: Clarify submission or skip consumes quota and queues execution
+- **WHEN** the session owner calls `POST /v1/research/:id/clarify` with answers or `skip: true`
+- **THEN** the system verifies quota, stores answers or skip state, transitions status to `QUEUED`, starts the research pipeline, and returns `202 Accepted`
+
+#### Scenario: Product name or URL queries never pause for clarification
+- **WHEN** a user submits `inputType: "PRODUCT_NAME"` or `inputType: "URL"`
+- **THEN** the API bypasses `NEEDS_CLARIFICATION`, checks quota immediately, queues the session, and returns `202 Accepted`
+
+### Requirement: Research session read, list, cancel, regenerate, and deletion endpoints
+The API SHALL expose owner-scoped `GET /v1/research` (cursor-paginated newest-first), `GET /v1/research/:id` (with `stages`, `intent`, `productIds`, `reportId`), `POST /v1/research/:id/cancel`, `POST /v1/research/:id/regenerate` (quota-checked), and `DELETE /v1/research/:id` (`204 No Content`).
+
+#### Scenario: Non-owner session access is denied
+- **WHEN** an authenticated user or guest requests `GET`, `POST`, or `DELETE` on another user's research session ID
+- **THEN** the API responds with `403 Forbidden` or `404 Not Found` without exposing session data
+
+#### Scenario: Deleting a research session removes session, report, and messages atomically
+- **WHEN** the session owner calls `DELETE /v1/research/:id`
+- **THEN** the system deletes the `researchSession`, linked `researchReport`, and all `researchMessage` records in one transaction and returns `204 No Content`
+
+### Requirement: Owner-scoped and token-shared research report access with read-time sources
+The API SHALL expose owner-scoped `GET /v1/research/:id/report`, `POST /v1/research/:id/share`, `DELETE /v1/research/:id/share`, and `@Public()` `GET /v1/research/share/:token` returning the stored report with read-time `sources` citations assembled from referenced `ACTIVE` evidence.
+
+#### Scenario: Enabling and revoking a share token toggles public read access
+- **WHEN** the owner calls `POST /v1/research/:id/share` and later calls `DELETE /v1/research/:id/share`
+- **THEN** `GET /v1/research/share/:token` succeeds publicly while shared and returns `404 Not Found` once revoked
+
+#### Scenario: Report reads hydrate cited evidence into sources without storing sources separately
+- **WHEN** a caller fetches `GET /v1/research/:id/report` or a valid `GET /v1/research/share/:token`
+- **THEN** the response includes the stored `schemaVersion`, `verdict`, `sections`, `fit`, `priceSnapshot`, `staleAfter`, and deduplicated `sources` resolved from cited `evidence` documents
+
+### Requirement: Multi-stage research execution with fast-path start and freshness reuse
+Queued sessions SHALL progress asynchronously through ordered `ResearchStage` stages via atomic worker lease claiming (`RESEARCH_STAGE`) with fast-path execution and freshness DB reuse (`6h` prices/stock, `7d` reviews, `30d` specs), honoring cancellation before finalizing an evidence-gated `researchReport`.
+
+#### Scenario: Completed pipeline writes evidence-gated report and updates session status
+- **WHEN** a queued research session executes through product resolution, price/spec collection, review/alternative analysis, and synthesis
+- **THEN** `researchSession.stages` records per-stage timestamps and counts, unsourced claims become `UNVERIFIED`, verified DB numbers are injected from structured records, and `status` reaches `COMPLETED`
+
+#### Scenario: Concurrent workers claim job lease atomically and respect cancellation
+- **WHEN** fast-path execution and `/internal/jobs/tick` target the same queued session or the owner calls `POST /v1/research/:id/cancel` mid-run
+- **THEN** only one worker acquires the `RESEARCH_STAGE` lease and a `CANCELLED` session is never overwritten back to `COMPLETED` or `PARTIAL`
+
+#### Scenario: Stale running sessions are reaped after worker timeout
+- **WHEN** a `researchSession` remains in `RUNNING` state without updates past the configured stale session timeout
+- **THEN** the session reaper transitions it to `FAILED` with diagnostic failure metadata
+
+### Requirement: Grounded conversational follow-up Q&A on stored session evidence
+`GET /v1/research/:id/messages` and `POST /v1/research/:id/messages` (`@Session()`, owner-only) SHALL persist user questions and assistant answers grounded strictly in stored session evidence and verified database metrics, capping assistant `evidenceIds` at 20 items.
+
+#### Scenario: Follow-up answer stores verified evidenceIds and handles missing facts
+- **WHEN** the session owner submits `POST /v1/research/:id/messages` with a question
+- **THEN** the system saves the `USER` message, calls the follow-up AI with session evidence and verified numbers, gates unsupported claims to `UNVERIFIED`, saves the `ASSISTANT` message, and returns both records

@@ -11,6 +11,7 @@ import {
   type QueryIntentDto,
   QueryIntentSchema,
   type QueryParserInputDto,
+  type ResearchSynthesizerInputDto,
   type ResearchSynthesizerOutputDto,
   ResearchSynthesizerOutputSchema,
   type ReviewAnalysisDto,
@@ -153,7 +154,7 @@ export class AiService {
   }
 
   async synthesizeReport(
-    verifiedContext: Record<string, unknown>,
+    verifiedContext: ResearchSynthesizerInputDto,
     validEvidenceIds: ReadonlySet<string>,
     verifiedNumbers?: Record<string, string | number>,
   ): Promise<{ data: ResearchSynthesizerOutputDto; modelInfo: ModelInfoDto }> {

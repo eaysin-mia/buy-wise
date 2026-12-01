@@ -1,13 +1,25 @@
 import { z } from "zod"
 
+import { ResolvedSpecSchema } from "../catalog/catalog.dto.js"
+import { EvidenceSubjectSchema } from "../enums.js"
 import {
   ClaimKindSchema,
   ClaimSupportSchema,
 } from "../evidence/evidence.enums.js"
+import { PublicListingItemSchema } from "../listings/listings.dto.js"
+import { VariantPriceSummarySchema } from "../prices/prices.dto.js"
+import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  ObjectIdStringSchema,
+} from "../primitives.js"
 import {
   ReportSectionKeySchema,
   ReportVerdictSchema,
+  ResearchModeSchema,
 } from "../research/research.enums.js"
+import { AlternativeExplanationSchema } from "./alternative-engine.dto.js"
+import { ReviewAnalysisSchema } from "./review-analyzer.dto.js"
 
 export const SynthesizedClaimSchema = z.object({
   text: z.string().min(1),
@@ -43,6 +55,49 @@ export const ReportSectionDraftSchema = z.object({
 })
 
 export type ReportSectionDraftDto = z.infer<typeof ReportSectionDraftSchema>
+
+export const ResearchSynthesizerProductContextSchema = z.object({
+  id: ObjectIdStringSchema,
+  name: z.string().min(1),
+  slug: z.string().min(1),
+  defaultVariantId: ObjectIdStringSchema,
+  specs: z.array(ResolvedSpecSchema).max(100),
+})
+
+export type ResearchSynthesizerProductContextDto = z.infer<
+  typeof ResearchSynthesizerProductContextSchema
+>
+
+export const ResearchSynthesizerEvidenceContextSchema = z.object({
+  id: ObjectIdStringSchema,
+  productId: ObjectIdStringSchema.optional(),
+  subject: EvidenceSubjectSchema,
+  subjectKey: z.string().max(120).optional(),
+  claimKind: ClaimKindSchema,
+  claim: z.string().min(1).max(500),
+  confidence: z.number().min(0).max(1),
+})
+
+export type ResearchSynthesizerEvidenceContextDto = z.infer<
+  typeof ResearchSynthesizerEvidenceContextSchema
+>
+
+export const ResearchSynthesizerInputSchema = z.object({
+  mode: ResearchModeSchema,
+  rawInput: z.string().min(1).max(2000),
+  country: CountryCodeSchema,
+  currency: CurrencyCodeSchema,
+  products: z.array(ResearchSynthesizerProductContextSchema).max(20),
+  priceSummaries: z.array(VariantPriceSummarySchema).max(20),
+  listings: z.array(PublicListingItemSchema).max(20),
+  evidence: z.array(ResearchSynthesizerEvidenceContextSchema).max(50),
+  reviewAnalysis: ReviewAnalysisSchema.optional(),
+  alternatives: z.array(AlternativeExplanationSchema).max(20).optional(),
+})
+
+export type ResearchSynthesizerInputDto = z.infer<
+  typeof ResearchSynthesizerInputSchema
+>
 
 export const ResearchSynthesizerOutputSchema = z.object({
   verdict: ReportVerdictSchema,

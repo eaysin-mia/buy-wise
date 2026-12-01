@@ -151,6 +151,10 @@ export class EvidenceService {
     return this.evidenceRepo.listForProduct(product.id, query);
   }
 
+  findEvidenceByIds(ids: readonly string[]): Promise<EvidenceDto[]> {
+    return this.evidenceRepo.findByIds(ids);
+  }
+
   private async recomputeSpecs(
     productId: string,
     variantId: string | undefined,

@@ -183,25 +183,26 @@ buy-wise/
 | `prices`    | Implemented | `priceObservation` _(12m TTL)_, `priceDaily`, `variantPriceSummary`                     | `PricesService` (write-on-change observations, daily rollups, summary stats) & pure `price-analytics.ts`.           |
 | `listings`  | Implemented | `seller`, `listing`                                                                     | `ListingsService` (product offers, `/v1/out/:listingId` redirect via `outbound-url.rules.ts`, moderation, rollup trigger, seller/listing ingestion facade). |
 | `matching`  | Implemented | _None (writes via `catalog`/`listings`/`prices`/`evidence`)_                            | `EntityMatchingService`, `IngestUrlUseCase` (single atomic tx for seller + listing + price + batch evidence), `ResolveProductUseCase`, `RefreshProductUseCase`, pure `matching.rules.ts` & `matching.errors.ts`. |
-| `system`    | Implemented | _None_                                                                                  | `SystemModule`: `HealthController` (`/health`, `/ready`) & `InternalJobsController` (`/internal/jobs/tick`, `/daily` via `JobQueueService`/`ListingsService`/`RefreshProductUseCase`). |
+| `system`    | Implemented | _None_                                                                                  | `SystemModule`: `HealthController` (`/health`, `/ready`) & `InternalJobsController` (`/internal/jobs/tick`, `/daily` via `JobQueueService`/`ListingsService`/`RefreshProductUseCase`/`ResearchService`/`ResearchOrchestratorService`). |
 | `seed`      | Implemented | _None (CLI context only)_                                                               | Isolated `SeedModule` (no `ObserveModule`/HTTP controllers) seeding fixtures through `CatalogService`.              |
 | `reviews`   | Planned     | `review`, `reviewTheme`                                                                 | Review excerpts, theme tagging.                                                                                      |
 | `community` | Planned     | `communityPost`                                                                         | Phase 2 community posts.                                                                                             |
 | `insights`  | Planned     | `productInsight`, `issueCluster`, `productRelationship`, `ownershipCostItem`, `warrantyTerm` | Derived insights, issues, alternatives, warranty & TCO.                                                         |
-| `research`  | Planned     | `researchSession`, `researchMessage`, `researchReport`                                  | Multi-stage research orchestration, quotas, Idempotency-Key dedup, follow-up Q&A.                                    |
+| `research`  | Implemented | `researchSession`, `researchMessage`, `researchReport`                                  | Multi-stage research orchestration, quotas, Idempotency-Key dedup, share tokens, follow-up Q&A.                      |
 | `alerts`    | Planned     | `priceAlert`, `notification`                                                            | Phase 2 price alerts & delivery (`EMAIL`, `IN_APP`).                                                                 |
 | `me`        | Planned     | `userPreference`, `savedProduct`                                                        | Phase 2 user preferences & watchlist.                                                                                |
 
 #### Implemented Module Dependency DAG
 
 ```text
-SystemModule ──┬──▶ MatchingModule ──┬──▶ ListingsModule ──▶ PricesModule ──▶ CatalogModule ──▶ AdminModule ──▶ InfraModule
-               │                     │         │                                  ▲                ▲                ▲
-               │                     │         └──────────▶ IngestionModule ──────┴────────────────┴────────────────┤
-               │                     ├──▶ EvidenceModule ─────────────────────────┴─────────────────────────────────┤
-               │                     └──▶ IngestionModule ──────────────────────────────────────────────────────────┤
-               └──▶ IngestionModule                                                                                 │
-AiModule ───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+SystemModule ──┬──▶ ResearchModule ──┬──▶ MatchingModule ──┬──▶ ListingsModule ──▶ PricesModule ──▶ CatalogModule ──▶ AdminModule ──▶ InfraModule
+               │                     │                     │         │                                  ▲                ▲                ▲
+               │                     ├──▶ AiModule ────────┼─────────┼──────────────────────────────────┴────────────────┴────────────────┤
+               │                     │                     │         └──────────▶ IngestionModule ──────┴─────────────────────────────────┤
+               │                     │                     ├──▶ EvidenceModule ─────────────────────────┴─────────────────────────────────┤
+               │                     │                     └──▶ IngestionModule ──────────────────────────────────────────────────────────┤
+               │                     └──▶ (Listings / Prices / Evidence / Catalog / Ingestion) ───────────────────────────────────────────┤
+               └──▶ (MatchingModule / ListingsModule / IngestionModule) ──────────────────────────────────────────────────────────────────┘
 ```
 
 All cross-module edges flow strictly downward (acyclic DAG) and import exported `application/` facades or Ports only. Circular imports and `forwardRef()` are forbidden.

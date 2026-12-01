@@ -1,18 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type {
-  Availability,
   Condition,
-  FlagSeverity,
-  ListingFlag,
+  CountryCode,
+  CurrencyCode,
   ListingStatus,
-  MatchMethod,
-  MatchResult,
-  MatchState,
 } from '@buywise/dtos';
 import type {
   AdminListingQueryDto,
+  ListingCurrentPriceDto,
   ListingDto,
+  ListingFlagItemDto,
+  ListingMatchDto,
   PaginatedListingsDto,
   ProductListingsQueryDto,
 } from '@buywise/dtos/listings';
@@ -27,6 +26,38 @@ import {
 } from '#infra/database/transaction.service.js';
 import { mapListingToDto } from './listing.mapper.js';
 import { ListingDocument } from './listing.schema.js';
+
+export interface UpsertIngestedListingInput {
+  readonly id?: string;
+  readonly listingKey: string;
+  readonly sourceId: string;
+  readonly sellerId: string;
+  readonly externalId?: string;
+  readonly url: string;
+  readonly canonicalUrl: string;
+  readonly isAffiliate: boolean;
+  readonly title: string;
+  readonly rawAttributes?: Record<string, string>;
+  readonly productId?: string;
+  readonly variantId?: string;
+  readonly match: Omit<ListingMatchDto, 'decidedBy' | 'decidedAt'>;
+  readonly condition: Condition;
+  readonly country: CountryCode;
+  readonly currency: CurrencyCode;
+  readonly current: Omit<ListingCurrentPriceDto, 'lastChangedAt'>;
+  readonly shouldUpdatePriceFields: boolean;
+  readonly priceOrAvailabilityChanged: boolean;
+  readonly previousCurrent?: {
+    readonly priceMinor?: number;
+    readonly lastChangedAt: string;
+  };
+  readonly existingStatus?: ListingStatus;
+  readonly flags: readonly Pick<
+    ListingFlagItemDto,
+    'code' | 'severity' | 'detail'
+  >[];
+  readonly observedAtIso: string;
+}
 
 @Injectable()
 export class ListingRepository {
@@ -188,52 +219,7 @@ export class ListingRepository {
   }
 
   async upsertIngested(
-    input: {
-      id?: string;
-      listingKey: string;
-      sourceId: string;
-      sellerId: string;
-      externalId?: string;
-      url: string;
-      canonicalUrl: string;
-      isAffiliate: boolean;
-      title: string;
-      rawAttributes?: Record<string, string>;
-      productId?: string;
-      variantId?: string;
-      match: {
-        result: MatchResult;
-        state: MatchState;
-        method: MatchMethod;
-        confidence: number;
-        reasons: string[];
-        candidateVariantIds?: string[];
-      };
-      condition: Condition;
-      country: string;
-      currency: string;
-      current: {
-        priceMinor?: number;
-        listPriceMinor?: number;
-        shippingMinor?: number;
-        estimatedTotalMinor?: number;
-        taxIncluded?: boolean;
-        availability: Availability;
-      };
-      shouldUpdatePriceFields: boolean;
-      priceOrAvailabilityChanged: boolean;
-      previousCurrent?: {
-        priceMinor?: number;
-        lastChangedAt: string;
-      };
-      existingStatus?: ListingStatus;
-      flags: Array<{
-        code: ListingFlag;
-        severity: FlagSeverity;
-        detail?: string;
-      }>;
-      observedAtIso: string;
-    },
+    input: UpsertIngestedListingInput,
     tx?: TransactionContext,
   ): Promise<ListingDto> {
     const session = TransactionService.unwrapSession(tx);

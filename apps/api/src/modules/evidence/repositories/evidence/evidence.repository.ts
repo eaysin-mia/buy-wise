@@ -63,6 +63,20 @@ export class EvidenceRepository {
     return doc ? mapEvidenceToDto(doc) : null;
   }
 
+  async findByIds(ids: readonly string[]): Promise<EvidenceDto[]> {
+    const objectIds = [...new Set(ids)]
+      .filter((id) => Types.ObjectId.isValid(id))
+      .map((id) => new Types.ObjectId(id));
+    if (objectIds.length === 0) {
+      return [];
+    }
+    const docs = await this.model
+      .find({ _id: { $in: objectIds } })
+      .lean()
+      .exec();
+    return docs.map(mapEvidenceToDto);
+  }
+
   async listForProduct(
     productId: string,
     query: EvidenceQueryDto,

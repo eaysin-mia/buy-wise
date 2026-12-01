@@ -1,0 +1,162 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  type CursorPaginationQueryDto,
+  CursorPaginationQuerySchema,
+  ObjectIdStringSchema,
+} from '@buywise/dtos';
+import type { AuthSessionDto } from '@buywise/dtos/auth';
+import {
+  type CreateResearchDto,
+  type CreateResearchMessageDto,
+  CreateResearchMessageSchema,
+  type CreateResearchResponseDto,
+  CreateResearchSchema,
+  IdempotencyKeyHeaderSchema,
+  type PaginatedResearchMessagesDto,
+  type PaginatedResearchSessionsDto,
+  type PostResearchMessageResponseDto,
+  type ResearchReportDto,
+  type ResearchSessionDto,
+  type ShareResearchResponseDto,
+  ShareTokenParamSchema,
+  type SubmitClarificationDto,
+  SubmitClarificationSchema,
+} from '@buywise/dtos/research';
+import { Public, Session } from '#infra/auth/auth.decorators.js';
+import { IdempotencyKey } from '#infra/http/idempotency-key.decorator.js';
+import { ResearchService } from './application/research.service.js';
+
+@Controller('v1/research')
+export class ResearchController {
+  constructor(private readonly researchService: ResearchService) {}
+
+  @Get('share/:token')
+  @Public()
+  getSharedReport(
+    @Param('token', { schema: ShareTokenParamSchema }) token: string,
+  ): Promise<ResearchReportDto> {
+    return this.researchService.getSharedReport(token);
+  }
+
+  @Post()
+  @HttpCode(HttpStatus.ACCEPTED)
+  createResearch(
+    @Session() session: AuthSessionDto | null,
+    @IdempotencyKey({ schema: IdempotencyKeyHeaderSchema })
+    idempotencyKey: string,
+    @Body({ schema: CreateResearchSchema }) body: CreateResearchDto,
+  ): Promise<CreateResearchResponseDto> {
+    return this.researchService.createResearch(session, idempotencyKey, body);
+  }
+
+  @Get()
+  listHistory(
+    @Session() session: AuthSessionDto | null,
+    @Query({ schema: CursorPaginationQuerySchema })
+    query: CursorPaginationQueryDto,
+  ): Promise<PaginatedResearchSessionsDto> {
+    return this.researchService.listHistory(session, query);
+  }
+
+  @Get(':id')
+  getSession(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+  ): Promise<ResearchSessionDto> {
+    return this.researchService.getSession(session, id);
+  }
+
+  @Post(':id/clarify')
+  @HttpCode(HttpStatus.ACCEPTED)
+  clarifyResearch(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @Body({ schema: SubmitClarificationSchema }) body: SubmitClarificationDto,
+  ): Promise<CreateResearchResponseDto> {
+    return this.researchService.clarifyResearch(session, id, body);
+  }
+
+  @Post(':id/cancel')
+  @HttpCode(HttpStatus.OK)
+  cancelSession(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+  ): Promise<ResearchSessionDto> {
+    return this.researchService.cancelSession(session, id);
+  }
+
+  @Get(':id/report')
+  getReport(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+  ): Promise<ResearchReportDto> {
+    return this.researchService.getReport(session, id);
+  }
+
+  @Post(':id/regenerate')
+  @HttpCode(HttpStatus.ACCEPTED)
+  regenerateReport(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+  ): Promise<CreateResearchResponseDto> {
+    return this.researchService.regenerateReport(session, id);
+  }
+
+  @Get(':id/messages')
+  listMessages(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @Query({ schema: CursorPaginationQuerySchema })
+    query: CursorPaginationQueryDto,
+  ): Promise<PaginatedResearchMessagesDto> {
+    return this.researchService.listMessages(session, id, query);
+  }
+
+  @Post(':id/messages')
+  @HttpCode(HttpStatus.CREATED)
+  postFollowUpMessage(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @Body({ schema: CreateResearchMessageSchema })
+    body: CreateResearchMessageDto,
+  ): Promise<PostResearchMessageResponseDto> {
+    return this.researchService.postFollowUpMessage(session, id, body);
+  }
+
+  @Post(':id/share')
+  @HttpCode(HttpStatus.OK)
+  shareSession(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+  ): Promise<ShareResearchResponseDto> {
+    return this.researchService.shareSession(session, id);
+  }
+
+  @Delete(':id/share')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  unshareSession(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+  ): Promise<void> {
+    return this.researchService.unshareSession(session, id);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  deleteSession(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+  ): Promise<void> {
+    return this.researchService.deleteSession(session, id);
+  }
+}

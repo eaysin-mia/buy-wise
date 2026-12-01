@@ -5,12 +5,18 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import type {
+  DailyPriceRollupResultDto,
+  InternalTickResultDto,
+} from '@buywise/dtos/sources';
 import { Public } from '#infra/auth/auth.decorators.js';
 import { InternalSecretGuard } from '#infra/auth/internal-secret.guard.js';
 import { SkipRateLimit } from '#infra/rate-limit/rate-limit.decorators.js';
 import { JobQueueService } from '#modules/ingestion/application/job-queue.service.js';
 import { ListingsService } from '#modules/listings/application/listings.service.js';
 import { RefreshProductUseCase } from '#modules/matching/application/refresh-product.use-case.js';
+import { ResearchOrchestratorService } from '#modules/research/application/research-orchestrator.service.js';
+import { ResearchService } from '#modules/research/application/research.service.js';
 
 const TICK_BUDGET_MS = 35_000;
 
@@ -22,18 +28,18 @@ export class InternalJobsController {
   constructor(
     private readonly listingsService: ListingsService,
     private readonly refreshProductUseCase: RefreshProductUseCase,
+    private readonly researchService: ResearchService,
+    private readonly researchOrchestrator: ResearchOrchestratorService,
     private readonly jobs: JobQueueService,
   ) {}
 
   @Post('tick')
   @HttpCode(HttpStatus.OK)
-  async runTick(): Promise<{
-    reclaimed: number;
-    processed: number;
-    failed: number;
-  }> {
+  async runTick(): Promise<InternalTickResultDto> {
     const startMs = Date.now();
     const reclaimed = await this.jobs.reclaimExpired(startMs);
+    const reapedSessions =
+      await this.researchService.reapStaleSessions(startMs);
     let processed = 0;
     let failed = 0;
 
@@ -51,6 +57,8 @@ export class InternalJobsController {
           await this.listingsService.runDailyPriceRollup();
         } else if (job.type === 'REFRESH_LISTING') {
           await this.refreshProductUseCase.executeQueuedJob(job);
+        } else if (job.type === 'RESEARCH_STAGE') {
+          await this.researchOrchestrator.executeQueuedJob(job);
         }
         await this.jobs.complete(job.id);
         processed += 1;
@@ -65,12 +73,12 @@ export class InternalJobsController {
       }
     }
 
-    return { reclaimed, processed, failed };
+    return { reclaimed, reapedSessions, processed, failed };
   }
 
   @Post('daily')
   @HttpCode(HttpStatus.OK)
-  runDaily(): Promise<{ variantsProcessed: number }> {
+  runDaily(): Promise<DailyPriceRollupResultDto> {
     return this.listingsService.runDailyPriceRollup();
   }
 }

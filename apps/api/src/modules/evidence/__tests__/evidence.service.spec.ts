@@ -316,4 +316,24 @@ describe('EvidenceService', () => {
 
     expect(updateProductResolvedSpecs).not.toHaveBeenCalled();
   });
+
+  it('forwards findEvidenceByIds to EvidenceRepository.findByIds', async () => {
+    const ev = makeEvidence();
+    const findByIds = vi.fn(async () => [ev]);
+
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        EvidenceService,
+        { provide: EvidenceRepository, useValue: { findByIds } },
+        { provide: CatalogService, useValue: {} },
+        { provide: AdminAuditLogService, useValue: {} },
+        { provide: TransactionService, useValue: {} },
+      ],
+    }).compile();
+
+    const service = moduleRef.get(EvidenceService);
+    const items = await service.findEvidenceByIds([ev.id]);
+    expect(findByIds).toHaveBeenCalledWith([ev.id]);
+    expect(items).toEqual([ev]);
+  });
 });

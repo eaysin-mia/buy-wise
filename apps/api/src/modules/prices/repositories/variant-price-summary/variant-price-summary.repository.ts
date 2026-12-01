@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Condition, PriceStatus } from '@buywise/dtos';
-import type {
-  PriceWindowStatsDto,
-  VariantPriceSummaryDto,
-} from '@buywise/dtos/prices';
+import type { VariantPriceSummaryDto } from '@buywise/dtos/prices';
 import { type Model, Types } from 'mongoose';
 import { mapVariantPriceSummaryToDto } from './variant-price-summary.mapper.js';
 import { VariantPriceSummaryDocument } from './variant-price-summary.schema.js';
@@ -16,12 +12,12 @@ export class VariantPriceSummaryRepository {
     private readonly model: Model<VariantPriceSummaryDocument>,
   ) {}
 
-  async findOne(input: {
-    variantId: string;
-    country: string;
-    currency: string;
-    condition: Condition;
-  }): Promise<VariantPriceSummaryDto | null> {
+  async findOne(
+    input: Pick<
+      VariantPriceSummaryDto,
+      'variantId' | 'country' | 'currency' | 'condition'
+    >,
+  ): Promise<VariantPriceSummaryDto | null> {
     if (!Types.ObjectId.isValid(input.variantId)) {
       return null;
     }
@@ -37,43 +33,9 @@ export class VariantPriceSummaryRepository {
     return doc ? mapVariantPriceSummaryToDto(doc) : null;
   }
 
-  async upsertSummary(input: {
-    variantId: string;
-    productId: string;
-    country: string;
-    currency: string;
-    condition: Condition;
-    currentLowest?: {
-      priceMinor: number;
-      totalMinor?: number;
-      listingId: string;
-      sellerId: string;
-      observedAt: string;
-    };
-    offerCount: number;
-    inStockOfferCount: number;
-    allTime: {
-      lowestMinor?: number;
-      lowestAt?: string;
-      highestMinor?: number;
-      highestAt?: string;
-    };
-    windows: {
-      d30?: PriceWindowStatsDto;
-      d90?: PriceWindowStatsDto;
-      d365?: PriceWindowStatsDto;
-    };
-    changePct: {
-      d7?: number;
-      d30?: number;
-      d90?: number;
-    };
-    status: PriceStatus;
-    historyDays: number;
-    firstObservedAt?: string;
-    lastObservedAt?: string;
-    computedAt: string;
-  }): Promise<VariantPriceSummaryDto> {
+  async upsertSummary(
+    input: Omit<VariantPriceSummaryDto, 'id'>,
+  ): Promise<VariantPriceSummaryDto> {
     const doc = await this.model
       .findOneAndUpdate(
         {

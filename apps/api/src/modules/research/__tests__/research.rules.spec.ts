@@ -1,0 +1,234 @@
+import type { QueryIntentDto } from '@buywise/dtos/ai';
+import type { EvidenceDto } from '@buywise/dtos/evidence';
+import type { ResearchSessionIntentDto } from '@buywise/dtos/research';
+import type { SourceDto } from '@buywise/dtos/sources';
+import { describe, expect, it } from 'vitest';
+import {
+  applyClarificationAnswers,
+  buildClarificationsForQuery,
+  buildReportSourceCitations,
+  buildVerifiedNumbersMap,
+  collectReportEvidenceIds,
+  extractUrlHostname,
+  isWithinFreshness,
+  PRICE_FRESHNESS_MS,
+} from '../domain/research.rules.js';
+
+function makeParsedIntent(
+  overrides: Partial<QueryIntentDto> = {},
+): QueryIntentDto {
+  return {
+    categoryText: null,
+    brandNames: [],
+    productNames: [],
+    country: 'BD',
+    usage: [],
+    requirements: [],
+    priorities: [],
+    parseConfidence: 0.4,
+    ...overrides,
+  };
+}
+
+describe('research.rules (pure domain)', () => {
+  it('generates skippable clarifications only for ambiguous NATURAL_LANGUAGE queries without attached products', () => {
+    const ambiguous = buildClarificationsForQuery({
+      inputType: 'NATURAL_LANGUAGE',
+      rawInput: 'best laptop',
+      parsedIntent: makeParsedIntent({ parseConfidence: 0.4 }),
+      attachedProductIds: [],
+      explicitRequirements: [],
+    });
+    expect(ambiguous.length).toBeGreaterThanOrEqual(1);
+    expect(ambiguous.length).toBeLessThanOrEqual(3);
+
+    expect(
+      buildClarificationsForQuery({
+        inputType: 'PRODUCT_NAME',
+        rawInput: 'Sony WH-1000XM5',
+        parsedIntent: makeParsedIntent({ parseConfidence: 0.4 }),
+        attachedProductIds: [],
+        explicitRequirements: [],
+      }),
+    ).toEqual([]);
+
+    expect(
+      buildClarificationsForQuery({
+        inputType: 'NATURAL_LANGUAGE',
+        rawInput: 'best one for travel',
+        parsedIntent: makeParsedIntent({ parseConfidence: 0.4 }),
+        attachedProductIds: ['65f1a2b3c4d5e6f7a8b9c001'],
+        explicitRequirements: [],
+      }),
+    ).toEqual([]);
+
+    expect(
+      buildClarificationsForQuery({
+        inputType: 'NATURAL_LANGUAGE',
+        rawInput: 'Laptop for Docker under 1000 USD',
+        parsedIntent: makeParsedIntent({
+          categoryText: 'laptops',
+          budget: { maxMinor: 100000, currency: 'USD' },
+          usage: ['Docker'],
+          priorities: [{ attribute: 'battery', level: 'HIGH' }],
+          parseConfidence: 0.9,
+        }),
+        attachedProductIds: [],
+        explicitRequirements: [],
+      }),
+    ).toEqual([]);
+  });
+
+  it('folds clarification answers into intent cleanly or preserves intent on skip', () => {
+    const baseIntent: ResearchSessionIntentDto = {
+      brandIds: [],
+      brandNames: [],
+      productIds: [],
+      productNames: [],
+      variantIds: [],
+      country: 'BD',
+      usage: [],
+      requirements: [],
+      priorities: [],
+      parsedBy: {
+        provider: 'gemini',
+        model: 'gemini-2.0-flash',
+        promptVersion: 'query-parser.v1',
+      },
+      parseConfidence: 0.5,
+    };
+    const questions = buildClarificationsForQuery({
+      inputType: 'NATURAL_LANGUAGE',
+      rawInput: 'best headphones',
+      parsedIntent: makeParsedIntent(),
+      attachedProductIds: [],
+      explicitRequirements: [],
+    });
+
+    const skipped = applyClarificationAnswers({
+      intent: baseIntent,
+      clarifications: questions,
+      answers: { budget: 'Mid-range' },
+      skip: true,
+    });
+    expect(skipped.intent.requirements).toEqual([]);
+
+    const answered = applyClarificationAnswers({
+      intent: baseIntent,
+      clarifications: questions,
+      answers: {
+        budget: 'Mid-range',
+        primary_use: 'Work & productivity',
+        priority: 'Value for money',
+      },
+      skip: false,
+    });
+    expect(answered.intent.usage).toContain('Work & productivity');
+    expect(answered.intent.priorities[0]).toEqual({
+      attribute: 'Value for money',
+      level: 'HIGH',
+    });
+    expect(answered.intent.requirements[0]?.label).toBe('Mid-range');
+  });
+
+  it('validates freshness windows, extracts URL hostnames, and builds verified DB metrics and citations', () => {
+    const nowMs = Date.UTC(2026, 11, 1, 12, 0, 0);
+    expect(
+      isWithinFreshness('2026-12-01T10:00:00.000Z', PRICE_FRESHNESS_MS, nowMs),
+    ).toBe(true);
+    expect(
+      isWithinFreshness('2026-12-01T00:00:00.000Z', PRICE_FRESHNESS_MS, nowMs),
+    ).toBe(false);
+
+    expect(extractUrlHostname('https://Shop.Example.COM/product/1')).toBe(
+      'shop.example.com',
+    );
+    expect(extractUrlHostname('ftp://invalid.com/file')).toBeNull();
+
+    const ev: EvidenceDto = {
+      id: '65f1a2b3c4d5e6f7a8b9c020',
+      subject: 'SPECIFICATION',
+      subjectKey: 'battery_life',
+      productId: '65f1a2b3c4d5e6f7a8b9c021',
+      sourceId: '65f1a2b3c4d5e6f7a8b9c022',
+      sourceType: 'MANUFACTURER',
+      url: 'https://shop.example.com/specs',
+      claimKind: 'SOURCE_CLAIM',
+      claim: '30h ANC playback',
+      confidence: 0.9,
+      status: 'ACTIVE',
+      observedAt: '2026-12-01T10:00:00.000Z',
+      extractedBy: 'PARSER',
+      dedupeKey: 'k1',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    };
+
+    const numbers = buildVerifiedNumbersMap({
+      listings: [],
+      priceSummaries: [],
+      evidence: [ev],
+      currency: 'BDT',
+    });
+    expect(numbers).toEqual({
+      offer_count: 0,
+      evidence_count: 1,
+      spec_count: 1,
+    });
+
+    const sourceMap = new Map<string, SourceDto>([
+      [
+        '65f1a2b3c4d5e6f7a8b9c022',
+        {
+          id: '65f1a2b3c4d5e6f7a8b9c022',
+          key: 'example-shop',
+          name: 'Example Shop',
+          type: 'RETAILER',
+          domain: 'shop.example.com',
+          baseUrl: 'https://shop.example.com',
+          countries: ['BD'],
+          ingestion: 'WEB_PAGE',
+          adapterKey: 'example-shop',
+          capabilities: ['PRODUCT'],
+          trust: {},
+          policy: {
+            respectsRobotsTxt: true,
+            rateLimitPerMinute: 10,
+            storeFullText: false,
+            maxExcerptChars: 500,
+            imageRights: 'LINK_ONLY',
+          },
+          affiliate: { enabled: false },
+          status: 'ACTIVE',
+          health: { consecutiveFailures: 0 },
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+    ]);
+
+    const citations = buildReportSourceCitations([ev], sourceMap);
+    expect(citations).toHaveLength(1);
+    expect(citations[0]?.sourceName).toBe('Example Shop');
+
+    const refIds = collectReportEvidenceIds({
+      sections: [
+        {
+          key: 'EXECUTIVE_SUMMARY',
+          title: 'Summary',
+          body: 'Summary body',
+          claims: [
+            {
+              text: 'Claim 1',
+              support: 'SUPPORTED',
+              claimKind: 'SOURCE_CLAIM',
+              evidenceIds: [ev.id],
+            },
+          ],
+        },
+      ],
+      fit: [],
+    });
+    expect(refIds).toEqual([ev.id]);
+  });
+});

@@ -18,7 +18,10 @@ import {
   IdentifierFormatSchema,
   IdentifierTypeSchema,
 } from "../enums.js"
-import { createCursorPaginatedSchema, CursorPaginationQuerySchema } from "../pagination.dto.js"
+import {
+  createCursorPaginatedSchema,
+  CursorPaginationQuerySchema,
+} from "../pagination.dto.js"
 import {
   CountryCodeSchema,
   CurrencyCodeSchema,
@@ -96,7 +99,9 @@ export const CreateSourceSchema = z.object({
 })
 export type CreateSourceDto = z.infer<typeof CreateSourceSchema>
 
-export const UpdateSourceSchema = CreateSourceSchema.omit({ key: true }).partial()
+export const UpdateSourceSchema = CreateSourceSchema.omit({
+  key: true,
+}).partial()
 export type UpdateSourceDto = z.infer<typeof UpdateSourceSchema>
 
 export const SourceQuerySchema = CursorPaginationQuerySchema.extend({
@@ -158,8 +163,11 @@ export const IngestionRunQuerySchema = CursorPaginationQuerySchema.extend({
 })
 export type IngestionRunQueryDto = z.infer<typeof IngestionRunQuerySchema>
 
-export const PaginatedIngestionRunsSchema = createCursorPaginatedSchema(IngestionRunSchema)
-export type PaginatedIngestionRunsDto = z.infer<typeof PaginatedIngestionRunsSchema>
+export const PaginatedIngestionRunsSchema =
+  createCursorPaginatedSchema(IngestionRunSchema)
+export type PaginatedIngestionRunsDto = z.infer<
+  typeof PaginatedIngestionRunsSchema
+>
 
 export const PublicSourceSchema = z.object({
   id: ObjectIdStringSchema,
@@ -176,7 +184,9 @@ export type PublicSourceDto = z.infer<typeof PublicSourceSchema>
 
 export const PaginatedPublicSourcesSchema =
   createCursorPaginatedSchema(PublicSourceSchema)
-export type PaginatedPublicSourcesDto = z.infer<typeof PaginatedPublicSourcesSchema>
+export type PaginatedPublicSourcesDto = z.infer<
+  typeof PaginatedPublicSourcesSchema
+>
 
 export const TriggerSourceRunSchema = z.object({
   kind: RunKindSchema.default("SEARCH"),
@@ -196,11 +206,27 @@ export type TriggerSourceRunResponseDto = z.infer<
   typeof TriggerSourceRunResponseSchema
 >
 
+export const DailyPriceRollupResultSchema = z.object({
+  variantsProcessed: z.number().int().min(0),
+})
+export type DailyPriceRollupResultDto = z.infer<
+  typeof DailyPriceRollupResultSchema
+>
+
+export const InternalTickResultSchema = z.object({
+  reclaimed: z.number().int().min(0),
+  reapedSessions: z.number().int().min(0),
+  processed: z.number().int().min(0),
+  failed: z.number().int().min(0),
+})
+export type InternalTickResultDto = z.infer<typeof InternalTickResultSchema>
+
 export const JobPayloadSchema = z.object({
   sourceId: ObjectIdStringSchema.optional(),
   productId: ObjectIdStringSchema.optional(),
   variantId: ObjectIdStringSchema.optional(),
   listingId: ObjectIdStringSchema.optional(),
+  researchSessionId: ObjectIdStringSchema.optional(),
   url: z.string().url().optional(),
   query: z.string().max(300).optional(),
   trigger: RunTriggerSchema.optional(),
@@ -266,7 +292,7 @@ export const ParsedPageOfferSchema = z.object({
       z.object({
         key: z.string().trim().min(1).max(80),
         rawText: z.string().trim().min(1).max(300),
-      }),
+      })
     )
     .max(50)
     .default([]),

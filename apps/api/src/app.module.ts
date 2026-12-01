@@ -12,6 +12,7 @@ import { IngestionModule } from '#modules/ingestion/ingestion.module.js';
 import { ListingsModule } from '#modules/listings/listings.module.js';
 import { MatchingModule } from '#modules/matching/matching.module.js';
 import { PricesModule } from '#modules/prices/prices.module.js';
+import { ResearchModule } from '#modules/research/research.module.js';
 import { SystemModule } from './system/system.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -62,6 +63,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     PricesModule,
     ListingsModule,
     MatchingModule,
+    ResearchModule,
     SystemModule,
   ],
 })

@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Condition } from '@buywise/dtos';
 import type { PriceDailyDto } from '@buywise/dtos/prices';
 import { type Model, type QueryFilter, Types } from 'mongoose';
 import { mapPriceDailyToDto } from './price-daily.mapper.js';
@@ -13,24 +12,7 @@ export class PriceDailyRepository {
     private readonly model: Model<PriceDailyDocument>,
   ) {}
 
-  async upsertDaily(input: {
-    variantId: string;
-    country: string;
-    currency: string;
-    condition: Condition;
-    date: string;
-    minPriceMinor: number;
-    maxPriceMinor: number;
-    medianPriceMinor: number;
-    avgPriceMinor: number;
-    minTotalMinor?: number;
-    offerCount: number;
-    inStockOfferCount: number;
-    lowestListingId: string;
-    lowestSellerId: string;
-    observationCount: number;
-    computedAt: string;
-  }): Promise<PriceDailyDto> {
+  async upsertDaily(input: Omit<PriceDailyDto, 'id'>): Promise<PriceDailyDto> {
     const doc = await this.model
       .findOneAndUpdate(
         {
@@ -67,13 +49,12 @@ export class PriceDailyRepository {
     return mapPriceDailyToDto(doc);
   }
 
-  async findSeries(input: {
-    variantId: string;
-    country: string;
-    currency: string;
-    condition: Condition;
-    fromDate?: string;
-  }): Promise<PriceDailyDto[]> {
+  async findSeries(
+    input: Pick<
+      PriceDailyDto,
+      'variantId' | 'country' | 'currency' | 'condition'
+    > & { fromDate?: string },
+  ): Promise<PriceDailyDto[]> {
     const filter: QueryFilter<PriceDailyDocument> = {
       variantId: new Types.ObjectId(input.variantId),
       country: input.country,

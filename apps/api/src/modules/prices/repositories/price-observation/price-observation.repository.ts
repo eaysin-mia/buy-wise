@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Availability } from '@buywise/dtos';
 import type { PriceObservationDto } from '@buywise/dtos/prices';
 import { type Model, Types } from 'mongoose';
 import {
@@ -34,19 +33,7 @@ export class PriceObservationRepository {
   }
 
   async create(
-    input: {
-      listingId: string;
-      observedAt: string;
-      priceMinor?: number;
-      listPriceMinor?: number;
-      shippingMinor?: number;
-      availability: Availability;
-      taxIncluded?: boolean;
-      currency: string;
-      isOutlier: boolean;
-      outlierReason?: string;
-      runId?: string;
-    },
+    input: Omit<PriceObservationDto, 'id'>,
     tx?: TransactionContext,
   ): Promise<PriceObservationDto> {
     const session = TransactionService.unwrapSession(tx);
