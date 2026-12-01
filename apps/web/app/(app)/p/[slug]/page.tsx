@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound, permanentRedirect } from "next/navigation"
 
+import { AppContent, AppHeader } from "@/components/layout/app-header"
 import { APP_ROUTES } from "@/constants/app-routes"
 import { ProductDetailClient } from "@/features/catalog/components/product-detail-client"
 import {
@@ -120,21 +121,24 @@ export default async function ProductPage({
   }
 
   return (
-    <main className="container flex flex-1 flex-col py-8">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
-      <ProductDetailClient
-        product={productRes}
-        variants={variants}
-        specDefinitions={specDefinitions}
-        initialSpecs={specsRes.specs}
-        initialListings={listingsRes.items}
-        initialPriceSummary={priceSummary}
-        initialPriceHistory={priceHistory}
-        initialEvidence={evidenceRes.items}
-      />
-    </main>
+    <>
+      <AppHeader title={productRes.name} backHref={APP_ROUTES.SEARCH} />
+      <AppContent>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
+        <ProductDetailClient
+          product={productRes}
+          variants={variants}
+          specDefinitions={specDefinitions}
+          initialSpecs={specsRes.specs}
+          initialListings={listingsRes.items}
+          initialPriceSummary={priceSummary}
+          initialPriceHistory={priceHistory}
+          initialEvidence={evidenceRes.items}
+        />
+      </AppContent>
+    </>
   )
 }

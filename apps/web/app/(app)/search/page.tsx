@@ -1,7 +1,12 @@
 import type { Metadata } from "next"
-import { API_ROUTES } from "@/constants/api-routes"
+import Link from "next/link"
 import { BrandListResponseSchema } from "@buywise/dtos/catalog"
+import { Button } from "@workspace/ui/components/button"
+import { SparklesIcon } from "lucide-react"
 
+import { AppContent, AppHeader } from "@/components/layout/app-header"
+import { API_ROUTES } from "@/constants/api-routes"
+import { APP_ROUTES } from "@/constants/app-routes"
 import { MESSAGES } from "@/constants/messages"
 import { SearchCatalogClient } from "@/features/catalog/components/search-catalog-client"
 import {
@@ -51,18 +56,30 @@ export default async function SearchPage({
   ])
 
   return (
-    <main className="container flex flex-1 flex-col gap-6 py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        {MESSAGES.search.title}
-      </h1>
-      <SearchCatalogClient
-        initialQuery={params.q ?? ""}
-        initialCategory={params.category}
-        initialBrand={params.brand}
-        results={results}
-        allCategories={categoriesRes.items}
-        allBrands={brandsRes.items}
+    <>
+      <AppHeader
+        title={MESSAGES.search.title}
+        actions={
+          <Button
+            size="sm"
+            render={<Link href={APP_ROUTES.RESEARCH} />}
+            nativeButton={false}
+          >
+            <SparklesIcon data-icon="inline-start" aria-hidden="true" />
+            <span>Start AI Research</span>
+          </Button>
+        }
       />
-    </main>
+      <AppContent className="flex flex-1 flex-col gap-6">
+        <SearchCatalogClient
+          initialQuery={params.q ?? ""}
+          initialCategory={params.category}
+          initialBrand={params.brand}
+          results={results}
+          allCategories={categoriesRes.items}
+          allBrands={brandsRes.items}
+        />
+      </AppContent>
+    </>
   )
 }

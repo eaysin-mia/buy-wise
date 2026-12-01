@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 
+import { AppContent, AppHeader } from "@/components/layout/app-header"
 import { MESSAGES } from "@/constants/messages"
 import { ComparePageClient } from "@/features/catalog/components/compare-page-client"
 import { compareVariantsServer } from "@/features/catalog/lib/api.server"
@@ -27,16 +28,14 @@ export default async function ComparePage({
       : null
 
   return (
-    <main className="container flex flex-1 flex-col gap-6 py-8">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {MESSAGES.compare.title}
-        </h1>
+    <>
+      <AppHeader title={MESSAGES.compare.title} />
+      <AppContent className="flex flex-col gap-6">
         <p className="text-sm text-muted-foreground">
           {MESSAGES.compare.subtitle}
         </p>
-      </div>
-      <ComparePageClient variantIds={variantIds} initialData={initialData} />
-    </main>
+        <ComparePageClient variantIds={variantIds} initialData={initialData} />
+      </AppContent>
+    </>
   )
 }

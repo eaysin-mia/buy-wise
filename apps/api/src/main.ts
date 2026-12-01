@@ -1,30 +1,21 @@
 import { ConsoleLogger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import {
-  ExpressAdapter,
-  type NestExpressApplication,
-} from '@nestjs/platform-express';
-import express from 'express';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import { AUTH_INSTANCE, type AuthInstance } from '#infra/auth/auth.instance.js';
 import { type ApiEnv, isProductionProcessEnv } from '#infra/env.js';
 import { configureApp } from '#infra/http/configure-app.js';
 
 async function bootstrap() {
-  const server = express();
-  const app = await NestFactory.create<NestExpressApplication>(
-    AppModule,
-    new ExpressAdapter(server),
-    {
-      bodyParser: false,
-      instrument: ObserveInstrument,
-      logger: new ConsoleLogger({
-        json: isProductionProcessEnv(),
-        redact: ['password', 'authorization'],
-      }),
-    },
-  );
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+    instrument: ObserveInstrument,
+    logger: new ConsoleLogger({
+      json: isProductionProcessEnv(),
+      redact: ['password', 'authorization'],
+    }),
+  });
 
   const config = app.get(ConfigService<ApiEnv, true>);
   configureApp(app, {
