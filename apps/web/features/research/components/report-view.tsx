@@ -1,0 +1,235 @@
+"use client"
+
+import type { ResearchReportDto } from "@buywise/dtos/research"
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+} from "@workspace/ui/components/alert"
+import { Button } from "@workspace/ui/components/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card"
+import { Spinner } from "@workspace/ui/components/spinner"
+import {
+  AlertTriangleIcon,
+  RefreshCwIcon,
+  Share2Icon,
+  Trash2Icon,
+} from "lucide-react"
+
+import { FreshnessStamp } from "@/components/freshness-stamp"
+import { Money } from "@/components/money"
+import { UnverifiedNote } from "@/components/unverified-note"
+import { MESSAGES } from "@/constants/messages"
+import { ClaimKindBadge } from "@/features/evidence/components/claim-kind-badge"
+import {
+  EvidenceChip,
+  fromReportSourceDto,
+} from "@/features/evidence/components/evidence-chip"
+import { SourceList } from "@/features/evidence/components/source-list"
+import { FitCard } from "@/features/research/components/fit-card"
+import { VerdictBanner } from "@/features/research/components/verdict-banner"
+import {
+  isReportDataStale,
+  isReportVersionCurrent,
+} from "@/features/research/utils/research.utils"
+
+export interface ReportViewProps {
+  readonly report: ResearchReportDto
+  readonly isShared?: boolean
+  readonly shareUrl?: string
+  readonly onShare?: () => void
+  readonly onUnshare?: () => void
+  readonly onRegenerate?: () => void
+  readonly isSharing?: boolean
+  readonly isRegenerating?: boolean
+}
+
+export function ReportView({
+  report,
+  isShared = false,
+  shareUrl,
+  onShare,
+  onUnshare,
+  onRegenerate,
+  isSharing = false,
+  isRegenerating = false,
+}: ReportViewProps) {
+  const mappedSources = report.sources.map(fromReportSourceDto)
+  const evidenceById = new Map(mappedSources.map((s) => [s.id, s]))
+
+  const versionMismatch = !isReportVersionCurrent(report)
+  const dataStale = isReportDataStale(report)
+
+  return (
+    <div className="flex flex-col gap-6">
+      {onShare || onRegenerate || shareUrl ? (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span>Snapshot:</span>
+            <FreshnessStamp lastCheckedAt={report.dataSnapshotAt} />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {onRegenerate ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                disabled={isRegenerating}
+                onClick={onRegenerate}
+              >
+                {isRegenerating ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <RefreshCwIcon data-icon="inline-start" aria-hidden="true" />
+                )}
+                <span>Regenerate</span>
+              </Button>
+            ) : null}
+            {isShared && onUnshare ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                disabled={isSharing}
+                onClick={onUnshare}
+              >
+                <Trash2Icon data-icon="inline-start" aria-hidden="true" />
+                <span>{MESSAGES.common.unshare}</span>
+              </Button>
+            ) : onShare ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-11"
+                disabled={isSharing}
+                onClick={onShare}
+              >
+                {isSharing ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <Share2Icon data-icon="inline-start" aria-hidden="true" />
+                )}
+                <span>{MESSAGES.common.share}</span>
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {shareUrl ? (
+        <Alert>
+          <Share2Icon aria-hidden="true" />
+          <AlertTitle>Public share link active</AlertTitle>
+          <AlertDescription className="truncate text-xs">
+            {shareUrl}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {versionMismatch || dataStale ? (
+        <Alert>
+          <AlertTriangleIcon aria-hidden="true" />
+          <AlertTitle>Report notice</AlertTitle>
+          <AlertDescription>
+            {versionMismatch
+              ? MESSAGES.research.staleSchemaBanner
+              : MESSAGES.research.staleDataBanner}
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      <VerdictBanner verdict={report.verdict} />
+
+      {report.priceSnapshot.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Verified Price Snapshot</CardTitle>
+            <CardDescription>
+              Recorded directly from active seller offers.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {report.priceSnapshot.map((snap) => (
+              <div
+                key={`${snap.variantId}-${snap.listingId}`}
+                className="flex items-center justify-between gap-2 rounded-lg border p-3"
+              >
+                <Money
+                  value={{
+                    amountMinor: snap.priceMinor,
+                    currency: snap.currency,
+                  }}
+                />
+                <FreshnessStamp lastCheckedAt={snap.observedAt} />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {report.fit.length > 0 ? (
+        <div className="grid gap-4 md:grid-cols-2">
+          {report.fit.map((fit) => (
+            <FitCard
+              key={fit.variantId}
+              fit={fit}
+              evidenceById={evidenceById}
+            />
+          ))}
+        </div>
+      ) : null}
+
+      {report.sections.map((section) => (
+        <Card key={section.key}>
+          <CardHeader>
+            <CardTitle>{section.title}</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <p className="text-sm leading-relaxed whitespace-pre-line text-foreground">
+              {section.body}
+            </p>
+            {section.claims.length > 0 ? (
+              <ul className="flex flex-col gap-2.5 border-t pt-3">
+                {section.claims.map((claim, idx) => (
+                  <li
+                    key={`${section.key}-claim-${idx}`}
+                    className="flex flex-col gap-1.5 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ClaimKindBadge kind={claim.claimKind} />
+                      <span>{claim.text}</span>
+                    </div>
+                    {claim.support === "UNVERIFIED" ||
+                    claim.evidenceIds.length === 0 ? (
+                      <UnverifiedNote />
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {claim.evidenceIds.map((evId) => {
+                          const ev = evidenceById.get(evId)
+                          return ev ? (
+                            <EvidenceChip key={evId} item={ev} />
+                          ) : null
+                        })}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </CardContent>
+        </Card>
+      ))}
+
+      <SourceList sources={mappedSources} />
+    </div>
+  )
+}

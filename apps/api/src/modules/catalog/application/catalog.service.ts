@@ -18,6 +18,8 @@ import type {
   ProductReadResponseDto,
   ProductVariantDto,
   ResolvedSpecDto,
+  SearchProductsQueryDto,
+  SearchProductsResponseDto,
   SpecDefinitionDto,
   UpdateBrandDto,
   UpdateCategoryDto,
@@ -355,6 +357,63 @@ export class CatalogService {
 
   searchActiveProducts(query: string, limit = 10): Promise<ProductDto[]> {
     return this.products.searchActiveCandidates(query, limit);
+  }
+
+  findBrandById(id: string): Promise<BrandDto | null> {
+    return this.brands.findById(id);
+  }
+
+  findCategoryById(id: string): Promise<CategoryDto | null> {
+    return this.categories.findById(id);
+  }
+
+  async searchCatalog(
+    query: SearchProductsQueryDto,
+  ): Promise<SearchProductsResponseDto> {
+    let categoryId: string | undefined;
+    if (query.category) {
+      const category =
+        (await this.categories.findById(query.category)) ??
+        (await this.categories.findBySlug(query.category));
+      if (!category) {
+        return { items: [], nextCursor: null, brands: [], categories: [] };
+      }
+      categoryId = category.id;
+    }
+
+    let brandId: string | undefined;
+    if (query.brand) {
+      const brand =
+        (await this.brands.findById(query.brand)) ??
+        (await this.brands.findBySlug(query.brand));
+      if (!brand) {
+        return { items: [], nextCursor: null, brands: [], categories: [] };
+      }
+      brandId = brand.id;
+    }
+
+    const page = await this.products.searchCatalog({
+      q: query.q,
+      categoryId,
+      brandId,
+      limit: query.limit,
+      cursor: query.cursor,
+    });
+
+    const uniqueBrandIds = [...new Set(page.items.map((p) => p.brandId))];
+    const uniqueCategoryIds = [...new Set(page.items.map((p) => p.categoryId))];
+
+    const [brandResults, categoryResults] = await Promise.all([
+      Promise.all(uniqueBrandIds.map((id) => this.brands.findById(id))),
+      Promise.all(uniqueCategoryIds.map((id) => this.categories.findById(id))),
+    ]);
+
+    return {
+      items: page.items,
+      nextCursor: page.nextCursor,
+      brands: brandResults.filter((b): b is BrandDto => b !== null),
+      categories: categoryResults.filter((c): c is CategoryDto => c !== null),
+    };
   }
 
   findIdentifierByScopedValue(

@@ -43,6 +43,9 @@ import {
   type ProductIdentifierDto,
   type ProductReadResponseDto,
   type ProductVariantDto,
+  type SearchProductsQueryDto,
+  SearchProductsQuerySchema,
+  type SearchProductsResponseDto,
   type SpecDefinitionDto,
   type UpdateBrandDto,
   UpdateBrandSchema,
@@ -70,6 +73,13 @@ export class CatalogController {
   ) {}
 
   // ── Public / OptionalAuth Read Endpoints (API_SPEC.md §3–4) ─
+  @Get('search')
+  @OptionalAuth()
+  searchProducts(
+    @Query({ schema: SearchProductsQuerySchema }) query: SearchProductsQueryDto,
+  ): Promise<SearchProductsResponseDto> {
+    return this.catalog.searchCatalog(query);
+  }
 
   @Get('brands')
   @OptionalAuth()

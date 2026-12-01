@@ -7,6 +7,10 @@ import type {
   UpdateProductDto,
 } from '@buywise/dtos/catalog';
 import { type Model, type QueryFilter, Types } from 'mongoose';
+import {
+  buildCursorPage,
+  decodeObjectIdCursor,
+} from '#infra/database/cursor-pagination.js';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
 import {
   type TransactionContext,
@@ -305,6 +309,67 @@ export class ProductRepository {
     };
     const docs = await this.model.find(filter).limit(limit).lean().exec();
     return docs.map(mapProductToDto);
+  }
+
+  async searchCatalog(input: {
+    readonly q?: string;
+    readonly categoryId?: string;
+    readonly brandId?: string;
+    readonly limit: number;
+    readonly cursor?: string;
+  }): Promise<{ items: ProductDto[]; nextCursor: string | null }> {
+    const filter: QueryFilter<ProductDocument> = {
+      status: 'ACTIVE',
+    };
+
+    if (input.categoryId && Types.ObjectId.isValid(input.categoryId)) {
+      filter.categoryId = new Types.ObjectId(input.categoryId);
+    }
+    if (input.brandId && Types.ObjectId.isValid(input.brandId)) {
+      filter.brandId = new Types.ObjectId(input.brandId);
+    }
+
+    const trimmed = input.q?.trim();
+    if (trimmed) {
+      const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const exactRegex = new RegExp(escaped, 'i');
+      const tokens = trimmed
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter((tok) => tok.length >= 2)
+        .slice(0, 6);
+      const tokenFilters = tokens.map((tok) => {
+        const tokEscaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return { searchText: new RegExp(tokEscaped, 'i') };
+      });
+      const orClauses: QueryFilter<ProductDocument>[] = [
+        { modelNumber: exactRegex },
+        { normalizedName: exactRegex },
+        { searchText: exactRegex },
+      ];
+      if (tokenFilters.length >= 2) {
+        orClauses.push({ $and: tokenFilters.slice(0, 3) });
+      } else if (tokenFilters.length === 1 && tokenFilters[0]) {
+        orClauses.push(tokenFilters[0]);
+      }
+      filter.$or = orClauses;
+    }
+
+    if (input.cursor) {
+      const cursorId = decodeObjectIdCursor(input.cursor);
+      if (cursorId) {
+        filter._id = { $lt: cursorId };
+      }
+    }
+
+    const docs = await this.model
+      .find(filter)
+      .sort({ _id: -1 })
+      .limit(input.limit + 1)
+      .lean()
+      .exec();
+
+    return buildCursorPage(docs, input.limit, mapProductToDto);
   }
 
   async claimRefreshLease(

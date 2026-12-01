@@ -17,6 +17,7 @@ import {
   CursorPaginationQuerySchema,
   createCursorPaginatedSchema,
 } from "../pagination.dto.js"
+import { VariantPriceSummarySchema } from "../prices/prices.dto.js"
 import {
   CountryCodeSchema,
   CurrencyCodeSchema,
@@ -238,7 +239,6 @@ export const ProductIdentifierSchema = z.object({
 export type ProductIdentifierDto = z.infer<typeof ProductIdentifierSchema>
 
 // ── Request & Response Envelopes ─────────────────────────────
-
 export const CreateBrandSchema = z.object({
   name: z.string().trim().min(1).max(120),
   slug: SlugSchema,
@@ -398,7 +398,6 @@ export const ProductReadResponseSchema = z.union([
 export type ProductReadResponseDto = z.infer<typeof ProductReadResponseSchema>
 
 // ── Query & Paginated List Schemas ───────────────────────────
-
 export const ListBrandsQuerySchema = CursorPaginationQuerySchema.extend({
   prefix: z.string().trim().min(1).max(40).optional(),
 })
@@ -456,7 +455,9 @@ export const ResolveProductResponseSchema = z.object({
   jobId: ObjectIdStringSchema.optional(),
   candidates: z.array(ObjectIdStringSchema).max(10).default([]),
 })
-export type ResolveProductResponseDto = z.infer<typeof ResolveProductResponseSchema>
+export type ResolveProductResponseDto = z.infer<
+  typeof ResolveProductResponseSchema
+>
 
 export const ProductRefreshResponseSchema = z.object({
   productId: ObjectIdStringSchema,
@@ -464,4 +465,78 @@ export const ProductRefreshResponseSchema = z.object({
   lockedUntil: IsoDateTimeSchema,
   jobId: ObjectIdStringSchema.optional(),
 })
-export type ProductRefreshResponseDto = z.infer<typeof ProductRefreshResponseSchema>
+export type ProductRefreshResponseDto = z.infer<
+  typeof ProductRefreshResponseSchema
+>
+
+// ── Search & Compare Schemas ─────────────────────────────────
+export const SearchProductsQuerySchema = CursorPaginationQuerySchema.extend({
+  q: z.string().trim().min(1).max(200).optional(),
+  category: z.string().trim().min(1).max(120).optional(),
+  brand: z.string().trim().min(1).max(120).optional(),
+  country: CountryCodeSchema.default("BD"),
+  currency: CurrencyCodeSchema.default("BDT"),
+})
+export type SearchProductsQueryDto = z.infer<typeof SearchProductsQuerySchema>
+
+export const SearchProductsResponseSchema = createCursorPaginatedSchema(
+  ProductSchema
+).extend({
+  brands: z.array(BrandSchema).max(50).default([]),
+  categories: z.array(CategorySchema).max(50).default([]),
+})
+export type SearchProductsResponseDto = z.infer<
+  typeof SearchProductsResponseSchema
+>
+
+export const CompareQuerySchema = z.object({
+  variantIds: z
+    .string()
+    .trim()
+    .min(1)
+    .transform((raw) =>
+      raw
+        .split(",")
+        .map((id) => id.trim())
+        .filter((id) => id.length > 0)
+    )
+    .pipe(z.array(ObjectIdStringSchema).min(1).max(3)),
+  country: CountryCodeSchema.default("BD"),
+  currency: CurrencyCodeSchema.default("BDT"),
+})
+export type CompareQueryDto = z.infer<typeof CompareQuerySchema>
+
+export const CompareVariantItemSchema = z.object({
+  product: ProductSchema,
+  variant: ProductVariantSchema,
+  brand: BrandSchema.nullable(),
+  category: CategorySchema.nullable(),
+  specs: z.array(ResolvedSpecSchema).max(100),
+  priceSummary: VariantPriceSummarySchema.nullable(),
+})
+export type CompareVariantItemDto = z.infer<typeof CompareVariantItemSchema>
+
+export const CompareSpecCellSchema = z.object({
+  variantId: ObjectIdStringSchema,
+  spec: ResolvedSpecSchema.nullable(),
+})
+export type CompareSpecCellDto = z.infer<typeof CompareSpecCellSchema>
+
+export const CompareSpecRowSchema = z.object({
+  key: z.string().min(1),
+  label: z.string().min(1),
+  group: z.string().min(1),
+  unit: z.string().optional(),
+  direction: SpecDirectionSchema,
+  hasDifference: z.boolean(),
+  cells: z.array(CompareSpecCellSchema).max(3),
+})
+export type CompareSpecRowDto = z.infer<typeof CompareSpecRowSchema>
+
+export const CompareResponseSchema = z.object({
+  country: CountryCodeSchema,
+  currency: CurrencyCodeSchema,
+  items: z.array(CompareVariantItemSchema).max(3),
+  specRows: z.array(CompareSpecRowSchema).max(100),
+})
+export type CompareResponseDto = z.infer<typeof CompareResponseSchema>

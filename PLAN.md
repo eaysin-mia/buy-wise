@@ -85,20 +85,20 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 
 ## Phase 4: Frontend Application (`apps/web`)
 
-- [ ] Configure `proxy.ts`, `lib/api-server.ts`, and `lib/api-client.ts` to communicate with `apps/api` (`API_URL` / `/api/*` and `/v1/*` rewrites).
-- [ ] Build UI components in `apps/web/components/` and `apps/web/features/`:
-  - [ ] `<Money />`, `<FreshnessStamp />`, `<PriceStatusBadge />`, `<PriceBlock />`.
-  - [ ] `<SpecConflict />`, `<ClaimKindBadge />`, `<EvidenceChip />`, `<UnverifiedNote />`.
-  - [ ] `<PriceHistoryChart />` (Recharts, range switcher, gap handling).
-  - [ ] `<SellerTable />` with `<ListingFlag />` badges and affiliate disclosure.
-  - [ ] `<ResearchProgress />` polling `GET /v1/research/:id` every 2 s.
-  - [ ] `<ResearchComposer />` with leading `@` product/variant mentions and `/` slash actions.
-  - [ ] `<ReportView />`, `<VerdictBanner />`, `<FitCard />`.
-  - [ ] `<AlternativeCard />`, `<IssueCard />`, `<ReviewThemeBar />`.
-- [ ] Build Search & Query input view (natural language + category filtering).
-- [ ] Build Product Research Report page (answer order per DESIGN.md §2).
-- [ ] Build Comparison grid (`/compare`, up to 3 variants).
-- [ ] Build Conversational follow-up chat panel for active research sessions.
+- [x] Configure `proxy.ts`, `lib/api-server.ts`, and `lib/api-client.ts` to communicate with `apps/api` (`API_URL` / `/api/*` and `/v1/*` rewrites).
+- [x] Build UI components in `apps/web/components/` and `apps/web/features/`:
+  - [x] `<Money />`, `<FreshnessStamp />`, `<PriceStatusBadge />`, `<PriceBlock />`.
+  - [x] `<SpecConflict />`, `<ClaimKindBadge />`, `<EvidenceChip />`, `<UnverifiedNote />`.
+  - [x] `<PriceHistoryChart />` (Recharts, range switcher, gap handling).
+  - [x] `<SellerTable />` with `<ListingFlag />` badges and affiliate disclosure.
+  - [x] `<ResearchProgress />` polling `GET /v1/research/:id` every 2 s.
+  - [x] `<ResearchComposer />` with leading `@` product/variant mentions and `/` slash actions.
+  - [x] `<ReportView />`, `<VerdictBanner />`, `<FitCard />`.
+  - [ ] `<AlternativeCard />`, `<IssueCard />`, `<ReviewThemeBar />` *(Phase 2 modules deferred)*.
+- [x] Build Search & Query input view (natural language + category filtering).
+- [x] Build Product Research Report page (answer order per DESIGN.md §2).
+- [x] Build Comparison grid (`/compare`, up to 3 variants).
+- [x] Build Conversational follow-up chat panel for active research sessions.
 
 ---
 

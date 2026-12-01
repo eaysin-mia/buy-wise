@@ -7,6 +7,7 @@ import { InfraModule } from '#infra/infra.module.js';
 import { AdminModule } from '#modules/admin/admin.module.js';
 import { AiModule } from '#modules/ai/ai.module.js';
 import { CatalogModule } from '#modules/catalog/catalog.module.js';
+import { CompareModule } from '#modules/compare/compare.module.js';
 import { EvidenceModule } from '#modules/evidence/evidence.module.js';
 import { IngestionModule } from '#modules/ingestion/ingestion.module.js';
 import { ListingsModule } from '#modules/listings/listings.module.js';
@@ -61,6 +62,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     IngestionModule,
     EvidenceModule,
     PricesModule,
+    CompareModule,
     ListingsModule,
     MatchingModule,
     ResearchModule,

@@ -175,7 +175,8 @@ buy-wise/
 | Module      | Status      | Owns Collections                                                                        | Responsibility                                                                                                       |
 | :---------- | :---------- | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- |
 | `infra`     | Implemented | Better Auth (`user`, `session`, `account`, `verification`, `rateLimit`) + `apiRateLimit` | `InfraModule`: single-pool `AUTH_INSTANCE`, `AuthGuard`/`RolesGuard`/`RateLimitGuard`/`InternalSecretGuard`, `TransactionService` (`TransactionContext`), `AppDomainError`/`HttpExceptionFilter`, `requestIdMiddleware`, `SafeFetcher`, `configureApp()`. |
-| `catalog`   | Implemented | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier` | `CatalogService` + `MergeCatalogUseCase`: CRUD, variant relations, category hierarchies, product/variant merges, refresh lease claiming, spec snapshots. |
+| `catalog`   | Implemented | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier` | `CatalogService` + `MergeCatalogUseCase`: CRUD, `/v1/search`, variant relations, category hierarchies, product/variant merges, refresh lease claiming, spec snapshots. |
+| `compare`   | Implemented | _None (reads via `catalog`/`evidence`/`prices`)_                                         | `CompareService` (`/v1/compare`): transparent merged-entity resolution and side-by-side variant spec/price comparison.                               |
 | `admin`     | Implemented | `adminAuditLog`                                                                         | `AdminAuditLogService` and `GET /v1/admin/audit`.                                                                   |
 | `ai`        | Implemented | `embedding`                                                                             | `LlmPort` (`GeminiProvider`, `OpenAiCompatibleProvider`), 5 prompt files, pure `evidence-gate.rules.ts`, `LlmRouterService`, `AiService`. |
 | `ingestion` | Implemented | `source`, `ingestionRun` _(30d TTL)_, `job` _(30d TTL)_                                  | `SearchPort` (`TavilySearchProvider`), pure `jsonld-product.parser.ts` + `source.rules.ts`, `SourcesService`, `JobQueueService` (`@buywise/dtos/sources`). |
@@ -203,6 +204,7 @@ SystemModule ──┬──▶ ResearchModule ──┬──▶ MatchingModule
                │                     │                     └──▶ IngestionModule ──────────────────────────────────────────────────────────┤
                │                     └──▶ (Listings / Prices / Evidence / Catalog / Ingestion) ───────────────────────────────────────────┤
                └──▶ (MatchingModule / ListingsModule / IngestionModule) ──────────────────────────────────────────────────────────────────┘
+CompareModule  ────▶ (CatalogModule / EvidenceModule / PricesModule / InfraModule)
 ```
 
 All cross-module edges flow strictly downward (acyclic DAG) and import exported `application/` facades or Ports only. Circular imports and `forwardRef()` are forbidden.
