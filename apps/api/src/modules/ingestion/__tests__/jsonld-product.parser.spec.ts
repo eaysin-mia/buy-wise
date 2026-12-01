@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   computeContentHash,
   parseJsonLdProductPage,
-} from '../parsers/jsonld-product.parser.js';
+} from '../domain/jsonld-product.parser.js';
 
 const SOURCE_ID = '65f1a2b3c4d5e6f7a8b9c011';
 

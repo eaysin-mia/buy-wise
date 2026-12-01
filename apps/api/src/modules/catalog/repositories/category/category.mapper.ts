@@ -1,7 +1,10 @@
 import type { CategoryDto } from '@buywise/dtos/catalog';
-import type { CategoryHydratedDocument } from './category.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { CategoryDocument } from './category.schema.js';
 
-export function mapCategoryToDto(doc: CategoryHydratedDocument): CategoryDto {
+export function mapCategoryToDto(
+  doc: MappableDocument<CategoryDocument>,
+): CategoryDto {
   return {
     id: doc._id.toHexString(),
     name: doc.name,

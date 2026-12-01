@@ -6,19 +6,15 @@ import type {
   ResolvedSpecDto,
   UpdateProductDto,
 } from '@buywise/dtos/catalog';
-import {
-  type ClientSession,
-  type FilterQuery,
-  type Model,
-  Types,
-} from 'mongoose';
+import { type Model, type QueryFilter, Types } from 'mongoose';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
-import { ProductSlugConflictError } from '#modules/catalog/catalog.errors.js';
-import { mapProductToDto } from './product.mapper.js';
 import {
-  ProductDocument,
-  type ProductHydratedDocument,
-} from './product.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { ProductSlugConflictError } from '../../domain/catalog.errors.js';
+import { mapProductToDto } from './product.mapper.js';
+import { ProductDocument } from './product.schema.js';
 import {
   toImagePersistence,
   toResolvedSpecPersistence,
@@ -28,7 +24,7 @@ import {
 export class ProductRepository {
   constructor(
     @InjectModel(ProductDocument.name)
-    private readonly model: Model<ProductHydratedDocument>,
+    private readonly model: Model<ProductDocument>,
   ) {}
 
   nextId(): string {
@@ -37,21 +33,22 @@ export class ProductRepository {
 
   async findById(
     id: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
     const doc = await this.model
       .findById(new Types.ObjectId(id))
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapProductToDto(doc) : null;
   }
 
   async findByIdOrSlug(
     idOrSlug: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductDto | null> {
     const query = Types.ObjectId.isValid(idOrSlug)
       ? { $or: [{ _id: new Types.ObjectId(idOrSlug) }, { slug: idOrSlug }] }
@@ -59,7 +56,8 @@ export class ProductRepository {
 
     const doc = await this.model
       .findOne(query)
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapProductToDto(doc) : null;
   }
@@ -72,8 +70,9 @@ export class ProductRepository {
       defaultVariantId: string;
       variantCount: number;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductDto> {
+    const session = TransactionService.unwrapSession(tx);
     try {
       const [doc] = await this.model.create(
         [
@@ -131,11 +130,12 @@ export class ProductRepository {
       searchText?: string;
       defaultVariantId?: string;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
+    const session = TransactionService.unwrapSession(tx);
     const $set: Record<string, unknown> = {};
     if (patch.defaultVariantId !== undefined) {
       $set.defaultVariantId = new Types.ObjectId(patch.defaultVariantId);
@@ -198,8 +198,13 @@ export class ProductRepository {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $set },
-        { returnDocument: 'after', session: session ?? null },
+        {
+          returnDocument: 'after',
+          runValidators: true,
+          session: session ?? null,
+        },
       )
+      .lean()
       .exec();
     return doc ? mapProductToDto(doc) : null;
   }
@@ -207,8 +212,9 @@ export class ProductRepository {
   async incrementVariantCount(
     id: string,
     delta: number,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<void> {
+    const session = TransactionService.unwrapSession(tx);
     await this.model
       .updateOne(
         { _id: new Types.ObjectId(id) },
@@ -221,11 +227,12 @@ export class ProductRepository {
   async updateResolvedSpecs(
     id: string,
     specs: ResolvedSpecDto[],
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
+    const session = TransactionService.unwrapSession(tx);
     const doc = await this.model
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
@@ -244,10 +251,11 @@ export class ProductRepository {
   async setMerged(
     sourceId: string,
     intoId: string,
-    session: ClientSession,
-  ): Promise<ProductDto | null> {
-    const doc = await this.model
-      .findOneAndUpdate(
+    tx: TransactionContext,
+  ): Promise<void> {
+    const session = TransactionService.unwrapSession(tx);
+    await this.model
+      .updateOne(
         { _id: new Types.ObjectId(sourceId) },
         {
           $set: {
@@ -255,10 +263,9 @@ export class ProductRepository {
             mergedIntoId: new Types.ObjectId(intoId),
           },
         },
-        { returnDocument: 'after', session },
+        { session },
       )
       .exec();
-    return doc ? mapProductToDto(doc) : null;
   }
 
   async searchActiveCandidates(
@@ -281,7 +288,7 @@ export class ProductRepository {
       return { searchText: new RegExp(tokEscaped, 'i') };
     });
 
-    const orClauses: FilterQuery<ProductHydratedDocument>[] = [
+    const orClauses: QueryFilter<ProductDocument>[] = [
       { modelNumber: exactRegex },
       { normalizedName: exactRegex },
       { searchText: exactRegex },
@@ -292,11 +299,11 @@ export class ProductRepository {
       orClauses.push(tokenFilters[0]);
     }
 
-    const filter: FilterQuery<ProductHydratedDocument> = {
+    const filter: QueryFilter<ProductDocument> = {
       status: { $ne: 'MERGED' },
       $or: orClauses,
     };
-    const docs = await this.model.find(filter).limit(limit).exec();
+    const docs = await this.model.find(filter).limit(limit).lean().exec();
     return docs.map(mapProductToDto);
   }
 

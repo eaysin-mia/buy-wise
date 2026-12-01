@@ -3,8 +3,6 @@ import { z } from "zod"
 import {
   AvailabilitySchema,
   ConditionSchema,
-  CountryCodeSchema,
-  CurrencyCodeSchema,
   FlagSeveritySchema,
   ListingFlagSchema,
   ListingStatusSchema,
@@ -16,7 +14,13 @@ import {
   WarrantyProviderSchema,
 } from "../enums.js"
 import { createCursorPaginatedSchema, CursorPaginationQuerySchema } from "../pagination.dto.js"
-import { IsoDateTimeSchema, ObjectIdStringSchema, SlugSchema } from "../primitives.js"
+import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  IsoDateTimeSchema,
+  ObjectIdStringSchema,
+  SlugSchema,
+} from "../primitives.js"
 
 export const SellerTrustSchema = z.object({
   rating: z.number().min(0).max(5).optional(),

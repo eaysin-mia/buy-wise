@@ -1,8 +1,6 @@
 import { z } from "zod"
 
 import {
-  CountryCodeSchema,
-  CurrencyCodeSchema,
   EvidenceSubjectSchema,
   ImageRightsSchema,
   IngestionErrorCodeSchema,
@@ -21,7 +19,13 @@ import {
   IdentifierTypeSchema,
 } from "../enums.js"
 import { createCursorPaginatedSchema, CursorPaginationQuerySchema } from "../pagination.dto.js"
-import { IsoDateTimeSchema, ObjectIdStringSchema, SlugSchema } from "../primitives.js"
+import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  IsoDateTimeSchema,
+  ObjectIdStringSchema,
+  SlugSchema,
+} from "../primitives.js"
 
 export const SourcePolicySchema = z.object({
   respectsRobotsTxt: z.boolean().default(true),

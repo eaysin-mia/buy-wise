@@ -8,9 +8,9 @@ import {
 import { Public } from '#infra/auth/auth.decorators.js';
 import { InternalSecretGuard } from '#infra/auth/internal-secret.guard.js';
 import { SkipRateLimit } from '#infra/rate-limit/rate-limit.decorators.js';
-import { JobRepository } from '#modules/ingestion/repositories/job/job.repository.js';
-import { ListingsDomain } from '#modules/listings/domain/listings.domain.js';
-import { MatchingDomain } from '#modules/matching/domain/matching.domain.js';
+import { JobQueueService } from '#modules/ingestion/application/job-queue.service.js';
+import { ListingsService } from '#modules/listings/application/listings.service.js';
+import { RefreshProductUseCase } from '#modules/matching/application/refresh-product.use-case.js';
 
 const TICK_BUDGET_MS = 35_000;
 
@@ -20,9 +20,9 @@ const TICK_BUDGET_MS = 35_000;
 @UseGuards(InternalSecretGuard)
 export class InternalJobsController {
   constructor(
-    private readonly listingsDomain: ListingsDomain,
-    private readonly matchingDomain: MatchingDomain,
-    private readonly jobs: JobRepository,
+    private readonly listingsService: ListingsService,
+    private readonly refreshProductUseCase: RefreshProductUseCase,
+    private readonly jobs: JobQueueService,
   ) {}
 
   @Post('tick')
@@ -48,9 +48,9 @@ export class InternalJobsController {
 
       try {
         if (job.type === 'ROLLUP_PRICES') {
-          await this.listingsDomain.runDailyPriceRollup();
+          await this.listingsService.runDailyPriceRollup();
         } else if (job.type === 'REFRESH_LISTING') {
-          await this.matchingDomain.executeQueuedJob(job);
+          await this.refreshProductUseCase.executeQueuedJob(job);
         }
         await this.jobs.complete(job.id);
         processed += 1;
@@ -71,6 +71,6 @@ export class InternalJobsController {
   @Post('daily')
   @HttpCode(HttpStatus.OK)
   runDaily(): Promise<{ variantsProcessed: number }> {
-    return this.listingsDomain.runDailyPriceRollup();
+    return this.listingsService.runDailyPriceRollup();
   }
 }

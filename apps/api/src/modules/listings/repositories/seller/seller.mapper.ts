@@ -1,7 +1,10 @@
 import type { SellerDto } from '@buywise/dtos/listings';
-import type { SellerHydratedDocument } from './seller.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { SellerDocument } from './seller.schema.js';
 
-export function mapSellerToDto(doc: SellerHydratedDocument): SellerDto {
+export function mapSellerToDto(
+  doc: MappableDocument<SellerDocument>,
+): SellerDto {
   return {
     id: doc._id.toHexString(),
     name: doc.name,

@@ -2,9 +2,10 @@ import type {
   PriceWindowStatsDto,
   VariantPriceSummaryDto,
 } from '@buywise/dtos/prices';
+import type { MappableDocument } from '#infra/database/lean-document.js';
 import type {
   PriceWindowStatsSubdocument,
-  VariantPriceSummaryHydratedDocument,
+  VariantPriceSummaryDocument,
 } from './variant-price-summary.schema.js';
 
 function mapWindowStats(win: PriceWindowStatsSubdocument): PriceWindowStatsDto {
@@ -18,7 +19,7 @@ function mapWindowStats(win: PriceWindowStatsSubdocument): PriceWindowStatsDto {
 }
 
 export function mapVariantPriceSummaryToDto(
-  doc: VariantPriceSummaryHydratedDocument,
+  doc: MappableDocument<VariantPriceSummaryDocument>,
 ): VariantPriceSummaryDto {
   return {
     id: doc._id.toHexString(),

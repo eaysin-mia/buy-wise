@@ -16,27 +16,23 @@ import type {
   PaginatedListingsDto,
   ProductListingsQueryDto,
 } from '@buywise/dtos/listings';
-import {
-  type ClientSession,
-  type FilterQuery,
-  type Model,
-  Types,
-} from 'mongoose';
+import { type Model, type QueryFilter, Types } from 'mongoose';
 import {
   buildCursorPage,
   decodeObjectIdCursor,
 } from '#infra/database/cursor-pagination.js';
-import { mapListingToDto } from './listing.mapper.js';
 import {
-  ListingDocument,
-  type ListingHydratedDocument,
-} from './listing.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { mapListingToDto } from './listing.mapper.js';
+import { ListingDocument } from './listing.schema.js';
 
 @Injectable()
 export class ListingRepository {
   constructor(
     @InjectModel(ListingDocument.name)
-    private readonly model: Model<ListingHydratedDocument>,
+    private readonly model: Model<ListingDocument>,
   ) {}
 
   nextId(): string {
@@ -45,14 +41,15 @@ export class ListingRepository {
 
   async findById(
     id: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ListingDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
     const doc = await this.model
       .findById(new Types.ObjectId(id))
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapListingToDto(doc) : null;
   }
@@ -61,7 +58,7 @@ export class ListingRepository {
     productId: string,
     query: ProductListingsQueryDto,
   ): Promise<ListingDto[]> {
-    const filter: FilterQuery<ListingHydratedDocument> = {
+    const filter: QueryFilter<ListingDocument> = {
       productId: new Types.ObjectId(productId),
       status: 'ACTIVE',
     };
@@ -82,7 +79,7 @@ export class ListingRepository {
         ? { 'current.estimatedTotalMinor': 1, 'current.priceMinor': 1 }
         : { 'current.priceMinor': 1 };
 
-    const docs = await this.model.find(filter).sort(sortSpec).exec();
+    const docs = await this.model.find(filter).sort(sortSpec).lean().exec();
     return docs.map(mapListingToDto);
   }
 
@@ -95,6 +92,7 @@ export class ListingRepository {
         'current.priceMinor': { $gt: 0 },
         'current.availability': { $in: ['IN_STOCK', 'LOW_STOCK'] },
       })
+      .lean()
       .exec();
     return docs.map(mapListingToDto);
   }
@@ -102,7 +100,7 @@ export class ListingRepository {
   async listAdminQueue(
     query: AdminListingQueryDto,
   ): Promise<PaginatedListingsDto> {
-    const filter: FilterQuery<ListingHydratedDocument> = {
+    const filter: QueryFilter<ListingDocument> = {
       'match.state': query.matchState,
     };
     if (query.status) {
@@ -119,6 +117,7 @@ export class ListingRepository {
       .find(filter)
       .sort({ _id: -1 })
       .limit(query.limit + 1)
+      .lean()
       .exec();
 
     return buildCursorPage(docs, query.limit, mapListingToDto);
@@ -127,9 +126,10 @@ export class ListingRepository {
   async confirmMatch(
     id: string,
     input: { productId: string; variantId: string; decidedBy: string },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ListingDto | null> {
     if (!Types.ObjectId.isValid(id)) return null;
+    const session = TransactionService.unwrapSession(tx);
     const doc = await this.model
       .findByIdAndUpdate(
         new Types.ObjectId(id),
@@ -153,9 +153,10 @@ export class ListingRepository {
   async rejectMatch(
     id: string,
     input: { decidedBy: string; reason?: string },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ListingDto | null> {
     if (!Types.ObjectId.isValid(id)) return null;
+    const session = TransactionService.unwrapSession(tx);
     const doc = await this.model
       .findByIdAndUpdate(
         new Types.ObjectId(id),
@@ -176,11 +177,12 @@ export class ListingRepository {
 
   async findByListingKey(
     listingKey: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ListingDto | null> {
     const doc = await this.model
       .findOne({ listingKey })
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapListingToDto(doc) : null;
   }
@@ -232,8 +234,9 @@ export class ListingRepository {
       }>;
       observedAtIso: string;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ListingDto> {
+    const session = TransactionService.unwrapSession(tx);
     const now = new Date(input.observedAtIso);
     const nextCheckAt = new Date(now.getTime() + 6 * 60 * 60 * 1000);
     const flags = input.flags.slice(0, 10).map((f) => ({
@@ -335,9 +338,10 @@ export class ListingRepository {
   async setStatus(
     id: string,
     status: ListingStatus,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ListingDto | null> {
     if (!Types.ObjectId.isValid(id)) return null;
+    const session = TransactionService.unwrapSession(tx);
     const doc = await this.model
       .findByIdAndUpdate(
         new Types.ObjectId(id),

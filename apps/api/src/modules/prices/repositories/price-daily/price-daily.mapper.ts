@@ -1,8 +1,9 @@
 import type { PriceDailyDto } from '@buywise/dtos/prices';
-import type { PriceDailyHydratedDocument } from './price-daily.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { PriceDailyDocument } from './price-daily.schema.js';
 
 export function mapPriceDailyToDto(
-  doc: PriceDailyHydratedDocument,
+  doc: MappableDocument<PriceDailyDocument>,
 ): PriceDailyDto {
   return {
     id: doc._id.toHexString(),

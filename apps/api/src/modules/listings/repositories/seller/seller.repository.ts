@@ -1,21 +1,22 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { CreateSellerDto, SellerDto } from '@buywise/dtos/listings';
-import { type ClientSession, type Model, Types } from 'mongoose';
+import { type Model, Types } from 'mongoose';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
-import { normalizeName } from '#modules/catalog/domain/catalog.normalizers.js';
-import { SellerSlugConflictError } from '#modules/listings/listings.errors.js';
-import { mapSellerToDto } from './seller.mapper.js';
 import {
-  SellerDocument,
-  type SellerHydratedDocument,
-} from './seller.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { normalizeName } from '#modules/catalog/domain/catalog.normalizers.js';
+import { SellerSlugConflictError } from '../../domain/listings.errors.js';
+import { mapSellerToDto } from './seller.mapper.js';
+import { SellerDocument } from './seller.schema.js';
 
 @Injectable()
 export class SellerRepository {
   constructor(
     @InjectModel(SellerDocument.name)
-    private readonly model: Model<SellerHydratedDocument>,
+    private readonly model: Model<SellerDocument>,
   ) {}
 
   async findByIds(ids: string[]): Promise<SellerDto[]> {
@@ -23,25 +24,30 @@ export class SellerRepository {
       .filter((id) => Types.ObjectId.isValid(id))
       .map((id) => new Types.ObjectId(id));
     if (objectIds.length === 0) return [];
-    const docs = await this.model.find({ _id: { $in: objectIds } }).exec();
+    const docs = await this.model
+      .find({ _id: { $in: objectIds } })
+      .lean()
+      .exec();
     return docs.map(mapSellerToDto);
   }
 
   async findBySlug(
     slug: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SellerDto | null> {
     const doc = await this.model
       .findOne({ slug })
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapSellerToDto(doc) : null;
   }
 
   async create(
     dto: CreateSellerDto,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SellerDto> {
+    const session = TransactionService.unwrapSession(tx);
     try {
       const [doc] = await this.model.create(
         [
@@ -91,17 +97,17 @@ export class SellerRepository {
 
   async findOrCreateForSource(
     dto: CreateSellerDto,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SellerDto> {
-    const existing = await this.findBySlug(dto.slug, session);
+    const existing = await this.findBySlug(dto.slug, tx);
     if (existing) {
       return existing;
     }
     try {
-      return await this.create(dto, session);
+      return await this.create(dto, tx);
     } catch (err) {
       if (err instanceof SellerSlugConflictError) {
-        const raced = await this.findBySlug(dto.slug, session);
+        const raced = await this.findBySlug(dto.slug, tx);
         if (raced) return raced;
       }
       throw err;

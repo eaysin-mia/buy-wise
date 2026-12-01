@@ -18,7 +18,7 @@ Modular monolith on a zero-cost stack. See also:
 | **Shared UI (`packages/ui`)**     | `@workspace/ui` (shadcn/ui `base-nova` / Base UI, ReUI, Better Auth UI)                                  | Shared UI primitives (`@workspace/ui/components/*`), `cn()` (`@workspace/ui/lib/utils`), and Tailwind v4 theme tokens (`@workspace/ui/globals.css`). |
 | **Backend (`apps/api`)**          | NestJS `12.6.x` (ESM, Express), Mongoose                                                                 | `StandardSchemaValidationPipe` (`@nestjs/common`) with `@buywise/dtos`. Vitest + oxlint.                  |
 | **Shared DTOs (`packages/dtos`)** | `@buywise/dtos` (Zod + `z.infer`)                                                                        | Root primitives (`@buywise/dtos`) + 1-to-1 domain subpaths (`@buywise/dtos/<module>`). Never `class-validator`. |
-| **Database**                      | MongoDB `8.0` (Atlas Free M0) · `mongodb` driver `7.9.x`                                                 | 3-node replica set (`withTransaction()` supported). No Redis, no BullMQ.                                  |
+| **Database**                      | MongoDB `8.0` (Atlas Free M0) · Mongoose `9.13.x` / `mongodb` driver `7.9.x` (single pool)               | 3-node replica set (`withTransaction()` via opaque `TransactionContext`). No Redis, no BullMQ.            |
 | **Auth**                          | Better Auth `1.7.28` + `@better-auth/mongo-adapter`                                                      | Native `toNodeHandler(auth)` mount in NestJS (`admin` + `anonymous` plugins).                             |
 | **AI / Search / Email**           | Gemini API (free tier primary) + OpenAI-compatible fallback, Tavily, Brevo (dev: console logger), Sentry | Provider-abstracted via `LlmPort` / `SearchPort` Port + Adapter pattern.                                  |
 
@@ -34,8 +34,8 @@ Next.js 16 (apps/web)                   Vercel Hobby (pre-revenue) → Pro / Net
   │  rewrites /api/* and /v1/* → API_URL
   ▼
 NestJS 12 (apps/api)                    Google Cloud Run (request-based billing, scale to zero)
-  ├─ Better Auth mounted at /api/auth/*
-  ├─ Modules at /v1/* (controller → domain → repositories)
+  ├─ Better Auth + global middleware mounted via configureApp() (/api/auth/* + x-request-id)
+  ├─ Modules at /v1/* (controller → application → pure domain + private repositories)
   ├─ System routes at /system/* & /internal/jobs/*  ◄── Google Cloud Scheduler (3 jobs)
   └─ Providers: Gemini · Fallback LLM · Tavily · Brevo · Sentry
   │
@@ -58,32 +58,27 @@ MongoDB Atlas Free (M0)
 
 ## 3. Better Auth Native Mounting
 
-Mount Better Auth **natively** in `apps/api/src/main.ts`. Do **not** use `@thallesp/nestjs-better-auth` and do **not** use a NestJS `@Controller` for `/api/auth/*` (NestJS body parsing corrupts Better Auth's request stream for OAuth and credential flows).
+Mount Better Auth **natively** inside `configureApp()` (invoked from `apps/api/src/main.ts` and shared with tests). Do **not** use `@thallesp/nestjs-better-auth` and do **not** use a NestJS `@Controller` for `/api/auth/*` (NestJS body parsing corrupts Better Auth's request stream for OAuth and credential flows). Share Mongoose's single underlying `MongoClient` (`getConnectionToken()` -> `connection.getClient()`) with `createAuthInstance(client, env)` inside `InfraModule` rather than opening a second pool.
 
-**Correct pattern (`main.ts`):**
+**Correct lifecycle (`main.ts` -> `configureApp()`):**
 
 ```ts
-import { NestFactory } from "@nestjs/core";
-import express from "express";
-import { toNodeHandler } from "better-auth/node";
-import { auth } from "./auth";
+// main.ts
+const app = await NestFactory.create(AppModule, {
+  bodyParser: false,
+  logger: new ConsoleLogger({ json: isProductionProcessEnv(), redact: [...] }),
+});
+configureApp(app, { webOrigin, auth });
 
-async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bodyParser: false });
-
-  app.enableCors({ origin: process.env.WEB_ORIGIN, credentials: true });
-
-  // Mount Better Auth on the raw Express 5 instance before Nest middleware
-  const server = app.getHttpAdapter().getInstance();
-  server.all("/api/auth/*splat", toNodeHandler(auth)); // Express 5 wildcard syntax
-
-  // Re-enable JSON body parsing for all other NestJS routes
-  app.use(express.json());
-  app.use(express.urlencoded({ extended: true }));
-
-  await app.listen(process.env.PORT ?? 3000);
-}
+// configure-app.ts
+// 1. CORS (WEB_ORIGIN, credentials: true), trust proxy, extended query parser, helmet(), requestIdMiddleware
+// 2. Mount Better Auth on raw Express 5 BEFORE JSON parsing:
+server.all('/api/auth/*splat', toNodeHandler(auth));
+// 3. Re-enable express.json({ limit: '1mb' }) & express.urlencoded({ extended: true }) for Nest routes
+// 4. Global StandardSchemaValidationPipe, timeouts (30s/65s/66s), enableShutdownHooks()
 ```
+
+`AuthSessionSchema` (`@buywise/dtos/auth`) accepts `z.union([z.string(), z.date()])` for `expiresAt` and `banExpires` because server-side `AuthGuard` validates Better Auth's in-process `Date` values directly while `apps/web` receives ISO datetime strings over HTTP JSON.
 
 - Implement lightweight `AuthGuard` + `@Session()`, `@Public()`, `@OptionalAuth()`, and `@Roles()` decorators in `infra/auth/` calling `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })`, bypassing `cookieCache` (`disableCookieCache: true`) whenever `@Roles(...)` metadata is present so role changes/bans take effect immediately, and rejecting active `banned` accounts with `403 Forbidden`.
 - Configure Better Auth (`better-auth/plugins/admin`, `better-auth/plugins/admin/access`, `better-auth/plugins/anonymous`) with explicit roles (`user`, `editor`, `admin`), `anonymous({ emailDomainName: 'anonymous.buywise.invalid' })`, `cookieCache` (`maxAge: 60s`), `rateLimit.customRules`, `emailVerification` (`sendOnSignUp`, `sendOnSignIn`, `autoSignInAfterVerification`), `useSecureCookies` in production, and derived `AppRole = UserRole` (`@buywise/dtos`) in `apps/web/features/auth/rbac.ts`.
@@ -129,70 +124,67 @@ buy-wise/
 │  └─ api/
 │     └─ src/
 │        ├── modules/<module>/
-│        │   ├── <module>.module.ts       # @Module wiring + NestModule.configure() if middleware needed
-│        │   ├── <module>.controller.ts   # HTTP transport: guards, StandardSchemaValidationPipe, calls domain/
-│        │   ├── <module>.errors.ts       # Typed domain errors & @buywise/dtos error codes
-│        │   ├── <module>.middleware.ts   # Optional module-specific middleware
-│        │   ├── domain/                  # Business rules, state checks, permissions, transactions
-│        │   │   └── <module>.domain.ts   # Split into focused files when >200–250 lines
-│        │   └── repositories/            # MongoDB persistence & DTO mapping
-│        │       ├── <module>.schema.ts   # Mongoose schema, compound/TTL indexes
-│        │       ├── <module>.mapper.ts   # Raw BSON / ObjectId / Date -> plain DTO (@buywise/dtos)
-│        │       └── <module>.repository.ts # Queries, aggregations, atomic ops, ClientSession support
-│        ├── infra/                       # Global DB connection, withTransaction(), AuthGuard,
-│        │                                # RolesGuard, InternalSecretGuard, SafeFetcher, exception filter, env
+│        │   ├── <module>.module.ts       # @Module wiring; exports application/ & ports ONLY (never repositories, never @Global)
+│        │   ├── <module>.controller.ts   # Thin HTTP transport: guards, StandardSchemaValidationPipe, calls application/ only
+│        │   ├── application/             # @Injectable() orchestrators (<module>.service.ts / focused *.use-case.ts) + TransactionContext
+│        │   ├── domain/                  # 100% pure rules, normalizers, parsers, AppDomainError subclasses (zero Nest/Mongoose)
+│        │   └── repositories/            # Module-private MongoDB schemas, *.mapper.ts (ObjectId/Date -> DTO), *.repository.ts
+│        ├── infra/                       # Shared MongoClient AUTH_INSTANCE, TransactionService, AuthGuard,
+│        │                                # RolesGuard, InternalSecretGuard, SafeFetcher, HttpExceptionFilter, requestIdMiddleware
 │        │   ├── auth/                    # AuthGuard, RolesGuard, InternalSecretGuard, Better Auth instance
-│        │   ├── database/                # TransactionService (withTransaction), cursor-pagination, mongo-errors
-│        │   ├── http/                    # configureApp(), HttpExceptionFilter, parseRetryAfterMs(), stripTrackingParams()
+│        │   ├── database/                # TransactionService (opaque TransactionContext), cursor-pagination, mongo-errors
+│        │   ├── errors/                  # Framework-free AppDomainError & AppErrorKind
+│        │   ├── http/                    # configureApp(), HttpExceptionFilter (requestId + AppErrorKind map), requestIdMiddleware, url-utils
 │        │   ├── rate-limit/              # RateLimitGuard, RateLimitService (apiRateLimit TTL), RateLimitBucketSchema, @RateLimit/@SkipRateLimit
 │        │   ├── env.ts                   # Zod apiEnvSchema + validateEnv() / apiEnvFromConfig()
-│        │   ├── infra.module.ts          # Shared infra module — imported explicitly by feature modules (forRoot sits in AppModule)
+│        │   ├── infra.module.ts          # Leaf infra module — imported explicitly by feature modules (forRoot sits in AppModule)
 │        │   ├── infra.errors.ts          # SafeFetchBlockedError, SafeFetchRateLimitError, RateLimitExceededError
 │        │   └── safe-fetcher.service.ts  # SSRF guard: allowlist, IP/DNS private-IP block, robots.txt cache, per-domain rate limit, timeout, streaming 2 MB cap
-│        ├── system/                      # HealthController (/health, shutdown-aware /ready) & InternalJobsController (/internal/jobs/tick & /daily implemented; weekly planned)
-│        ├── seed/                        # Reproducible JSON fixtures (Smartphones, Laptops, TWS/Audio)
+│        ├── system/                      # HealthController (/health, shutdown-aware /ready) & InternalJobsController (application/ facades only)
+│        ├── seed/                        # Isolated SeedModule (no ObserveModule/HTTP) + reproducible JSON fixtures
 │        ├── app.module.ts
 │        └── main.ts
 ├─ packages/
-│  ├─ dtos/
+│  ├─ dtos/                              # Compiled leaf package: explicit "exports" ("types": ./src/*.ts, "default": ./dist/*.js)
 │  │  └─ src/
-│  │     ├── index.ts, enums.ts, error-codes.ts, money.dto.ts, pagination.dto.ts
-│  │     └── <module>/                    # <module>.dto.ts, index.ts (1-to-1 with backend modules)
-│  ├─ ui/                                 # @workspace/ui: shadcn/ui (base-nova/Base UI), ReUI, Better Auth UI, globals.css theme tokens
-│  └─ typescript-config/                  # Shared tsconfig bases
+│  │     ├── index.ts, primitives.ts, enums.ts, error-codes.ts, money.dto.ts, pagination.dto.ts
+│  │     └── <subpath>/                  # admin, ai, auth, catalog, evidence, listings, matching, prices, research, sources
+│  ├─ ui/                                # @workspace/ui: shadcn/ui (base-nova/Base UI), ReUI, Better Auth UI, globals.css theme tokens
+│  └─ typescript-config/                 # Shared tsconfig bases
 └─ docs/
 ```
 
-### Layer & Boundary Rules
+### Layer, Type Placement & Boundary Rules
 
 - **Keep it lean:** No speculative folders, empty directories, abstract base repositories, or in-process event buses unless required.
-- **`packages/dtos` (`@buywise/dtos`):** Zod schemas + `z.infer` types, enums, error codes with subpath exports (`@buywise/dtos/<module>`). **Forbidden:** Mongoose/MongoDB models, `ObjectId`, NestJS/Next.js imports, secrets, or business logic.
-- **`packages/ui` (`@workspace/ui`):** Shared shadcn/ui (`base-nova` / Base UI), ReUI, Better Auth UI, and chat primitives plus Tailwind v4 CSS variables in `src/styles/globals.css`. Theme updates from shadcn theme generator (`pnpm dlx shadcn@latest apply <code> --only theme,font`) target `packages/ui`. **Forbidden:** App-specific business logic, API calls, or Mongoose/NestJS imports.
-- **`apps/web`:**
-  - `constants/api-routes.ts` and `constants/app-routes.ts` are the single source of truth for all backend endpoints and frontend routes—never hardcode raw path strings in `proxy.ts`, `api-server.ts`, `api-client.ts`, `<Link>`, `redirect()`, or hooks.
-  - **Forbidden:** Mongoose models, direct MongoDB connections, or backend domain/transaction logic.
-- **`apps/api`:**
-  - `*.controller.ts`: Thin HTTP transport only; zero business rules or DB calls. Declare static routes before `:id` routes; set explicit `@HttpCode(200)` on action `POST`s, `@HttpCode(202)` on async jobs, and `@HttpCode(204)` on `DELETE`.
-  - `domain/*.domain.ts`: Pure business logic, permissions, and short `withTransaction()` orchestration (never `await` LLM/HTTP/email calls inside a transaction); never import HTTP `req`/`res` or Next.js.
-  - `repositories/`: Owns Mongoose schemas, atomic owner-scoped queries (`findOneAndUpdate({ _id, userId }, ...)` — never read-then-`save()`, catch Mongo `11000` instead of pre-checking uniqueness), `ClientSession` propagation, and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.
-  - **NestJS 12 ESM & DI rules:** Relative imports end in `.js`; never `import type` injected classes (only `import type` plain types like Express `Request`/`Response`); never use `Scope.REQUEST` (use `@Session()` or `AsyncLocalStorage`).
-  - **Global infra & production setup:** `InfraModule` registers `AuthGuard`, `RolesGuard`, `RateLimitGuard`, and `HttpExceptionFilter` via `APP_GUARD` / `APP_FILTER` with `useExisting` (test-overridable), and exports `InternalSecretGuard` (applied on `system/internal-jobs.controller.ts` using `crypto.timingSafeEqual` against `INTERNAL_JOB_SECRET`). `StandardSchemaValidationPipe` is attached globally in `configureApp(app)` alongside `query parser = extended`, `enableCors`, `trust proxy`, `helmet`, `keepAliveTimeout = 65_000`, `headersTimeout = 66_000`, and `enableShutdownHooks()`. Validate env at boot with `ConfigModule.forRoot({ isGlobal: true, validate: validateEnv })` + `forRootAsync`, and use `ConsoleLogger({ json: isProductionProcessEnv(), redact })`.
-  - **Module-to-module:** Inject exported `domain/` providers directly; never create circular imports (`A <-> B`) and never mark feature modules `@Global()`. Trigger async side effects via the `job` queue rather than blocking transactions.
+- **Type Placement & `@buywise/dtos` Lifecycle:**
+  - `packages/dtos/package.json` exposes explicit entries in `"exports"` (`"types": "./src/*.ts"`, `"default": "./dist/*.js"`, never a `"./*"` wildcard), and `turbo.json` specifies `"typecheck": { "dependsOn": ["^build"] }`.
+  - Root `@buywise/dtos` exports only cross-cutting primitives (`SlugSchema`, `ObjectIdStringSchema`, `IsoDateTimeSchema`, `CountryCodeSchema`, `CurrencyCodeSchema`), money helpers, cursor pagination (`CursorPaginationQuerySchema`, `createCursorPaginatedSchema`), `ErrorCode`, and cross-module enums. Feature schemas live under explicit subpaths (`modules/ingestion` maps to `@buywise/dtos/sources`; all other backend modules map 1-to-1).
+  - Internal backend types (`TransactionContext`, `LlmPort`, `SearchPort`) belong in `apps/api/src/{infra,modules/<m>}/`; Mongoose types belong strictly inside `repositories/`. Frontend component props live beside components (`packages/ui/src/`, `apps/web/{components,features}/`); never create unvalidated duplicate API interfaces in `apps/web/types/`.
+- **`packages/ui` (`@workspace/ui`):** Shared shadcn/ui (`base-nova` / Base UI), ReUI, Better Auth UI, and Tailwind v4 CSS tokens in `src/styles/globals.css`. Pure presentational leaf — **forbidden:** `next/*`, `apps/*`, `@buywise/dtos`, API calls, or Mongoose/NestJS imports.
+- **`apps/web`:** Vertical feature slices (`constants/api-routes.ts` & `app-routes.ts` → `lib/{api-client,api-server,auth-client,env}` → `features/<m>/lib/api.ts` → `features/<m>/hooks/{queries,mutations}.ts` → components/`app/`). **Forbidden:** hardcoded `/v1/*` strings, manual `useQuery<T>`/`useMutation<T>` generics, `process.env` outside `lib/env.ts` & `next.config.ts`, Mongoose, or NestJS imports.
+- **`apps/api` 4-Layer Architecture (`controller → application/ → pure domain/ + private repositories/`):**
+  - `*.controller.ts`: Thin HTTP transport only; calls own `application/` service/use-case. Declare static routes before `:id`; set explicit `@HttpCode()`.
+  - `application/<m>.service.ts` & `*.use-case.ts`: `@Injectable()` orchestration combining `repositories/`, pure `domain/`, other modules' exported `application/` facades, external Ports, and short `tx.withTransaction((tx) => ...)` using opaque `TransactionContext` (never `await` external HTTP/LLM calls inside transactions, never nest transactions).
+  - `domain/`: 100% pure TypeScript (`*.rules.ts`, `*.normalizers.ts`, `*.parser.ts`, `*.errors.ts`, `price-analytics.ts`, `spec-resolver.ts`, `AppDomainError` with `AppErrorKind`). Zero `@nestjs/*`, `mongoose`, `express`, `fetch`, `TransactionService`, `SafeFetcher`, `RateLimitService`, or `repositories/`.
+  - `repositories/`: Module-private Mongoose schemas, atomic owner-scoped `findOneAndUpdate`, Mongo `11000` handling, `TransactionService.unwrapSession(tx)`, and `*.mapper.ts` (`ObjectId`/`Date` → DTO). **Never** exported from `@Module`.
+  - **NestJS 12 ESM, DI & Lifecycle rules:** Relative imports end in `.js`; never `import type` injected classes; never use `Scope.REQUEST` (`@Session()` instead); never add `@Global()` or `forwardRef()` or `modules/*/index.ts` barrels; use `APP_GUARD`/`APP_FILTER` with `useExisting`; `requestIdMiddleware` generates/validates `x-request-id` and `HttpExceptionFilter` maps `AppErrorKind` + logs `500`s with `requestId`. Enforced in `apps/api/src/__tests__/architecture-boundaries.spec.ts`.
 
 ### `apps/api` Modules
 
 | Module      | Status      | Owns Collections                                                                        | Responsibility                                                                                                       |
 | :---------- | :---------- | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- |
-| `infra`     | Implemented | Better Auth (`user`, `session`, `account`, `verification`, `rateLimit`) + `apiRateLimit` | `InfraModule`: Better Auth mount/guards, `RateLimitGuard`, `InternalSecretGuard`, `TransactionService`, `SafeFetcher` (`robots.txt` + rate limit), env/HTTP. |
-| `catalog`   | Implemented | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier` | Catalog CRUD, variant relations, category hierarchies, product/variant merges, refresh lease claiming, spec snapshots. |
-| `admin`     | Implemented | `adminAuditLog`                                                                         | Editor/admin audit logging (`AdminAuditLogService`) and `GET /v1/admin/audit`.                                       |
-| `ai`        | Implemented | `embedding`                                                                             | `LlmPort` (`GeminiProvider`, `OpenAiCompatibleProvider`), 5 prompt files, `EvidenceGateService`, `LlmRouterService`. |
-| `ingestion` | Implemented | `source`, `ingestionRun` _(30d TTL)_, `job` _(30d TTL)_                                  | `SearchPort` (`TavilySearchProvider`), `parseJsonLdProductPage`, `JobRepository` (Mongo lease queue), `SourcesDomain`, public & admin routes. |
-| `evidence`  | Implemented | `evidence`                                                                              | `EvidenceDomain` (`dedupeKey` upsert + supersession/reactivation, retraction + audit, `spec-resolver.ts`).           |
-| `prices`    | Implemented | `priceObservation` _(12m TTL)_, `priceDaily`, `variantPriceSummary`                     | `PricesDomain` (write-on-change observations, daily rollups, summary stats) & pure `price-analytics.ts`.             |
-| `listings`  | Implemented | `seller`, `listing`                                                                     | `ListingsDomain` (product offers, `/v1/out/:listingId` 302 redirect, admin review queue, daily price rollup trigger, seller/listing ingestion upsert). |
-| `matching`  | Implemented | _None (writes via `catalog`/`listings`/`prices`/`evidence`)_                            | `MatchingModule`: `matching.rules.ts`, `MatchingDomain` (`resolveProduct`, `refreshProduct`, `executeQueuedJob`), `ProductResolveController`. |
-| `system`    | Implemented | _None_                                                                                  | `SystemModule`: `HealthController` (`/health`, `/ready`) & `InternalJobsController` (`/internal/jobs/tick`, `/internal/jobs/daily`). |
+| `infra`     | Implemented | Better Auth (`user`, `session`, `account`, `verification`, `rateLimit`) + `apiRateLimit` | `InfraModule`: single-pool `AUTH_INSTANCE`, `AuthGuard`/`RolesGuard`/`RateLimitGuard`/`InternalSecretGuard`, `TransactionService` (`TransactionContext`), `AppDomainError`/`HttpExceptionFilter`, `requestIdMiddleware`, `SafeFetcher`, `configureApp()`. |
+| `catalog`   | Implemented | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier` | `CatalogService` + `MergeCatalogUseCase`: CRUD, variant relations, category hierarchies, product/variant merges, refresh lease claiming, spec snapshots. |
+| `admin`     | Implemented | `adminAuditLog`                                                                         | `AdminAuditLogService` and `GET /v1/admin/audit`.                                                                   |
+| `ai`        | Implemented | `embedding`                                                                             | `LlmPort` (`GeminiProvider`, `OpenAiCompatibleProvider`), 5 prompt files, pure `evidence-gate.rules.ts`, `LlmRouterService`, `AiService`. |
+| `ingestion` | Implemented | `source`, `ingestionRun` _(30d TTL)_, `job` _(30d TTL)_                                  | `SearchPort` (`TavilySearchProvider`), pure `jsonld-product.parser.ts` + `source.rules.ts`, `SourcesService`, `JobQueueService` (`@buywise/dtos/sources`). |
+| `evidence`  | Implemented | `evidence`                                                                              | `EvidenceService` (`dedupeKey` upsert + supersession/reactivation, atomic `recordSpecEvidenceBatch`, retraction + audit) & pure `spec-resolver.ts`. |
+| `prices`    | Implemented | `priceObservation` _(12m TTL)_, `priceDaily`, `variantPriceSummary`                     | `PricesService` (write-on-change observations, daily rollups, summary stats) & pure `price-analytics.ts`.           |
+| `listings`  | Implemented | `seller`, `listing`                                                                     | `ListingsService` (product offers, `/v1/out/:listingId` redirect via `outbound-url.rules.ts`, moderation, rollup trigger, seller/listing ingestion facade). |
+| `matching`  | Implemented | _None (writes via `catalog`/`listings`/`prices`/`evidence`)_                            | `EntityMatchingService`, `IngestUrlUseCase` (single atomic tx for seller + listing + price + batch evidence), `ResolveProductUseCase`, `RefreshProductUseCase`, pure `matching.rules.ts` & `matching.errors.ts`. |
+| `system`    | Implemented | _None_                                                                                  | `SystemModule`: `HealthController` (`/health`, `/ready`) & `InternalJobsController` (`/internal/jobs/tick`, `/daily` via `JobQueueService`/`ListingsService`/`RefreshProductUseCase`). |
+| `seed`      | Implemented | _None (CLI context only)_                                                               | Isolated `SeedModule` (no `ObserveModule`/HTTP controllers) seeding fixtures through `CatalogService`.              |
 | `reviews`   | Planned     | `review`, `reviewTheme`                                                                 | Review excerpts, theme tagging.                                                                                      |
 | `community` | Planned     | `communityPost`                                                                         | Phase 2 community posts.                                                                                             |
 | `insights`  | Planned     | `productInsight`, `issueCluster`, `productRelationship`, `ownershipCostItem`, `warrantyTerm` | Derived insights, issues, alternatives, warranty & TCO.                                                         |
@@ -212,7 +204,12 @@ SystemModule ──┬──▶ MatchingModule ──┬──▶ ListingsModule
 AiModule ───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-All cross-module edges flow strictly downward (acyclic DAG). Circular imports between feature modules are forbidden.
+All cross-module edges flow strictly downward (acyclic DAG) and import exported `application/` facades or Ports only. Circular imports and `forwardRef()` are forbidden.
+
+#### Full-App Responsibility, Import Rules & Anti-Architecture Summary
+
+- **Leaf packages:** `@buywise/dtos` (pure Zod + types), `@workspace/ui` (Base UI / styling), `@workspace/typescript-config` have zero dependencies on `apps/*`; `packages/dtos/src` has zero framework/UI/DB dependencies and `packages/ui/src` has zero `@buywise/dtos`, `next/*`, or backend imports.
+- **No `as any` / `as unknown as` casts, zero `Scope.REQUEST`, zero `@Global()` modules, zero `modules/*/index.ts` barrels, zero `process.env` reads outside `apps/api/src/infra/env.ts` & `apps/web/lib/env.ts` (`next.config.ts`).** See `AGENTS.md` §5 for the complete per-layer Allow/Forbid matrix enforced by `apps/api/src/__tests__/architecture-boundaries.spec.ts`.
 
 - **Spec resolution (`evidence/domain/spec-resolver.ts`):** Separates credible (`SOURCE_CLAIM`, `INDEPENDENT_MEASUREMENT`) from weak (`AI_DERIVED`, `USER_OPINION`, `COMMUNITY_OPINION`) evidence into `VERIFIED` (≥2 agreeing sources or manufacturer + measurement), `SINGLE_SOURCE`, `CONFLICTING` (keeps both `claimed` and `measured`), or `UNVERIFIED`, updating `product.specs` / `productVariant.specOverrides`.
 - **Price anomaly detection (`prices/domain/price-analytics.ts`):** Rejects/quarantines `PRICE_PARSE_ANOMALY` (`<= 0`, `< 20%`, or `> 500%` of baseline) with `isOutlier = true` without overwriting `listing.current` until **2-check confirmation** (a subsequent observation within `±2%` clears the flag and promotes the price). Flags `UNUSUALLY_LOW_PRICE` (`< 65%` of baseline) and `UNUSUALLY_HIGH_PRICE` (`> 150%` of baseline) as `WARNING` without marking `isOutlier`. Gates `PriceStatus` to `INSUFFICIENT_DATA` until `historyDays >= 14` and `offerCount >= 2`.

@@ -1,8 +1,9 @@
 import type { SpecDefinitionDto } from '@buywise/dtos/catalog';
-import type { SpecDefinitionHydratedDocument } from './spec-definition.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { SpecDefinitionDocument } from './spec-definition.schema.js';
 
 export function mapSpecDefinitionToDto(
-  doc: SpecDefinitionHydratedDocument,
+  doc: MappableDocument<SpecDefinitionDocument>,
 ): SpecDefinitionDto {
   return {
     id: doc._id.toHexString(),

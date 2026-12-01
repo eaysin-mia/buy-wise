@@ -1,8 +1,9 @@
 import type { BrandDto } from '@buywise/dtos/catalog';
-import type { BrandHydratedDocument } from './brand.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { BrandDocument } from './brand.schema.js';
 import { mapImageToDto } from '../shared.schema.js';
 
-export function mapBrandToDto(doc: BrandHydratedDocument): BrandDto {
+export function mapBrandToDto(doc: MappableDocument<BrandDocument>): BrandDto {
   return {
     id: doc._id.toHexString(),
     name: doc.name,

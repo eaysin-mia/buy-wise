@@ -9,8 +9,8 @@ import type {
 } from '@buywise/dtos/evidence';
 import {
   type ClientSession,
-  type FilterQuery,
   type Model,
+  type QueryFilter,
   Types,
 } from 'mongoose';
 import {
@@ -18,6 +18,10 @@ import {
   decodeObjectIdCursor,
 } from '#infra/database/cursor-pagination.js';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
+import {
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
 import { mapEvidenceToDto } from './evidence.mapper.js';
 import {
   EvidenceDocument,
@@ -41,19 +45,20 @@ export function computeEvidenceDedupeKey(input: CreateEvidenceDto): string {
 export class EvidenceRepository {
   constructor(
     @InjectModel(EvidenceDocument.name)
-    private readonly model: Model<EvidenceHydratedDocument>,
+    private readonly model: Model<EvidenceDocument>,
   ) {}
 
   async findById(
     id: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<EvidenceDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
     const doc = await this.model
       .findById(new Types.ObjectId(id))
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapEvidenceToDto(doc) : null;
   }
@@ -62,7 +67,7 @@ export class EvidenceRepository {
     productId: string,
     query: EvidenceQueryDto,
   ): Promise<PaginatedEvidenceDto> {
-    const filter: FilterQuery<EvidenceHydratedDocument> = {
+    const filter: QueryFilter<EvidenceDocument> = {
       productId: new Types.ObjectId(productId),
       status: 'ACTIVE',
     };
@@ -83,6 +88,7 @@ export class EvidenceRepository {
       .find(filter)
       .sort({ _id: -1 })
       .limit(query.limit + 1)
+      .lean()
       .exec();
 
     return buildCursorPage(docs, query.limit, mapEvidenceToDto);
@@ -91,9 +97,9 @@ export class EvidenceRepository {
   async findActiveSpecsForProduct(
     productId: string,
     variantId?: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<EvidenceDto[]> {
-    const filter: FilterQuery<EvidenceHydratedDocument> = {
+    const filter: QueryFilter<EvidenceDocument> = {
       productId: new Types.ObjectId(productId),
       subject: 'SPECIFICATION',
       status: 'ACTIVE',
@@ -106,16 +112,18 @@ export class EvidenceRepository {
 
     const docs = await this.model
       .find(filter)
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
       .sort({ observedAt: -1 })
+      .lean()
       .exec();
     return docs.map(mapEvidenceToDto);
   }
 
   async upsertWithSupersession(
     dto: CreateEvidenceDto,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<{ evidence: EvidenceDto; changed: boolean }> {
+    const session = TransactionService.unwrapSession(tx);
     const dedupeKey = computeEvidenceDedupeKey(dto);
     const observedAt = dto.observedAt ? new Date(dto.observedAt) : new Date();
 
@@ -232,7 +240,7 @@ export class EvidenceRepository {
     session?: ClientSession,
   ): Promise<void> {
     // Supersede any prior ACTIVE evidence from the same source for the same target/subjectKey
-    const supersedeFilter: FilterQuery<EvidenceHydratedDocument> = {
+    const supersedeFilter: QueryFilter<EvidenceDocument> = {
       _id: { $ne: doc._id },
       sourceId: doc.sourceId,
       subject: doc.subject,
@@ -259,11 +267,12 @@ export class EvidenceRepository {
 
   async retractById(
     id: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<EvidenceDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
+    const session = TransactionService.unwrapSession(tx);
     const doc = await this.model
       .findByIdAndUpdate(
         new Types.ObjectId(id),

@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { CurrencyCodeSchema } from "./enums.js"
+import { CurrencyCodeSchema } from "./primitives.js"
 
 export const MoneySchema = z.object({
   amountMinor: z.number().int().nonnegative(),

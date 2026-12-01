@@ -3,16 +3,13 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { EmbeddingDto, EmbeddingOwnerType } from '@buywise/dtos/ai';
 import { type ClientSession, type Model, Types } from 'mongoose';
 import { mapEmbeddingToDto } from './embedding.mapper.js';
-import {
-  EmbeddingDocument,
-  type EmbeddingHydratedDocument,
-} from './embedding.schema.js';
+import { EmbeddingDocument } from './embedding.schema.js';
 
 @Injectable()
 export class EmbeddingRepository {
   constructor(
     @InjectModel(EmbeddingDocument.name)
-    private readonly model: Model<EmbeddingHydratedDocument>,
+    private readonly model: Model<EmbeddingDocument>,
   ) {}
 
   async findByOwnerAndModel(
@@ -28,6 +25,7 @@ export class EmbeddingRepository {
         model: modelName,
       })
       .session(session ?? null)
+      .lean()
       .exec();
 
     return doc ? mapEmbeddingToDto(doc) : null;

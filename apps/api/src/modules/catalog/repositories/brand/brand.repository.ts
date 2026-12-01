@@ -7,56 +7,57 @@ import type {
   ListBrandsQueryDto,
   UpdateBrandDto,
 } from '@buywise/dtos/catalog';
-import {
-  type ClientSession,
-  type FilterQuery,
-  type Model,
-  Types,
-} from 'mongoose';
+import { type Model, type QueryFilter, Types } from 'mongoose';
 import {
   buildCursorPage,
   decodeObjectIdCursor,
 } from '#infra/database/cursor-pagination.js';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
-import { BrandSlugConflictError } from '#modules/catalog/catalog.errors.js';
+import {
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { BrandSlugConflictError } from '../../domain/catalog.errors.js';
 import { mapBrandToDto } from './brand.mapper.js';
-import { BrandDocument, type BrandHydratedDocument } from './brand.schema.js';
+import { BrandDocument } from './brand.schema.js';
 import { toImagePersistence } from '../shared.schema.js';
 
 @Injectable()
 export class BrandRepository {
   constructor(
     @InjectModel(BrandDocument.name)
-    private readonly model: Model<BrandHydratedDocument>,
+    private readonly model: Model<BrandDocument>,
   ) {}
 
   async findById(
     id: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<BrandDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
     const doc = await this.model
       .findById(new Types.ObjectId(id))
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapBrandToDto(doc) : null;
   }
 
   async findBySlug(
     slug: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<BrandDto | null> {
     const doc = await this.model
       .findOne({ slug })
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapBrandToDto(doc) : null;
   }
 
   async findMany(query: ListBrandsQueryDto): Promise<BrandListResponseDto> {
-    const filter: FilterQuery<BrandHydratedDocument> = {};
+    const filter: QueryFilter<BrandDocument> = {};
     if (query.prefix) {
       const escaped = query.prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.normalizedName = { $regex: `^${escaped.toLowerCase()}` };
@@ -70,6 +71,7 @@ export class BrandRepository {
       .find(filter)
       .sort({ _id: 1 })
       .limit(query.limit + 1)
+      .lean()
       .exec();
 
     return buildCursorPage(docs, query.limit, mapBrandToDto);
@@ -77,8 +79,9 @@ export class BrandRepository {
 
   async create(
     dto: CreateBrandDto & { normalizedName: string },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<BrandDto> {
+    const session = TransactionService.unwrapSession(tx);
     try {
       const [doc] = await this.model.create(
         [
@@ -109,11 +112,12 @@ export class BrandRepository {
   async updateById(
     id: string,
     patch: Omit<UpdateBrandDto, 'slug'> & { normalizedName?: string },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<BrandDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
+    const session = TransactionService.unwrapSession(tx);
     const $set: Record<string, unknown> = {};
     if (patch.name !== undefined) {
       $set.name = patch.name;
@@ -135,15 +139,20 @@ export class BrandRepository {
     }
 
     if (Object.keys($set).length === 0) {
-      return this.findById(id, session);
+      return this.findById(id, tx);
     }
 
     const doc = await this.model
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $set },
-        { returnDocument: 'after', session: session ?? null },
+        {
+          returnDocument: 'after',
+          runValidators: true,
+          session: session ?? null,
+        },
       )
+      .lean()
       .exec();
     return doc ? mapBrandToDto(doc) : null;
   }

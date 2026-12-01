@@ -1,8 +1,8 @@
 import { Test } from '@nestjs/testing';
 import type { AdminAuditLogDto } from '@buywise/dtos/admin';
-import type { ClientSession } from 'mongoose';
 import { describe, expect, it, vi } from 'vitest';
-import { AdminAuditLogService } from '../domain/admin-audit-log.service.js';
+import type { TransactionContext } from '#infra/database/transaction.service.js';
+import { AdminAuditLogService } from '../application/admin-audit-log.service.js';
 import { AdminAuditLogRepository } from '../repositories/admin-audit-log.repository.js';
 
 describe('AdminAuditLogService', () => {
@@ -16,7 +16,7 @@ describe('AdminAuditLogService', () => {
     createdAt: '2026-12-01T00:00:00.000Z',
   };
 
-  it('delegates record() to repository with optional session', async () => {
+  it('delegates record() to repository with optional TransactionContext', async () => {
     const createMock = vi.fn<AdminAuditLogRepository['create']>(
       async () => sampleEntry,
     );
@@ -33,7 +33,7 @@ describe('AdminAuditLogService', () => {
     }).compile();
 
     const service = moduleRef.get(AdminAuditLogService);
-    const fakeSession = {} as ClientSession;
+    const fakeTx: TransactionContext = { __txBrand: 'TransactionContext' };
 
     const result = await service.record(
       {
@@ -43,13 +43,13 @@ describe('AdminAuditLogService', () => {
         targetId: '65f1a2b3c4d5e6f7a8b9c0d2',
         summary: 'Merged product A into B',
       },
-      fakeSession,
+      fakeTx,
     );
 
     expect(result).toEqual(sampleEntry);
     expect(createMock).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'PRODUCT_MERGE' }),
-      fakeSession,
+      fakeTx,
     );
   });
 

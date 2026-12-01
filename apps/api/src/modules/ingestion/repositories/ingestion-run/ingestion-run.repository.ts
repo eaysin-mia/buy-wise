@@ -9,16 +9,13 @@ import type {
   PaginatedIngestionRunsDto,
 } from '@buywise/dtos/sources';
 import type { RunKind, RunStatus, RunTrigger } from '@buywise/dtos';
-import { type FilterQuery, type Model, Types } from 'mongoose';
+import { type Model, type QueryFilter, Types } from 'mongoose';
 import {
   buildCursorPage,
   decodeObjectIdCursor,
 } from '#infra/database/cursor-pagination.js';
 import { mapIngestionRunToDto } from './ingestion-run.mapper.js';
-import {
-  IngestionRunDocument,
-  type IngestionRunHydratedDocument,
-} from './ingestion-run.schema.js';
+import { IngestionRunDocument } from './ingestion-run.schema.js';
 
 const RUN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -26,7 +23,7 @@ const RUN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export class IngestionRunRepository {
   constructor(
     @InjectModel(IngestionRunDocument.name)
-    private readonly model: Model<IngestionRunHydratedDocument>,
+    private readonly model: Model<IngestionRunDocument>,
   ) {}
 
   async create(input: {
@@ -83,7 +80,7 @@ export class IngestionRunRepository {
   }
 
   async list(query: IngestionRunQueryDto): Promise<PaginatedIngestionRunsDto> {
-    const filter: FilterQuery<IngestionRunHydratedDocument> = {};
+    const filter: QueryFilter<IngestionRunDocument> = {};
     if (query.sourceId && Types.ObjectId.isValid(query.sourceId)) {
       filter.sourceId = new Types.ObjectId(query.sourceId);
     }
@@ -100,6 +97,7 @@ export class IngestionRunRepository {
       .find(filter)
       .sort({ _id: -1 })
       .limit(query.limit + 1)
+      .lean()
       .exec();
 
     return buildCursorPage(docs, query.limit, mapIngestionRunToDto);

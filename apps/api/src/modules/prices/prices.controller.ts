@@ -10,13 +10,13 @@ import {
 } from '@buywise/dtos/prices';
 import { z } from 'zod';
 import { OptionalAuth } from '#infra/auth/auth.decorators.js';
-import { PricesDomain } from './domain/prices.domain.js';
+import { PricesService } from './application/prices.service.js';
 
 const IdOrSlugSchema = z.union([ObjectIdStringSchema, SlugSchema]);
 
 @Controller('v1/products/:id')
 export class PricesController {
-  constructor(private readonly pricesDomain: PricesDomain) {}
+  constructor(private readonly pricesService: PricesService) {}
 
   @Get('price-summary')
   @OptionalAuth()
@@ -24,7 +24,7 @@ export class PricesController {
     @Param('id', { schema: IdOrSlugSchema }) productId: string,
     @Query({ schema: PriceSummaryQuerySchema }) query: PriceSummaryQueryDto,
   ): Promise<VariantPriceSummaryDto | null> {
-    return this.pricesDomain.getPriceSummary(productId, query);
+    return this.pricesService.getPriceSummary(productId, query);
   }
 
   @Get('price-history')
@@ -33,6 +33,6 @@ export class PricesController {
     @Param('id', { schema: IdOrSlugSchema }) productId: string,
     @Query({ schema: PriceHistoryQuerySchema }) query: PriceHistoryQueryDto,
   ): Promise<PriceHistoryResponseDto> {
-    return this.pricesDomain.getPriceHistory(productId, query);
+    return this.pricesService.getPriceHistory(productId, query);
   }
 }

@@ -5,7 +5,7 @@ import { AdminModule } from '#modules/admin/admin.module.js';
 import { CatalogModule } from '#modules/catalog/catalog.module.js';
 import { IngestionModule } from '#modules/ingestion/ingestion.module.js';
 import { PricesModule } from '#modules/prices/prices.module.js';
-import { ListingsDomain } from './domain/listings.domain.js';
+import { ListingsService } from './application/listings.service.js';
 import { ListingsController } from './listings.controller.js';
 import { ListingRepository } from './repositories/listing/listing.repository.js';
 import {
@@ -31,7 +31,7 @@ import {
     ]),
   ],
   controllers: [ListingsController],
-  providers: [SellerRepository, ListingRepository, ListingsDomain],
-  exports: [SellerRepository, ListingRepository, ListingsDomain],
+  providers: [SellerRepository, ListingRepository, ListingsService],
+  exports: [ListingsService],
 })
 export class ListingsModule {}

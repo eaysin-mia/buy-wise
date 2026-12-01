@@ -1,7 +1,5 @@
 import { z } from "zod"
 import {
-  CountryCodeSchema,
-  CurrencyCodeSchema,
   DatePrecisionSchema,
   IdentifierFormatSchema,
   IdentifierTypeSchema,
@@ -20,6 +18,8 @@ import {
   createCursorPaginatedSchema,
 } from "../pagination.dto.js"
 import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
   IsoDateTimeSchema,
   ObjectIdStringSchema,
   SlugSchema,

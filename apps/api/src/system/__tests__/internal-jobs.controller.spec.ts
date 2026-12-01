@@ -1,20 +1,23 @@
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { JobRepository } from '#modules/ingestion/repositories/job/job.repository.js';
-import { ListingsDomain } from '#modules/listings/domain/listings.domain.js';
-import { MatchingDomain } from '#modules/matching/domain/matching.domain.js';
+import { JobQueueService } from '#modules/ingestion/application/job-queue.service.js';
+import { ListingsService } from '#modules/listings/application/listings.service.js';
+import { RefreshProductUseCase } from '#modules/matching/application/refresh-product.use-case.js';
 import { InternalJobsController } from '../internal-jobs.controller.js';
 
 describe('InternalJobsController', () => {
-  it('delegates POST /internal/jobs/daily to ListingsDomain.runDailyPriceRollup', async () => {
+  it('delegates POST /internal/jobs/daily to ListingsService.runDailyPriceRollup', async () => {
     const runDailyPriceRollup = vi.fn(async () => ({ variantsProcessed: 4 }));
     const moduleRef = await Test.createTestingModule({
       controllers: [InternalJobsController],
       providers: [
-        { provide: ListingsDomain, useValue: { runDailyPriceRollup } },
-        { provide: MatchingDomain, useValue: { executeQueuedJob: vi.fn() } },
-        { provide: JobRepository, useValue: {} },
+        { provide: ListingsService, useValue: { runDailyPriceRollup } },
+        {
+          provide: RefreshProductUseCase,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        { provide: JobQueueService, useValue: {} },
         { provide: ConfigService, useValue: new ConfigService({}) },
       ],
     }).compile();
@@ -49,10 +52,13 @@ describe('InternalJobsController', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [InternalJobsController],
       providers: [
-        { provide: ListingsDomain, useValue: { runDailyPriceRollup } },
-        { provide: MatchingDomain, useValue: { executeQueuedJob: vi.fn() } },
+        { provide: ListingsService, useValue: { runDailyPriceRollup } },
         {
-          provide: JobRepository,
+          provide: RefreshProductUseCase,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        {
+          provide: JobQueueService,
           useValue: { reclaimExpired, claimNextDue, complete },
         },
         { provide: ConfigService, useValue: new ConfigService({}) },

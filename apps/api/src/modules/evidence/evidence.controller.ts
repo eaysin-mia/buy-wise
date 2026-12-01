@@ -23,13 +23,13 @@ import {
 } from '@buywise/dtos/evidence';
 import { z } from 'zod';
 import { OptionalAuth, Roles, Session } from '#infra/auth/auth.decorators.js';
-import { EvidenceDomain } from './domain/evidence.domain.js';
+import { EvidenceService } from './application/evidence.service.js';
 
 const IdOrSlugSchema = z.union([ObjectIdStringSchema, SlugSchema]);
 
 @Controller('v1')
 export class EvidenceController {
-  constructor(private readonly evidenceDomain: EvidenceDomain) {}
+  constructor(private readonly evidenceService: EvidenceService) {}
 
   @Get('products/:id/specs')
   @OptionalAuth()
@@ -37,7 +37,7 @@ export class EvidenceController {
     @Param('id', { schema: IdOrSlugSchema }) productId: string,
     @Query({ schema: ProductSpecsQuerySchema }) query: ProductSpecsQueryDto,
   ): Promise<{ productId: string; specs: ResolvedSpecDto[] }> {
-    return this.evidenceDomain.getProductSpecs(productId, query);
+    return this.evidenceService.getProductSpecs(productId, query);
   }
 
   @Get('products/:id/evidence')
@@ -46,7 +46,7 @@ export class EvidenceController {
     @Param('id', { schema: IdOrSlugSchema }) productId: string,
     @Query({ schema: EvidenceQuerySchema }) query: EvidenceQueryDto,
   ): Promise<PaginatedEvidenceDto> {
-    return this.evidenceDomain.listProductEvidence(productId, query);
+    return this.evidenceService.listProductEvidence(productId, query);
   }
 
   @Post('admin/evidence/:id/retract')
@@ -57,7 +57,7 @@ export class EvidenceController {
     @Body({ schema: RetractEvidenceSchema }) body: RetractEvidenceDto,
     @Session() session: AuthSessionDto,
   ): Promise<EvidenceDto> {
-    return this.evidenceDomain.retractEvidence(
+    return this.evidenceService.retractEvidence(
       id,
       body.reason,
       session.user.id,

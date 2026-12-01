@@ -1180,7 +1180,7 @@ Replaces BullMQ/Redis for zero-cost background execution via Mongo leases.
   createdAt, updatedAt, expiresAt: Date }
 ```
 
-Indexes: `{status:1, runAt:1}` · `{dedupeKey:1}` unique, partial `{isLive: true}` · `{lockedUntil:1}` · `{expiresAt:1}` TTL (30 days).
+Indexes: `{status:1, runAt:1}` · `{dedupeKey:1}` unique, partial `{isLive: true}` · `{status:1, lockedUntil:1}` partial `{status: "RUNNING"}` · `{expiresAt:1}` TTL (30 days).
 
 Claim atomically with `findOneAndUpdate({status:"QUEUED", runAt:{$lte:now}}, {$set:{status:"RUNNING", lockedBy, lockedUntil: now+leaseMs}, $inc:{attempts:1}}, {sort:{runAt:1}})`. Backoff: `runAt = now + 2^attempts × 30s`; after `maxAttempts`, mark `DEAD`.
 

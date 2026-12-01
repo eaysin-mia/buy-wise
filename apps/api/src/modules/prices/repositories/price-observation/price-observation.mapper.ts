@@ -1,8 +1,9 @@
 import type { PriceObservationDto } from '@buywise/dtos/prices';
-import type { PriceObservationHydratedDocument } from './price-observation.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { PriceObservationDocument } from './price-observation.schema.js';
 
 export function mapPriceObservationToDto(
-  doc: PriceObservationHydratedDocument,
+  doc: MappableDocument<PriceObservationDocument>,
 ): PriceObservationDto {
   return {
     id: doc._id.toHexString(),

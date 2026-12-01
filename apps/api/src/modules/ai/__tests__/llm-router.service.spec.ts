@@ -1,4 +1,4 @@
-import { HttpStatus, Logger } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -8,7 +8,7 @@ import {
   AiProviderError,
   AiRateLimitError,
   EmbeddingUnavailableError,
-} from '../ai.errors.js';
+} from '../domain/ai.errors.js';
 import {
   parseAndValidateLlmJson,
   stripMarkdownFences,
@@ -215,7 +215,7 @@ describe('LlmRouterService', () => {
     const primaryEmbed = vi
       .fn()
       .mockRejectedValue(
-        new AiProviderError('Service down', HttpStatus.BAD_GATEWAY, true),
+        new AiProviderError('Service down', { retryable: true }),
       );
     const fallbackEmbed = vi.fn();
 

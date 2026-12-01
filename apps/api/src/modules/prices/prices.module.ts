@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { InfraModule } from '#infra/infra.module.js';
 import { CatalogModule } from '#modules/catalog/catalog.module.js';
-import { PricesDomain } from './domain/prices.domain.js';
+import { PricesService } from './application/prices.service.js';
 import { PricesController } from './prices.controller.js';
 import { PriceDailyRepository } from './repositories/price-daily/price-daily.repository.js';
 import {
@@ -38,13 +38,8 @@ import {
     PriceObservationRepository,
     PriceDailyRepository,
     VariantPriceSummaryRepository,
-    PricesDomain,
+    PricesService,
   ],
-  exports: [
-    PriceObservationRepository,
-    PriceDailyRepository,
-    VariantPriceSummaryRepository,
-    PricesDomain,
-  ],
+  exports: [PricesService],
 })
 export class PricesModule {}

@@ -29,7 +29,7 @@
     "@videojs/core": "10.7.0",
     "@videojs/hlsjs-video": "^10.6.0",
     "@videojs/react": "10.7.0",
-    "better-auth": "^1.7.27",
+    "better-auth": "^1.7.29",
     "bowser": "^2.15.0",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",

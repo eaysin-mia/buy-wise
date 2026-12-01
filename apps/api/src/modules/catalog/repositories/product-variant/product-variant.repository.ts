@@ -6,14 +6,15 @@ import type {
   ResolvedSpecDto,
   UpdateProductVariantDto,
 } from '@buywise/dtos/catalog';
-import { type ClientSession, type Model, Types } from 'mongoose';
+import { type Model, Types } from 'mongoose';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
-import { VariantKeyConflictError } from '#modules/catalog/catalog.errors.js';
-import { mapProductVariantToDto } from './product-variant.mapper.js';
 import {
-  ProductVariantDocument,
-  type ProductVariantHydratedDocument,
-} from './product-variant.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { VariantKeyConflictError } from '../../domain/catalog.errors.js';
+import { mapProductVariantToDto } from './product-variant.mapper.js';
+import { ProductVariantDocument } from './product-variant.schema.js';
 import {
   toImagePersistence,
   toResolvedSpecPersistence,
@@ -23,26 +24,27 @@ import {
 export class ProductVariantRepository {
   constructor(
     @InjectModel(ProductVariantDocument.name)
-    private readonly model: Model<ProductVariantHydratedDocument>,
+    private readonly model: Model<ProductVariantDocument>,
   ) {}
 
   async findById(
     id: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductVariantDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
     const doc = await this.model
       .findById(new Types.ObjectId(id))
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapProductVariantToDto(doc) : null;
   }
 
   async findByProduct(
     productId: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductVariantDto[]> {
     if (!Types.ObjectId.isValid(productId)) {
       return [];
@@ -53,15 +55,17 @@ export class ProductVariantRepository {
         status: { $ne: 'MERGED' },
       })
       .sort({ isDefault: -1, _id: 1 })
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return docs.map(mapProductVariantToDto);
   }
 
   async unsetDefaultForProduct(
     productId: string,
-    session: ClientSession,
+    tx: TransactionContext,
   ): Promise<void> {
+    const session = TransactionService.unwrapSession(tx);
     await this.model
       .updateMany(
         { productId: new Types.ObjectId(productId), isDefault: true },
@@ -74,8 +78,9 @@ export class ProductVariantRepository {
   async repointSingleToProduct(
     variantId: string,
     toProductId: string,
-    session: ClientSession,
+    tx: TransactionContext,
   ): Promise<void> {
+    const session = TransactionService.unwrapSession(tx);
     await this.model
       .updateOne(
         { _id: new Types.ObjectId(variantId) },
@@ -96,8 +101,9 @@ export class ProductVariantRepository {
       productId: string;
       variantKey: string;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductVariantDto> {
+    const session = TransactionService.unwrapSession(tx);
     try {
       const [doc] = await this.model.create(
         [
@@ -131,8 +137,9 @@ export class ProductVariantRepository {
   async updateById(
     id: string,
     patch: UpdateProductVariantDto,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductVariantDto | null> {
+    const session = TransactionService.unwrapSession(tx);
     const $set: Record<string, unknown> = {};
     if (patch.label !== undefined) {
       $set.label = patch.label;
@@ -157,8 +164,13 @@ export class ProductVariantRepository {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $set },
-        { returnDocument: 'after', session: session ?? null },
+        {
+          returnDocument: 'after',
+          runValidators: true,
+          session: session ?? null,
+        },
       )
+      .lean()
       .exec();
     return doc ? mapProductVariantToDto(doc) : null;
   }
@@ -166,8 +178,9 @@ export class ProductVariantRepository {
   async repointProduct(
     fromProductId: string,
     toProductId: string,
-    session: ClientSession,
+    tx: TransactionContext,
   ): Promise<number> {
+    const session = TransactionService.unwrapSession(tx);
     const res = await this.model
       .updateMany(
         { productId: new Types.ObjectId(fromProductId) },
@@ -186,11 +199,12 @@ export class ProductVariantRepository {
   async updateResolvedSpecs(
     id: string,
     specOverrides: ResolvedSpecDto[],
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductVariantDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
+    const session = TransactionService.unwrapSession(tx);
     const doc = await this.model
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
@@ -208,10 +222,11 @@ export class ProductVariantRepository {
   async setMerged(
     sourceId: string,
     intoId: string,
-    session: ClientSession,
-  ): Promise<ProductVariantDto | null> {
-    const doc = await this.model
-      .findOneAndUpdate(
+    tx: TransactionContext,
+  ): Promise<void> {
+    const session = TransactionService.unwrapSession(tx);
+    await this.model
+      .updateOne(
         { _id: new Types.ObjectId(sourceId) },
         {
           $set: {
@@ -220,9 +235,8 @@ export class ProductVariantRepository {
             isDefault: false,
           },
         },
-        { returnDocument: 'after', session },
+        { session },
       )
       .exec();
-    return doc ? mapProductVariantToDto(doc) : null;
   }
 }

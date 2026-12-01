@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { ApiEnv } from '#infra/env.js';
@@ -6,8 +6,9 @@ import { parseRetryAfterMs } from '#infra/http/parse-retry-after.js';
 import {
   AiOutputInvalidError,
   AiProviderError,
+  AiProviderUnavailableError,
   AiRateLimitError,
-} from '#modules/ai/ai.errors.js';
+} from '#modules/ai/domain/ai.errors.js';
 import {
   formatUntrustedInputBlock,
   parseAndValidateLlmJson,
@@ -53,9 +54,8 @@ export class GeminiProvider implements LlmPort {
   async generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>> {
     const apiKey = this.config.get('GEMINI_API_KEY', { infer: true });
     if (!apiKey) {
-      throw new AiProviderError(
+      throw new AiProviderUnavailableError(
         'GEMINI_API_KEY is not configured',
-        HttpStatus.SERVICE_UNAVAILABLE,
         true,
       );
     }
@@ -104,9 +104,8 @@ export class GeminiProvider implements LlmPort {
 
     const apiKey = this.config.get('GEMINI_API_KEY', { infer: true });
     if (!apiKey) {
-      throw new AiProviderError(
+      throw new AiProviderUnavailableError(
         'GEMINI_API_KEY is not configured for embeddings',
-        HttpStatus.SERVICE_UNAVAILABLE,
         true,
       );
     }
@@ -148,10 +147,6 @@ export class GeminiProvider implements LlmPort {
         parseRetryAfterMs(response.headers.get('retry-after')),
       );
     }
-    throw new AiProviderError(
-      message,
-      HttpStatus.BAD_GATEWAY,
-      response.status >= 500,
-    );
+    throw new AiProviderError(message, { retryable: response.status >= 500 });
   }
 }

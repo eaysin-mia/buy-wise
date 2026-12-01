@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { InfraModule } from '#infra/infra.module.js';
 import { AdminController } from './admin.controller.js';
-import { AdminAuditLogService } from './domain/admin-audit-log.service.js';
+import { AdminAuditLogService } from './application/admin-audit-log.service.js';
 import { AdminAuditLogRepository } from './repositories/admin-audit-log.repository.js';
 import {
   AdminAuditLogDocument,

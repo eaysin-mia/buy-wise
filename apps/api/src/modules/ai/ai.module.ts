@@ -1,8 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { InfraModule } from '#infra/infra.module.js';
-import { AiDomain } from './domain/ai.domain.js';
-import { EvidenceGateService } from './domain/evidence-gate.service.js';
+import { AiService } from './application/ai.service.js';
 import { LLM_FALLBACK_PORT, LLM_PRIMARY_PORT } from './llm/llm.port.js';
 import { LlmRouterService } from './llm/llm.router.js';
 import { GeminiProvider } from './llm/providers/gemini.provider.js';
@@ -27,9 +26,8 @@ import {
     { provide: LLM_PRIMARY_PORT, useExisting: GeminiProvider },
     { provide: LLM_FALLBACK_PORT, useExisting: OpenAiCompatibleProvider },
     LlmRouterService,
-    EvidenceGateService,
-    AiDomain,
+    AiService,
   ],
-  exports: [AiDomain, EvidenceGateService],
+  exports: [AiService],
 })
 export class AiModule {}

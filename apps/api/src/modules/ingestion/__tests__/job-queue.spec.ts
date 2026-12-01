@@ -49,7 +49,9 @@ describe('JobRepository & backoff', () => {
     });
     const findOne = vi.fn(() => ({
       session: () => ({
-        exec: async () => existingDoc,
+        lean: () => ({
+          exec: async () => existingDoc,
+        }),
       }),
     }));
 

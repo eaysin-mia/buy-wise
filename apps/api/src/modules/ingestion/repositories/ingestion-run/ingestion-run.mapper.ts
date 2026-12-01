@@ -1,8 +1,9 @@
 import type { IngestionRunDto } from '@buywise/dtos/sources';
-import type { IngestionRunHydratedDocument } from './ingestion-run.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { IngestionRunDocument } from './ingestion-run.schema.js';
 
 export function mapIngestionRunToDto(
-  doc: IngestionRunHydratedDocument,
+  doc: MappableDocument<IngestionRunDocument>,
 ): IngestionRunDto {
   return {
     id: doc._id.toHexString(),

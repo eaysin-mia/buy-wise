@@ -100,5 +100,8 @@ JobSchema.index(
     },
   },
 );
-JobSchema.index({ lockedUntil: 1 });
+JobSchema.index(
+  { status: 1, lockedUntil: 1 },
+  { partialFilterExpression: { status: 'RUNNING' } },
+);
 JobSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });

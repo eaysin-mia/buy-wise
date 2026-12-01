@@ -21,9 +21,9 @@ Do not load all documentation at once. Consult dedicated files only when working
 
 - **Monorepo:** Turborepo `2.11+` with `pnpm` workspaces · Node.js `22.12+`
 - **Frontend (`apps/web`):** Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `v4.3.x`, `@workspace/ui` (`packages/ui`, shadcn/ui `base-nova` / Base UI)
-- **Backend (`apps/api`):** NestJS `12.6.x` (ESM, Express), Mongoose, Vitest, oxlint
+- **Backend (`apps/api`):** NestJS `12.6.x` (ESM, Express), Mongoose `9.13.x` (`mongodb` `7.9.x`, `QueryFilter<XDocument>` & `Model<XDocument>`), Vitest, oxlint
 - **Database:** MongoDB `8.0` (Atlas Free M0 replica set). No Redis, no BullMQ. Standard collection for `priceObservation` (TTL index, Atlas M0 safe).
-- **Authentication:** Better Auth `1.7.28` with `@better-auth/mongo-adapter` (`admin` + `anonymous` plugins). Native `toNodeHandler(auth)` mount in NestJS — do **not** use `@thallesp/nestjs-better-auth`.
+- **Authentication:** Better Auth `1.7.29` with `@better-auth/mongo-adapter` (`admin` + `anonymous` plugins). Native `toNodeHandler(auth)` mount in NestJS — do **not** use `@thallesp/nestjs-better-auth`.
 - **Validation & Schemas:** Zod + `z.infer` in `packages/dtos` (`@buywise/dtos`, subpath exports). Never `class-validator`.
 - **Database ODM:** Mongoose schemas in `apps/api/src/modules/<module>/repositories/`
 - **LLM / AI:** Gemini API (free tier primary) with exponential backoff and OpenAI-compatible fallback (Groq / OpenRouter)
@@ -35,10 +35,10 @@ Do not load all documentation at once. Consult dedicated files only when working
 ```
 buy-wise/
 ├─ apps/
-│  ├─ web/                 # Next.js 16 App Router (app/, features/, components/, hooks/, lib/, utils/, constants/)
-│  └─ api/                 # NestJS 12 (modules/<module>/{domain,repositories}, infra/, system/, seed/)
+│  ├─ web/                 # Next.js 16 App Router (app/, features/, components/, hooks/, lib/, utils/, constants/, proxy.ts)
+│  └─ api/                 # NestJS 12 (modules/<module>/{application,domain,repositories}, infra/, system/, seed/)
 ├─ packages/
-│  ├─ dtos/                # @buywise/dtos: Zod schemas, inferred DTO types, enums, error codes
+│  ├─ dtos/                # @buywise/dtos: Zod schemas, inferred DTO types, enums, error codes (compiled package)
 │  ├─ ui/                  # @workspace/ui: shadcn/ui (base-nova / Base UI), ReUI, Better Auth UI, globals.css theme tokens
 │  └─ typescript-config/   # @buywise/typescript-config: shared tsconfig bases
 ├─ docs/                   # Blueprint specifications (PRD, ARCHITECTURE, DATA_MODEL, API_SPEC, DESIGN)
@@ -50,15 +50,19 @@ buy-wise/
 
 ### Architectural Guardrails
 
-1. **No Circular Dependencies:** `apps/*` may depend on `packages/*`. `packages/*` must **never** depend on `apps/*`, Mongoose/MongoDB, `ObjectId`, NestJS, or Next.js. Never create circular imports between NestJS modules.
-2. **DTOs First:** Always define Zod schemas, inferred DTO types, enums, and error codes in `packages/dtos` (`@buywise/dtos/<module>`) before building API endpoints or UI components.
-3. **Strict Layering in `apps/api`:**
-   - `*.controller.ts`: Thin HTTP transport (guards, `StandardSchemaValidationPipe` with `@Body({ schema })` / `@Query({ schema })`, `@HttpCode()`, calls `domain/`). Zero business logic or DB calls.
-   - `domain/*.domain.ts`: Pure business rules, state checks, permissions, and short `withTransaction()` orchestration (never `await` external HTTP/LLM calls inside transactions). Never import HTTP `req`/`res` or Next.js.
-   - `repositories/`: Owns Mongoose `*.schema.ts`, `*.repository.ts` (atomic owner-scoped queries, catch `11000`, `ClientSession` support), and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.
-   - **External Capability Providers (Port + Adapter + Factory):** Keep swappable vendor integrations (e.g., `LlmPort`, `SearchPort`) inside the owning `apps/api/src/modules/<module>/` directory—never create separate `packages/*` for single-app providers. Inject ports via Symbol tokens (`LLM_PRIMARY_PORT`, `LLM_FALLBACK_PORT`, `SEARCH_PORT`), never concrete provider classes in `domain/` or routers. Wire active providers at the module composition root (`useExisting` / `useFactory` with an exhaustive `never`-checked `switch` on the env enum).
-4. **No Autonomous Multi-Agent Sprawl:** AI is structured as four deterministic prompt pipelines (`query-ai`, `review-analyzer`, `alternative-engine`, `research-synthesizer`) plus one conversational agent grounded in evidence.
-5. **Evidence Gate (Mandatory):** Never output hallucinated or unverified numbers. Prices, counts, and specifications must be injected by code from verified database records. Any LLM prose statement lacking an `evidenceId` must be marked as `support: UNVERIFIED`.
+1. **Acyclic Monorepo DAG:** `packages/*` (`@buywise/dtos`, `@workspace/ui`, `@workspace/typescript-config`, `@workspace/eslint-config`, `@workspace/vitest-config`) are leaf packages; `apps/api` and `apps/web` may import `packages/*` but **never** each other. `packages/dtos` must never import `apps/*`, Mongoose/MongoDB, `ObjectId`, NestJS, Next.js, React, or `@workspace/ui`. `packages/ui` must never import `apps/*`, `@buywise/dtos`, `next/*`, Mongoose, or NestJS. Never create circular imports between NestJS modules or `forwardRef()`.
+2. **DTOs First & Type Placement Rule:** Define all shared wire contracts (HTTP requests/responses, query/path params, cursor pagination, error codes, AI prompt I/O contracts, parsed page offers, shared domain enums, and primitives) in `packages/dtos` (`@buywise/dtos` root for shared primitives/enums/money/cursor pagination/error codes; explicit subpath `@buywise/dtos/<subpath>` for feature DTOs, with `modules/ingestion` consuming `@buywise/dtos/sources`). Backend-internal interfaces (`TransactionContext`, `LlmPort`, `SearchPort`) belong in `apps/api/src/{infra,modules/<m>}/`; Mongoose types (`Model`, `ClientSession`, `ObjectId`) stay confined to `repositories/`. Frontend UI prop/local state types live beside components (`packages/ui/src/`, `apps/web/components/`, `apps/web/features/<m>/`); never create duplicate API/pagination/error interfaces in `apps/web/types/`.
+3. **Strict 4-Layer Architecture in `apps/api` (`controller → application/ → pure domain/ + private repositories/`):**
+   - `*.controller.ts`: Thin HTTP adapter (`@Auth`/role/rate-limit decorators, `StandardSchemaValidationPipe` with `@Body({ schema })` / `@Query({ schema })` / `@Param(..., { schema })`, static routes declared before `:id`, explicit `@HttpCode()`, calls own `application/` only). Zero business rules, DB calls, or `TransactionService`.
+   - `application/*.service.ts` & `*.use-case.ts`: `@Injectable()` workflow orchestration combining `repositories/`, pure `domain/`, other modules' exported `application/` facades, external Ports, and `TransactionService.withTransaction((tx) => ...)` using opaque `TransactionContext` (never `await` external HTTP/LLM calls inside transactions, never nest transactions). Cohesive modules (`admin`, `ai`, `evidence`, `ingestion`, `listings`, `prices`) use `application/<module>.service.ts`; multi-workflow modules split cleanly (`catalog`: `CatalogService` + `MergeCatalogUseCase`; `matching`: `EntityMatchingService` + `IngestUrlUseCase` + `ResolveProductUseCase` + `RefreshProductUseCase`).
+   - `domain/`: 100% pure TypeScript (`*.rules.ts`, `*.normalizers.ts`, `*.parser.ts`, `*.errors.ts`, `price-analytics.ts`, `spec-resolver.ts`, `AppDomainError` subclasses with `AppErrorKind`). Zero `@nestjs/*`, `mongoose`, `express`, `fetch`, `TransactionService`, `SafeFetcher`, `RateLimitService`, or `repositories/` imports.
+   - `repositories/`: Module-private Mongoose `*.schema.ts`, `*.repository.ts` (atomic owner-scoped queries, catch `11000`, unwrap `TransactionContext` via `TransactionService.unwrapSession(tx)`), and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`. Never export `*Repository` from any `@Module`.
+   - **External Capability Providers (Port + Adapter + Factory):** Keep swappable vendor integrations (`LlmPort`, `SearchPort`) inside the owning `apps/api/src/modules/<module>/` directory—never create separate `packages/*` for single-app providers and never create 1-to-1 Repository Port interfaces for internal Mongo collections. Inject ports via Symbol tokens (`LLM_PRIMARY_PORT`, `LLM_FALLBACK_PORT`, `SEARCH_PORT`), never concrete provider classes in `application/` or `domain/`. Wire active providers at the module composition root (`useExisting` / `useFactory` with an exhaustive `never`-checked `switch` on the env enum).
+4. **Infra Lifecycle & Seeding (`apps/api/src/{infra,system,seed}`):**
+   - Share **one** Mongoose `MongoClient` pool across Mongoose and Better Auth (`getConnectionToken()` -> `connection.getClient()`).
+   - Attach `requestIdMiddleware` (`x-request-id`), Helmet, CORS (`WEB_ORIGIN`), `toNodeHandler(auth)` + `express.json({ limit: '1mb' })`, `StandardSchemaValidationPipe`, timeouts, and `enableShutdownHooks()` inside `configureApp(app, opts)` used identically by `main.ts` and tests.
+   - `system/` (`HealthController`, `InternalJobsController`) injects only exported `application/` services/use-cases (`JobQueueService`, `ListingsService`, `RefreshProductUseCase`)—zero repository imports. CLI `seed/seed.runner.ts` uses an isolated local `SeedModule` (no `ObserveModule`/HTTP controllers) calling `CatalogService`.
+5. **No Autonomous Multi-Agent Sprawl & Mandatory Evidence Gate:** AI uses four deterministic prompt pipelines (`query-parser`, `review-analyzer`, `alternative-engine`, `research-synthesizer`) plus one grounded conversational follow-up handler. Never output hallucinated or unverified numbers: prices, counts, and specs must be injected by code from verified DB records, and any claim lacking a valid `evidenceId` must be marked `support: UNVERIFIED`.
 
 ---
 
@@ -84,16 +88,31 @@ pnpm test           # Run unit and integration tests (Vitest)
 - Validate all external boundaries (env vars, HTTP bodies/queries/responses, LLM JSON outputs) at runtime with Zod.
 - Never read `process.env` outside `apps/api/src/infra/env.ts` or `apps/web/lib/env.ts` (and `next.config.ts`). Use `ConfigService<ApiEnv, true>` / `API_ENV` in `apps/api` and `env` in `apps/web`.
 - ESM syntax throughout (`.js` extensions on imports in `packages/dtos` and `apps/api`; use `#infra/*` and `#modules/*` subpath aliases in `apps/api` instead of deep `../../../` paths, and avoid `index.ts` barrel files inside `apps/api/src/modules/*`).
-- **NestJS DI & Tests (`apps/api`):** Never use `import type` for an injected class/service (erases DI metadata). Never add `@Global()` to modules (import `InfraModule` explicitly). Use `Symbol` tokens only for interfaces/factories (`LlmPort`, `SearchPort`, `AUTH_INSTANCE`), and inject single-implementation `@Injectable()` classes directly. Put all module unit tests in one `modules/<module>/__tests__/*.spec.ts` folder at the module root (never nested inside sub-folders).
-- Keep business logic inside `domain/*.domain.ts` and persistence inside `repositories/*.repository.ts` — never in controllers or route handlers.
+- **NestJS DI & Tests (`apps/api`):** Never use `import type` for an injected class/service (erases DI metadata — use value imports for DI and `import type` only for DTO/HTTP interfaces). Never use `Scope.REQUEST` (use `@Session()`), never add `@Global()` to modules (import `InfraModule` explicitly), and wire `APP_GUARD`/`APP_FILTER` with `useExisting`. Use `Symbol` tokens only for interfaces/factories (`LlmPort`, `SearchPort`, `AUTH_INSTANCE`), and inject single-implementation `@Injectable()` classes directly. Put all module unit tests in one `modules/<module>/__tests__/*.spec.ts` folder at the module root (never nested inside sub-folders).
+- Keep pure business logic inside `domain/`, workflow & transaction orchestration inside `application/`, and Mongoose persistence inside module-private `repositories/` — never in controllers or route handlers.
 - Keep it lean: no speculative folders, empty directories, abstract base repositories, or in-process event buses unless required.
 
 ### DTO Lifecycle & Frontend Data Fetching
 
-- **Single source of truth (`packages/dtos`):** Define all enums/codes with `z.enum([...])` + `z.infer` (exporting both `*Schema` and type). Reuse shared normalized primitives (`CountryCodeSchema`, `CurrencyCodeSchema`, `MoneySchema`, `PaginationQuerySchema`) rather than inline `z.string().length(...)`. Cap externally/LLM-supplied arrays (e.g., `.max(20)`) and export `z.infer` types for all reusable sub-schemas.
+- **Single source of truth (`packages/dtos`):** Explicit compiled-package `"exports"` (`"types": "./src/*.ts"`, `"default": "./dist/*.js"`, never `"./*"`; `turbo.json` runs `typecheck` after `^build`). Define all enums/codes with `z.enum([...])` + `z.infer` (exporting both `*Schema` and type). Reuse shared root primitives (`CountryCodeSchema`, `CurrencyCodeSchema`, `MoneySchema`, `CursorPaginationQuerySchema`) rather than inline `z.string().length(...)`. Cap externally/LLM-supplied arrays (e.g., `.max(20)`) and export `z.infer` types for all reusable sub-schemas. Module subpath map: `modules/ingestion` uses `@buywise/dtos/sources`; all other backend modules map 1-to-1 (`catalog`, `matching`, `listings`, `prices`, `evidence`, `ai`, `admin`, `auth`). Note: `AuthSessionSchema` (`@buywise/dtos/auth`) accepts `z.union([z.string(), z.date()])` for `expiresAt`/`banExpires` because server-side `AuthGuard` validates Better Auth `Date` values in-process while `apps/web` receives JSON ISO strings.
 - **No parallel plain TS interfaces in `apps/web`:** Never declare unvalidated API/pagination/error interfaces in `apps/web/types/` — derive everything from `@buywise/dtos`.
-- **Transport layer (`apps/web/features/*/lib/api.ts`):** Type request inputs with `@buywise/dtos` DTOs (never ad-hoc object literals), pass `API_ROUTES.*`, and parse responses with `apiClient` / `apiServer` + a Zod schema.
+- **Transport layer (`apps/web/features/*/lib/api.ts`):** Pure async functions (no React) typed with `@buywise/dtos` DTOs, calling `API_ROUTES.*` through `apiClient` / `apiServer` with Zod response parsing.
 - **React Query layer (`apps/web/features/*/hooks/{queries,mutations}.ts`):** Use key factories (`*Keys`) and `queryOptions()`, type only mutation variables, and rely on TanStack Query v5 type inference from `lib/api.ts` (never add manual `useQuery<T>` or `useMutation<T>` generics).
+- **Shared UI (`packages/ui`):** Base UI (`base-nova`) primitives (`render` triggers, `FieldGroup`+`Field`, semantic theme tokens, `gap-*`/`size-*`). Pure presentational leaf package — never import `next/*`, `apps/*`, `@buywise/dtos`, or backend APIs.
+
+### Full-App File Responsibility & Strict Import Matrix
+
+| Layer / Package | Responsibility | Strictly FORBIDDEN Imports / Patterns |
+| :--- | :--- | :--- |
+| **`packages/dtos/src/`** | Root (`index`, `primitives`, `enums`, `error-codes`, `money.dto`, `pagination.dto`) + explicit `<subpath>` domain Zod schemas & `*Dto` types (`@buywise/dtos/sources` serves `modules/ingestion`; `@buywise/dtos/catalog` owns `/v1/products/*` resolution/refresh DTOs). | `@buywise/dtos` self-import, `*` wildcard exports, cross-subpath `export ... from '../...'` re-exports, `@nestjs/*`, `mongoose`, `mongodb`, `next/*`, `react`, `@workspace/ui`, `apps/*`, `node:fs`/`process.env` |
+| **`packages/ui/src/`** | Base UI / shadcn / ReUI / Better Auth UI components, `cn()`, `globals.css` theme tokens. | `apps/*`, `@buywise/dtos`, `next/*`, `mongoose`, `@nestjs/*`, raw `fetch('/v1/...')` |
+| **`apps/web/{app,components,hooks,proxy.ts}`** | Thin App Router pages, composed domain UI, reusable client hooks, optimistic cookie/`x-request-id` edge proxy. | Raw `/v1/...` or `/api/...` route literals (use `API_ROUTES`/`APP_ROUTES`), `mongoose`, `@nestjs/*`, `process.env` (except `lib/env.ts` & `next.config.ts`) |
+| **`apps/web/features/<m>/{lib,hooks}`** | `lib/api.ts` (Zod-parsed fetchers), `hooks/{queries,mutations}.ts` (TanStack Query v5 inference), pure `utils/`. | `apps/api/*`, hand-written API interfaces (`apps/web/types/`), manual `useQuery<T>`/`useMutation<T>` generics |
+| **`apps/api` `domain/`** | Pure rules, normalizers, parsers, `AppDomainError` subclasses (`AppErrorKind`). | `@nestjs/*`, `mongoose`, `express`, `fetch`, `TransactionService`, `SafeFetcher`, `RateLimitService`, `repositories/*`, `application/*` |
+| **`apps/api` `application/`** | `@Injectable()` services/use-cases, `tx.withTransaction()`, exported cross-module `application/` calls, Port calls. | `mongoose` (`ClientSession`, `Types`, `Model`), `express`, `HttpException`/`HttpStatus`, another module's `repositories/*`, circular imports/`forwardRef()` |
+| **`apps/api` `repositories/`** | Mongoose `*.schema.ts`, atomic owner-scoped `*.repository.ts`, `*.mapper.ts`, `TransactionService.unwrapSession(tx)`. | `application/*`, `*.controller.ts`, `express`, another module's `repositories/*`, leaking `ObjectId`/`Date`/`Document` |
+| **`apps/api` `*.controller.ts`** | Thin HTTP routes, decorators, `StandardSchemaValidationPipe`, static routes before `:id`, explicit `@HttpCode()`. | `domain/*`, `repositories/*`, `mongoose`, `TransactionService`, another module's services/repos |
+| **`apps/api` `infra/` & `{system,seed}`** | Leaf infrastructure (`AUTH_INSTANCE` on shared `MongoClient`, `requestIdMiddleware`, `configureApp()`), `system/` calling `application/` only, isolated `SeedModule`. | `infra/` importing `modules/*`; `system/` or `seed/` importing `repositories/*`; `process.env` outside `infra/env.ts` |
 
 ### Routing — Single Source of Truth
 
@@ -124,7 +143,7 @@ pnpm test           # Run unit and integration tests (Vitest)
 - **Provider Adapter Rules:**
   - **Leaf nodes only:** Provider adapters may inject `ConfigService` and `SafeFetcher` only — **never** `domain/` services or `repositories/`.
   - **Zod at the boundary:** Parse raw vendor HTTP/SDK payloads with a vendor-specific Zod schema inside the adapter before mapping to normalized domain types. Strip markdown fences before `JSON.parse` in LLM adapters.
-  - **Normalized domain errors:** Catch all vendor HTTP/SDK errors inside the adapter and translate them into typed `DomainError` subclasses (`SearchRateLimitError`, `SearchUnavailableError`, `SearchAuthError`, `EmbeddingUnavailableError`). Never leak vendor errors or HTTP status codes to `domain/`.
+  - **Normalized domain errors:** Catch all vendor HTTP/SDK errors inside the adapter and throw typed `AppDomainError` subclasses (`AiProviderUnavailableError`, `AiProviderError`, `SearchRateLimitError`, `SearchUnavailableError`, `SearchAuthError`, `EmbeddingUnavailableError`) whose `*.errors.ts` / `search.errors.ts` constructors bind `ErrorCode.*` and `AppErrorKind.*` constants. Never pass raw error kind/code string literals inside providers, services, or controllers, and never leak vendor errors or HTTP status codes to `domain/` or `application/`.
   - **Resilience & embeddings:** Parse `Retry-After` headers into `retryAfterMs` on `429` responses, emit structured `warn` telemetry on primary LLM bypasses, and **never cross-fallback embeddings** across different models/providers (throw `EmbeddingUnavailableError` and degrade to text search).
 
 ---
@@ -136,6 +155,6 @@ Before marking any task as complete in `PLAN.md`:
 1. Code passes `pnpm typecheck` with zero errors.
 2. Code passes `pnpm lint` and formatting.
 3. Unit/integration tests pass for new logic.
-4. Boundaries between `dtos`, `api` (`controller`/`domain`/`repositories`), `web` (`app`/`features`/`components`/`utils`), and `infra` are respected.
+4. Boundaries across `dtos`, `ui`, `api` (`controller`/`application`/`domain`/`repositories`/`infra`), and `web` (`app`/`features`/`components`/`utils`/`constants`) are respected and pass `architecture-boundaries.spec.ts`.
 5. `constants/api-routes.ts` and `constants/app-routes.ts` are updated for any new routes.
 6. Corresponding checkbox updated in [`PLAN.md`](file:///home/eaysin/workspace/buy-wise/PLAN.md).

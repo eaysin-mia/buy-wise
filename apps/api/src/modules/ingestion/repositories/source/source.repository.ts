@@ -8,71 +8,69 @@ import type {
   UpdateSourceDto,
 } from '@buywise/dtos/sources';
 import type { SourceStatus } from '@buywise/dtos';
-import {
-  type ClientSession,
-  type FilterQuery,
-  type Model,
-  Types,
-} from 'mongoose';
+import { type Model, type QueryFilter, Types } from 'mongoose';
 import {
   buildCursorPage,
   decodeObjectIdCursor,
 } from '#infra/database/cursor-pagination.js';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
-import { SourceKeyConflictError } from '#modules/ingestion/ingestion.errors.js';
-import { mapSourceToDto } from './source.mapper.js';
 import {
-  SourceDocument,
-  type SourceHydratedDocument,
-} from './source.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { SourceKeyConflictError } from '../../domain/ingestion.errors.js';
+import {
+  hostnameMatchesDomain,
+  normalizeSourceDomain,
+} from '../../domain/source.rules.js';
+import { mapSourceToDto } from './source.mapper.js';
+import { SourceDocument } from './source.schema.js';
 
 @Injectable()
 export class SourceRepository {
   constructor(
     @InjectModel(SourceDocument.name)
-    private readonly model: Model<SourceHydratedDocument>,
+    private readonly model: Model<SourceDocument>,
   ) {}
 
   async findById(
     id: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SourceDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
+    const session = TransactionService.unwrapSession(tx);
     const doc = await this.model
       .findById(new Types.ObjectId(id))
       .session(session ?? null)
+      .lean()
       .exec();
     return doc ? mapSourceToDto(doc) : null;
   }
 
   async findByKey(
     key: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SourceDto | null> {
+    const session = TransactionService.unwrapSession(tx);
     const doc = await this.model
       .findOne({ key })
       .session(session ?? null)
+      .lean()
       .exec();
     return doc ? mapSourceToDto(doc) : null;
   }
 
   async findActiveByHostname(hostname: string): Promise<SourceDto | null> {
-    const normalizedHost = hostname
-      .trim()
-      .toLowerCase()
-      .replace(/^www\./, '');
+    const normalizedHost = normalizeSourceDomain(hostname);
     const activeSources = await this.model
       .find({ status: { $in: ['ACTIVE', 'DEGRADED'] } })
+      .lean()
       .exec();
 
     for (const doc of activeSources) {
-      const domain = doc.domain
-        .trim()
-        .toLowerCase()
-        .replace(/^www\./, '');
-      if (normalizedHost === domain || normalizedHost.endsWith(`.${domain}`)) {
+      if (hostnameMatchesDomain(normalizedHost, doc.domain)) {
         return mapSourceToDto(doc);
       }
     }
@@ -83,7 +81,7 @@ export class SourceRepository {
     query: SourceQueryDto,
     opts?: { excludeDisabled?: boolean },
   ): Promise<PaginatedSourcesDto> {
-    const filter: FilterQuery<SourceHydratedDocument> = {};
+    const filter: QueryFilter<SourceDocument> = {};
     if (query.type) filter.type = query.type;
     if (query.status) {
       filter.status = query.status;
@@ -103,6 +101,7 @@ export class SourceRepository {
       .find(filter)
       .sort({ _id: -1 })
       .limit(query.limit + 1)
+      .lean()
       .exec();
 
     return buildCursorPage(docs, query.limit, mapSourceToDto);
@@ -110,8 +109,9 @@ export class SourceRepository {
 
   async create(
     dto: CreateSourceDto,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SourceDto> {
+    const session = TransactionService.unwrapSession(tx);
     try {
       const [doc] = await this.model.create(
         [
@@ -149,11 +149,12 @@ export class SourceRepository {
   async updateById(
     id: string,
     dto: UpdateSourceDto,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SourceDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
+    const session = TransactionService.unwrapSession(tx);
     const update: Record<string, unknown> = {};
     if (dto.name !== undefined) update.name = dto.name;
     if (dto.type !== undefined) update.type = dto.type;
@@ -172,8 +173,9 @@ export class SourceRepository {
       .findByIdAndUpdate(
         new Types.ObjectId(id),
         { $set: update },
-        { returnDocument: 'after', session },
+        { returnDocument: 'after', runValidators: true, session },
       )
+      .lean()
       .exec();
     return doc ? mapSourceToDto(doc) : null;
   }
@@ -187,11 +189,12 @@ export class SourceRepository {
       lastError?: string;
       status?: SourceStatus;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SourceDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
+    const session = TransactionService.unwrapSession(tx);
     const setFields: Record<string, unknown> = {
       'health.consecutiveFailures': input.consecutiveFailures,
     };

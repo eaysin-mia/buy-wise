@@ -1,7 +1,10 @@
 import type { SourceDto } from '@buywise/dtos/sources';
-import type { SourceHydratedDocument } from './source.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { SourceDocument } from './source.schema.js';
 
-export function mapSourceToDto(doc: SourceHydratedDocument): SourceDto {
+export function mapSourceToDto(
+  doc: MappableDocument<SourceDocument>,
+): SourceDto {
   return {
     id: doc._id.toHexString(),
     key: doc.key,

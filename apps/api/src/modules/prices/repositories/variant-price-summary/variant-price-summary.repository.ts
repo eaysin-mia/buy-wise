@@ -7,16 +7,13 @@ import type {
 } from '@buywise/dtos/prices';
 import { type Model, Types } from 'mongoose';
 import { mapVariantPriceSummaryToDto } from './variant-price-summary.mapper.js';
-import {
-  VariantPriceSummaryDocument,
-  type VariantPriceSummaryHydratedDocument,
-} from './variant-price-summary.schema.js';
+import { VariantPriceSummaryDocument } from './variant-price-summary.schema.js';
 
 @Injectable()
 export class VariantPriceSummaryRepository {
   constructor(
     @InjectModel(VariantPriceSummaryDocument.name)
-    private readonly model: Model<VariantPriceSummaryHydratedDocument>,
+    private readonly model: Model<VariantPriceSummaryDocument>,
   ) {}
 
   async findOne(input: {
@@ -35,6 +32,7 @@ export class VariantPriceSummaryRepository {
         currency: input.currency,
         condition: input.condition,
       })
+      .lean()
       .exec();
     return doc ? mapVariantPriceSummaryToDto(doc) : null;
   }

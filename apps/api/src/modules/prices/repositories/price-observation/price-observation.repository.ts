@@ -2,23 +2,24 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Availability } from '@buywise/dtos';
 import type { PriceObservationDto } from '@buywise/dtos/prices';
-import { type ClientSession, type Model, Types } from 'mongoose';
-import { mapPriceObservationToDto } from './price-observation.mapper.js';
+import { type Model, Types } from 'mongoose';
 import {
-  PriceObservationDocument,
-  type PriceObservationHydratedDocument,
-} from './price-observation.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { mapPriceObservationToDto } from './price-observation.mapper.js';
+import { PriceObservationDocument } from './price-observation.schema.js';
 
 @Injectable()
 export class PriceObservationRepository {
   constructor(
     @InjectModel(PriceObservationDocument.name)
-    private readonly model: Model<PriceObservationHydratedDocument>,
+    private readonly model: Model<PriceObservationDocument>,
   ) {}
 
   async findLatestForListing(
     listingId: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<PriceObservationDto | null> {
     if (!Types.ObjectId.isValid(listingId)) {
       return null;
@@ -26,7 +27,8 @@ export class PriceObservationRepository {
     const doc = await this.model
       .findOne({ listingId: new Types.ObjectId(listingId) })
       .sort({ observedAt: -1 })
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapPriceObservationToDto(doc) : null;
   }
@@ -45,8 +47,9 @@ export class PriceObservationRepository {
       outlierReason?: string;
       runId?: string;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<PriceObservationDto> {
+    const session = TransactionService.unwrapSession(tx);
     const [doc] = await this.model.create(
       [
         {

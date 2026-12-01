@@ -9,9 +9,9 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 ## Phase 0: Monorepo Foundation & Auth Setup
 
 - [x] Initialize Turborepo with `pnpm` workspaces (`apps/web`, `apps/api`, `packages/dtos`, `packages/ui`, `packages/typescript-config`).
-- [x] Configure `packages/dtos` (`@buywise/dtos`) with root primitives (`error-codes.ts`, `money.dto.ts`, `pagination.dto.ts`, `enums.ts`) and 1-to-1 domain subpath exports (`<module>/`), Zod schemas, and `z.infer` DTO types.
-- [x] Scaffold `apps/api` with NestJS 12 (`modules/`, `infra/`, `system/`, `seed/`).
-- [x] Configure `AppModule` + `infra/` (`ConfigModule.forRoot` Zod validation + `MongooseModule.forRootAsync` in `AppModule`; `infra/rate-limit/` + `infra/auth/` providing `withTransaction()`, `AuthGuard` with `@Roles()` `disableCookieCache` + ban enforcement, `RolesGuard`, `RateLimitGuard`, `InternalSecretGuard`, `StandardSchemaValidationPipe`, `HttpExceptionFilter` via `APP_*` + `useExisting`, shared `configureApp(app)`, `ConsoleLogger({ json, redact })`, `enableShutdownHooks()`).
+- [x] Configure `packages/dtos` (`@buywise/dtos`) with compiled-package explicit `"exports"` (`./src/*.ts` types / `./dist/*.js` default), `turbo.json` `^build -> typecheck`, root primitives (`primitives.ts`, `error-codes.ts`, `money.dto.ts`, `pagination.dto.ts` with `CursorPaginationQuerySchema`, `enums.ts`), and domain subpath exports (`<subpath>/`, with `@buywise/dtos/sources` mapped to `modules/ingestion`), Zod schemas, and `z.infer` DTO types.
+- [x] Scaffold `apps/api` with NestJS 12 clean 4-layer modular monolith (`controller → application/ → pure domain/ + module-private repositories/`, `infra/`, `system/`, isolated `SeedModule`).
+- [x] Configure `AppModule` + `infra/` (`ConfigModule.forRoot` Zod validation + `MongooseModule.forRootAsync` sharing one `MongoClient` pool with Better Auth `AUTH_INSTANCE`; `infra/rate-limit/`, `infra/auth/`, `TransactionService` opaque `TransactionContext`, `AppDomainError`/`AppErrorKind`, `requestIdMiddleware` `x-request-id`, `StandardSchemaValidationPipe`, `HttpExceptionFilter` via `APP_*` + `useExisting`, shared `configureApp()`, `ConsoleLogger({ json, redact })`, `enableShutdownHooks()`).
 - [x] Configure CORS in `main.ts` / `configureApp()`: `app.enableCors({ origin, credentials: true })`.
 - [x] **Better Auth Native Mount:** Follow ARCHITECTURE.md §3 — mount `toNodeHandler(auth)` from `better-auth/node` on the raw Express instance in `main.ts` (`bodyParser: false` + re-enable `express.json()` after), `@Session()`, `@Public()`, `@OptionalAuth()`, `@Roles()` in `infra/auth/`, `admin` + `anonymous` plugins.
 - [x] Configure dev-mode email verification logger (logs verification/reset links to console; Brevo/Resend in production).
@@ -43,7 +43,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [x] Schema.org `Product` JSON-LD parser for user-pasted URLs (`parseJsonLdProductPage`).
   - [x] Zod schema normalization (currencies → minor units, units, option sets).
   - [x] Deduplication by `dedupeKey` / `contentHash` & Mongo lease-based `job` queue (`POST /internal/jobs/tick`, `/health`, `/ready`).
-  - [x] Entity matching logic (`matching` module: `MatchingDomain`, `POST /v1/products/resolve`, `POST /v1/products/:id/refresh`).
+  - [x] Entity matching & URL ingestion (`matching` module: `EntityMatchingService`, `IngestUrlUseCase` with single-transaction atomic listing + price + batch evidence, `ResolveProductUseCase`, `RefreshProductUseCase`, `POST /v1/products/resolve`, `POST /v1/products/:id/refresh`).
 
 ---
 
@@ -71,7 +71,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [ ] `review-analyzer.prompt.ts`: Cluster pros, cons, issue frequencies.
   - [ ] `alternative-engine.prompt.ts`: Compares alternatives and price positions.
   - [ ] `research-synthesizer.prompt.ts`: Generates structured buying report.
-- [ ] **Evidence Gate (`evidence-gate.service.ts`):**
+- [ ] **Evidence Gate (`evidence-gate.rules.ts`):**
   - [ ] Validate all claims cite existing `evidenceId`s.
   - [ ] Enforce `support: UNVERIFIED` on unsourced assertions.
   - [ ] Code-level injection of numbers (prices, specs, counts) — never from LLM prose.

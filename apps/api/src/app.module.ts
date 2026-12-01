@@ -26,7 +26,14 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       inject: [ConfigService],
       useFactory: (config: ConfigService<ApiEnv, true>) => ({
         uri: config.get('MONGODB_URI', { infer: true }),
+        // Atlas Free M0 (500-conn ceiling) + Cloud Run scale-to-zero sizing
         maxPoolSize: 5,
+        minPoolSize: 0,
+        maxIdleTimeMS: 30_000,
+        serverSelectionTimeoutMS: 5_000,
+        connectTimeoutMS: 10_000,
+        socketTimeoutMS: 30_000,
+        autoIndex: config.get('NODE_ENV', { infer: true }) !== 'production',
       }),
     }),
     ObserveModule.forRootAsync({

@@ -6,28 +6,30 @@ import type {
   AuditLogQueryDto,
   CreateAdminAuditLogDto,
 } from '@buywise/dtos/admin';
-import type { ClientSession, FilterQuery, Model } from 'mongoose';
+import type { Model, QueryFilter } from 'mongoose';
 import {
   buildCursorPage,
   decodeObjectIdCursor,
 } from '#infra/database/cursor-pagination.js';
-import { mapAdminAuditLogToDto } from './admin-audit-log.mapper.js';
 import {
-  AdminAuditLogDocument,
-  type AdminAuditLogHydratedDocument,
-} from './admin-audit-log.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { mapAdminAuditLogToDto } from './admin-audit-log.mapper.js';
+import { AdminAuditLogDocument } from './admin-audit-log.schema.js';
 
 @Injectable()
 export class AdminAuditLogRepository {
   constructor(
     @InjectModel(AdminAuditLogDocument.name)
-    private readonly model: Model<AdminAuditLogHydratedDocument>,
+    private readonly model: Model<AdminAuditLogDocument>,
   ) {}
 
   async create(
     entry: CreateAdminAuditLogDto,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<AdminAuditLogDto> {
+    const session = TransactionService.unwrapSession(tx);
     const [created] = await this.model.create([entry], {
       session: session ?? undefined,
     });
@@ -38,7 +40,7 @@ export class AdminAuditLogRepository {
   }
 
   async findMany(query: AuditLogQueryDto): Promise<AuditLogListResponseDto> {
-    const filter: FilterQuery<AdminAuditLogHydratedDocument> = {};
+    const filter: QueryFilter<AdminAuditLogDocument> = {};
     if (query.targetType) {
       filter.targetType = query.targetType;
     }
@@ -57,6 +59,7 @@ export class AdminAuditLogRepository {
       .find(filter)
       .sort({ createdAt: -1, _id: -1 })
       .limit(query.limit + 1)
+      .lean()
       .exec();
 
     return buildCursorPage(docs, query.limit, mapAdminAuditLogToDto);

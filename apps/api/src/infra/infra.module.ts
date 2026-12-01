@@ -1,15 +1,10 @@
-import { Inject, Module, type OnModuleDestroy } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
-import { MongooseModule } from '@nestjs/mongoose';
-import type { MongoClient } from 'mongodb';
+import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
+import type { Connection } from 'mongoose';
 import { AuthGuard } from './auth/auth.guard.js';
-import {
-  AUTH_INSTANCE,
-  AUTH_MONGO_CLIENT,
-  createAuthInstance,
-  createAuthMongoClient,
-} from './auth/auth.instance.js';
+import { AUTH_INSTANCE, createAuthInstance } from './auth/auth.instance.js';
 import { InternalSecretGuard } from './auth/internal-secret.guard.js';
 import { RolesGuard } from './auth/roles.guard.js';
 import { TransactionService } from './database/transaction.service.js';
@@ -32,16 +27,12 @@ import { SafeFetcher } from './safe-fetcher.service.js';
   providers: [
     TransactionService,
     {
-      provide: AUTH_MONGO_CLIENT,
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<ApiEnv, true>) =>
-        createAuthMongoClient(apiEnvFromConfig(config)),
-    },
-    {
       provide: AUTH_INSTANCE,
-      inject: [AUTH_MONGO_CLIENT, ConfigService],
-      useFactory: (client: MongoClient, config: ConfigService<ApiEnv, true>) =>
-        createAuthInstance(client, apiEnvFromConfig(config)),
+      inject: [getConnectionToken(), ConfigService],
+      useFactory: (
+        connection: Connection,
+        config: ConfigService<ApiEnv, true>,
+      ) => createAuthInstance(connection.getClient(), apiEnvFromConfig(config)),
     },
     SafeFetcher,
     RateLimitService,
@@ -78,12 +69,4 @@ import { SafeFetcher } from './safe-fetcher.service.js';
     SafeFetcher,
   ],
 })
-export class InfraModule implements OnModuleDestroy {
-  constructor(
-    @Inject(AUTH_MONGO_CLIENT) private readonly authClient: MongoClient,
-  ) {}
-
-  async onModuleDestroy(): Promise<void> {
-    await this.authClient.close();
-  }
-}
+export class InfraModule {}

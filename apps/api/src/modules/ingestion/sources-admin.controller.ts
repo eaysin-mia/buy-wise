@@ -28,18 +28,18 @@ import {
   type UpdateSourceDto,
 } from '@buywise/dtos/sources';
 import { Roles, Session } from '#infra/auth/auth.decorators.js';
-import { SourcesDomain } from './domain/sources.domain.js';
+import { SourcesService } from './application/sources.service.js';
 
 @Roles('admin')
 @Controller('v1/admin')
 export class SourcesAdminController {
-  constructor(private readonly sourcesDomain: SourcesDomain) {}
+  constructor(private readonly sourcesService: SourcesService) {}
 
   @Get('sources')
   listSources(
     @Query({ schema: SourceQuerySchema }) query: SourceQueryDto,
   ): Promise<PaginatedSourcesDto> {
-    return this.sourcesDomain.listSources(query);
+    return this.sourcesService.listSources(query);
   }
 
   @Post('sources')
@@ -47,7 +47,7 @@ export class SourcesAdminController {
     @Body({ schema: CreateSourceSchema }) body: CreateSourceDto,
     @Session() session: AuthSessionDto,
   ): Promise<SourceDto> {
-    return this.sourcesDomain.createSource(body, session.user.id);
+    return this.sourcesService.createSource(body, session.user.id);
   }
 
   @Patch('sources/:id')
@@ -56,7 +56,7 @@ export class SourcesAdminController {
     @Body({ schema: UpdateSourceSchema }) body: UpdateSourceDto,
     @Session() session: AuthSessionDto,
   ): Promise<SourceDto> {
-    return this.sourcesDomain.updateSource(id, body, session.user.id);
+    return this.sourcesService.updateSource(id, body, session.user.id);
   }
 
   @Post('sources/:id/disable')
@@ -65,7 +65,7 @@ export class SourcesAdminController {
     @Param('id', { schema: ObjectIdStringSchema }) id: string,
     @Session() session: AuthSessionDto,
   ): Promise<SourceDto> {
-    return this.sourcesDomain.disableSource(id, session.user.id);
+    return this.sourcesService.disableSource(id, session.user.id);
   }
 
   @Post('sources/:id/run')
@@ -74,13 +74,13 @@ export class SourcesAdminController {
     @Param('id', { schema: ObjectIdStringSchema }) id: string,
     @Body({ schema: TriggerSourceRunSchema }) body: TriggerSourceRunDto,
   ): Promise<TriggerSourceRunResponseDto> {
-    return this.sourcesDomain.triggerManualRun(id, body);
+    return this.sourcesService.triggerManualRun(id, body);
   }
 
   @Get('ingestion-runs')
   listIngestionRuns(
     @Query({ schema: IngestionRunQuerySchema }) query: IngestionRunQueryDto,
   ): Promise<PaginatedIngestionRunsDto> {
-    return this.sourcesDomain.listIngestionRuns(query);
+    return this.sourcesService.listIngestionRuns(query);
   }
 }

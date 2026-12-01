@@ -1,7 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { MongooseModule } from '@nestjs/mongoose';
 import {
   SlugSchema,
   SpecDirectionSchema,
@@ -10,14 +13,34 @@ import {
 } from '@buywise/dtos';
 import { VariantOptionSchema } from '@buywise/dtos/catalog';
 import { z } from 'zod';
-import { AppModule } from '../app.module.js';
-import { CatalogDomain } from '#modules/catalog/domain/catalog.domain.js';
-import { SpecDefinitionConflictError } from '#modules/catalog/catalog.errors.js';
-import { BrandRepository } from '#modules/catalog/repositories/brand/brand.repository.js';
-import { CategoryRepository } from '#modules/catalog/repositories/category/category.repository.js';
-import { ProductRepository } from '#modules/catalog/repositories/product/product.repository.js';
-import { ProductVariantRepository } from '#modules/catalog/repositories/product-variant/product-variant.repository.js';
+import { type ApiEnv, validateEnv } from '#infra/env.js';
+import { CatalogService } from '#modules/catalog/application/catalog.service.js';
+import { CatalogModule } from '#modules/catalog/catalog.module.js';
+import { SpecDefinitionConflictError } from '#modules/catalog/domain/catalog.errors.js';
 import { buildCanonicalVariantKey } from '#modules/catalog/domain/catalog.normalizers.js';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+    }),
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<ApiEnv, true>) => ({
+        uri: config.get('MONGODB_URI', { infer: true }),
+        maxPoolSize: 5,
+        minPoolSize: 0,
+        maxIdleTimeMS: 30_000,
+        serverSelectionTimeoutMS: 5_000,
+        connectTimeoutMS: 10_000,
+        socketTimeoutMS: 30_000,
+      }),
+    }),
+    CatalogModule,
+  ],
+})
+class SeedModule {}
 
 const BrandFixtureSchema = z.array(
   z.object({
@@ -86,16 +109,12 @@ async function loadFixture<T>(
 }
 
 async function runSeed(): Promise<void> {
-  const app = await NestFactory.createApplicationContext(AppModule, {
+  const app = await NestFactory.createApplicationContext(SeedModule, {
     logger: ['error', 'warn'],
   });
 
   try {
-    const catalog = app.get(CatalogDomain);
-    const brandsRepo = app.get(BrandRepository);
-    const categoriesRepo = app.get(CategoryRepository);
-    const productsRepo = app.get(ProductRepository);
-    const variantsRepo = app.get(ProductVariantRepository);
+    const catalog = app.get(CatalogService);
 
     const currentDir = dirname(fileURLToPath(import.meta.url));
     const fixturesDir = join(currentDir, 'fixtures');
@@ -109,7 +128,7 @@ async function runSeed(): Promise<void> {
     let brandCount = 0;
 
     for (const item of brandFixtures) {
-      const existing = await brandsRepo.findBySlug(item.slug);
+      const existing = await catalog.findBrandBySlug(item.slug);
       const brand =
         existing ??
         (await catalog.createBrand({
@@ -132,7 +151,7 @@ async function runSeed(): Promise<void> {
     let categoryCount = 0;
 
     for (const item of categoryFixtures) {
-      const existing = await categoriesRepo.findBySlug(item.slug);
+      const existing = await catalog.findCategoryBySlug(item.slug);
       const parentId = item.parentSlug
         ? categoryBySlug.get(item.parentSlug)
         : undefined;
@@ -213,7 +232,7 @@ async function runSeed(): Promise<void> {
           );
         }
 
-        const existingProduct = await productsRepo.findByIdOrSlug(item.slug);
+        const existingProduct = await catalog.findProductByIdOrSlug(item.slug);
         const product =
           existingProduct ??
           (await catalog.createProduct({
@@ -230,7 +249,9 @@ async function runSeed(): Promise<void> {
           }));
         productCount += 1;
 
-        const existingVariants = await variantsRepo.findByProduct(product.id);
+        const existingVariants = await catalog.findVariantsByProduct(
+          product.id,
+        );
         const existingKeys = new Set(existingVariants.map((v) => v.variantKey));
 
         for (const variant of item.variants) {

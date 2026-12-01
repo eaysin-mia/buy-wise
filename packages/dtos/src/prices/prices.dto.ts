@@ -3,11 +3,14 @@ import { z } from "zod"
 import {
   AvailabilitySchema,
   ConditionSchema,
-  CountryCodeSchema,
-  CurrencyCodeSchema,
   PriceStatusSchema,
 } from "../enums.js"
-import { IsoDateTimeSchema, ObjectIdStringSchema } from "../primitives.js"
+import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  IsoDateTimeSchema,
+  ObjectIdStringSchema,
+} from "../primitives.js"
 
 export const PriceObservationSchema = z.object({
   id: ObjectIdStringSchema,

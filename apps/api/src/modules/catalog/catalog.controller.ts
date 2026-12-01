@@ -57,13 +57,17 @@ import {
 } from '@buywise/dtos/catalog';
 import { z } from 'zod';
 import { OptionalAuth, Roles, Session } from '#infra/auth/auth.decorators.js';
-import { CatalogDomain } from './domain/catalog.domain.js';
+import { CatalogService } from './application/catalog.service.js';
+import { MergeCatalogUseCase } from './application/merge-catalog.use-case.js';
 
 const IdOrSlugSchema = z.union([ObjectIdStringSchema, SlugSchema]);
 
 @Controller('v1')
 export class CatalogController {
-  constructor(private readonly catalog: CatalogDomain) {}
+  constructor(
+    private readonly catalog: CatalogService,
+    private readonly mergeCatalog: MergeCatalogUseCase,
+  ) {}
 
   // ── Public / OptionalAuth Read Endpoints (API_SPEC.md §3–4) ─
 
@@ -203,7 +207,7 @@ export class CatalogController {
     @Body({ schema: MergeEntitySchema }) body: MergeEntityDto,
     @Session() session: AuthSessionDto,
   ): Promise<ProductDto> {
-    return this.catalog.mergeProducts(id, body.intoId, session.user.id);
+    return this.mergeCatalog.mergeProducts(id, body.intoId, session.user.id);
   }
 
   @Post('admin/products/:id/variants')
@@ -232,7 +236,7 @@ export class CatalogController {
     @Body({ schema: MergeEntitySchema }) body: MergeEntityDto,
     @Session() session: AuthSessionDto,
   ): Promise<ProductVariantDto> {
-    return this.catalog.mergeVariants(id, body.intoId, session.user.id);
+    return this.mergeCatalog.mergeVariants(id, body.intoId, session.user.id);
   }
 
   @Post('admin/products/:id/identifiers')

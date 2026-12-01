@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { InfraModule } from '#infra/infra.module.js';
 import { AdminModule } from '#modules/admin/admin.module.js';
-import { SourcesDomain } from './domain/sources.domain.js';
+import { JobQueueService } from './application/job-queue.service.js';
+import { SourcesService } from './application/sources.service.js';
 import { IngestionRunRepository } from './repositories/ingestion-run/ingestion-run.repository.js';
 import {
   IngestionRunDocument,
@@ -43,14 +44,9 @@ import { SourcesPublicController } from './sources-public.controller.js';
     SourceRepository,
     IngestionRunRepository,
     JobRepository,
-    SourcesDomain,
+    JobQueueService,
+    SourcesService,
   ],
-  exports: [
-    SEARCH_PORT,
-    SourceRepository,
-    IngestionRunRepository,
-    JobRepository,
-    SourcesDomain,
-  ],
+  exports: [SEARCH_PORT, SourcesService, JobQueueService],
 })
 export class IngestionModule {}

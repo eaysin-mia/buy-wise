@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { CountryCodeSchema, CurrencyCodeSchema } from "../enums.js"
+import { CountryCodeSchema, CurrencyCodeSchema } from "../primitives.js"
 import {
   QueryInputTypeSchema,
   ResearchModeSchema,

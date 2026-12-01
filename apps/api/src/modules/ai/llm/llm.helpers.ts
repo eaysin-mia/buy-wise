@@ -1,5 +1,5 @@
 import type { ZodType } from 'zod';
-import { AiOutputInvalidError } from '../ai.errors.js';
+import { AiOutputInvalidError } from '../domain/ai.errors.js';
 
 export function stripMarkdownFences(raw: string): string {
   const trimmed = raw.trim();

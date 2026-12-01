@@ -1,7 +1,10 @@
 import type { EvidenceDto } from '@buywise/dtos/evidence';
-import type { EvidenceHydratedDocument } from './evidence.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { EvidenceDocument } from './evidence.schema.js';
 
-export function mapEvidenceToDto(doc: EvidenceHydratedDocument): EvidenceDto {
+export function mapEvidenceToDto(
+  doc: MappableDocument<EvidenceDocument>,
+): EvidenceDto {
   return {
     id: doc._id.toHexString(),
     subject: doc.subject,

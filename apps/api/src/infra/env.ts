@@ -33,7 +33,7 @@ export const apiEnvSchema = z
       (!data.BETTER_AUTH_SECRET || data.BETTER_AUTH_SECRET.length < 32)
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['BETTER_AUTH_SECRET'],
         message:
           'BETTER_AUTH_SECRET must be at least 32 characters in production',

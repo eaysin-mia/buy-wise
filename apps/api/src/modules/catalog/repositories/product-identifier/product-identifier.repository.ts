@@ -5,31 +5,33 @@ import type {
   CreateProductIdentifierDto,
   ProductIdentifierDto,
 } from '@buywise/dtos/catalog';
-import { type ClientSession, type Model, Types } from 'mongoose';
+import { type Model, Types } from 'mongoose';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
-import { IdentifierConflictError } from '#modules/catalog/catalog.errors.js';
-import { mapProductIdentifierToDto } from './product-identifier.mapper.js';
 import {
-  ProductIdentifierDocument,
-  type ProductIdentifierHydratedDocument,
-} from './product-identifier.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { IdentifierConflictError } from '../../domain/catalog.errors.js';
+import { mapProductIdentifierToDto } from './product-identifier.mapper.js';
+import { ProductIdentifierDocument } from './product-identifier.schema.js';
 
 @Injectable()
 export class ProductIdentifierRepository {
   constructor(
     @InjectModel(ProductIdentifierDocument.name)
-    private readonly model: Model<ProductIdentifierHydratedDocument>,
+    private readonly model: Model<ProductIdentifierDocument>,
   ) {}
 
   async findByScopedValue(
     type: IdentifierType,
     value: string,
     scopeKey: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductIdentifierDto | null> {
     const doc = await this.model
       .findOne({ type, value, scopeKey })
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapProductIdentifierToDto(doc) : null;
   }
@@ -39,8 +41,9 @@ export class ProductIdentifierRepository {
       productId: string;
       scopeKey: string;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<ProductIdentifierDto> {
+    const session = TransactionService.unwrapSession(tx);
     try {
       const [doc] = await this.model.create(
         [
@@ -94,8 +97,9 @@ export class ProductIdentifierRepository {
   async repointProduct(
     fromProductId: string,
     toProductId: string,
-    session: ClientSession,
+    tx: TransactionContext,
   ): Promise<number> {
+    const session = TransactionService.unwrapSession(tx);
     const res = await this.model
       .updateMany(
         { productId: new Types.ObjectId(fromProductId) },
@@ -109,8 +113,9 @@ export class ProductIdentifierRepository {
   async repointVariant(
     fromVariantId: string,
     toVariantId: string,
-    session: ClientSession,
+    tx: TransactionContext,
   ): Promise<number> {
+    const session = TransactionService.unwrapSession(tx);
     const res = await this.model
       .updateMany(
         { variantId: new Types.ObjectId(fromVariantId) },

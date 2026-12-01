@@ -1,8 +1,6 @@
 import type { JobDto, JobPayloadDto } from '@buywise/dtos/sources';
-import type {
-  JobHydratedDocument,
-  JobPayloadSubdocument,
-} from './job.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { JobDocument, JobPayloadSubdocument } from './job.schema.js';
 
 function mapJobPayload(payload?: JobPayloadSubdocument): JobPayloadDto {
   if (!payload) return {};
@@ -18,7 +16,7 @@ function mapJobPayload(payload?: JobPayloadSubdocument): JobPayloadDto {
   };
 }
 
-export function mapJobToDto(doc: JobHydratedDocument): JobDto {
+export function mapJobToDto(doc: MappableDocument<JobDocument>): JobDto {
   return {
     id: doc._id.toHexString(),
     type: doc.type,

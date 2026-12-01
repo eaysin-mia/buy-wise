@@ -2,10 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { JobType } from '@buywise/dtos';
 import type { JobDto, JobPayloadDto } from '@buywise/dtos/sources';
-import { type ClientSession, type Model, Types } from 'mongoose';
+import { type Model, Types } from 'mongoose';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
+import {
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
 import { mapJobToDto } from './job.mapper.js';
-import { JobDocument, type JobHydratedDocument } from './job.schema.js';
+import { JobDocument } from './job.schema.js';
 
 const JOB_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 const BASE_BACKOFF_MS = 30_000;
@@ -20,7 +24,7 @@ export function computeJobBackoffMs(attempts: number): number {
 export class JobRepository {
   constructor(
     @InjectModel(JobDocument.name)
-    private readonly model: Model<JobHydratedDocument>,
+    private readonly model: Model<JobDocument>,
   ) {}
 
   async enqueue(
@@ -31,8 +35,9 @@ export class JobRepository {
       runAtIso?: string;
       maxAttempts?: number;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<JobDto> {
+    const session = TransactionService.unwrapSession(tx);
     const nowMs = Date.now();
     const runAt = input.runAtIso ? new Date(input.runAtIso) : new Date(nowMs);
     const expiresAt = new Date(nowMs + JOB_TTL_MS);
@@ -63,6 +68,7 @@ export class JobRepository {
         const existing = await this.model
           .findOne({ dedupeKey: input.dedupeKey, isLive: true })
           .session(session ?? null)
+          .lean()
           .exec();
         if (existing) {
           return mapJobToDto(existing);

@@ -5,47 +5,47 @@
   "type": "module",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
+      "types": "./src/index.ts",
       "default": "./dist/index.js"
     },
     "./auth": {
-      "types": "./dist/auth/index.d.ts",
+      "types": "./src/auth/index.ts",
       "default": "./dist/auth/index.js"
     },
     "./ai": {
-      "types": "./dist/ai/index.d.ts",
+      "types": "./src/ai/index.ts",
       "default": "./dist/ai/index.js"
     },
     "./evidence": {
-      "types": "./dist/evidence/index.d.ts",
+      "types": "./src/evidence/index.ts",
       "default": "./dist/evidence/index.js"
     },
     "./research": {
-      "types": "./dist/research/index.d.ts",
+      "types": "./src/research/index.ts",
       "default": "./dist/research/index.js"
     },
     "./admin": {
-      "types": "./dist/admin/index.d.ts",
+      "types": "./src/admin/index.ts",
       "default": "./dist/admin/index.js"
     },
     "./catalog": {
-      "types": "./dist/catalog/index.d.ts",
+      "types": "./src/catalog/index.ts",
       "default": "./dist/catalog/index.js"
     },
     "./sources": {
-      "types": "./dist/sources/index.d.ts",
+      "types": "./src/sources/index.ts",
       "default": "./dist/sources/index.js"
     },
     "./matching": {
-      "types": "./dist/matching/index.d.ts",
+      "types": "./src/matching/index.ts",
       "default": "./dist/matching/index.js"
     },
     "./listings": {
-      "types": "./dist/listings/index.d.ts",
+      "types": "./src/listings/index.ts",
       "default": "./dist/listings/index.js"
     },
     "./prices": {
-      "types": "./dist/prices/index.d.ts",
+      "types": "./src/prices/index.ts",
       "default": "./dist/prices/index.js"
     }
   },

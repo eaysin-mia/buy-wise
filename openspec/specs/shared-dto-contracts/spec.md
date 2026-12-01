@@ -70,3 +70,10 @@ The `@buywise/dtos` root package SHALL export `CursorPaginationQuerySchema` (`li
 #### Scenario: Subpath imports resolve cleanly
 - **WHEN** `apps/api` or `apps/web` imports schemas and inferred types from `@buywise/dtos/sources`, `@buywise/dtos/listings`, `@buywise/dtos/prices`, or `@buywise/dtos/evidence`
 - **THEN** TypeScript resolves all types and Zod schemas with strict validation
+
+### Requirement: Job queue and ingestion pipeline enums and DTO contracts
+`@buywise/dtos` SHALL export `JobTypeSchema`, `JobStatusSchema`, and minor-unit conversion helpers, while `@buywise/dtos/sources` exports public source, manual run, `Job`, `PageSnapshot`, and `ParsedPageOffer` schemas, `@buywise/dtos/catalog` exports `ResolveProductSchema` and refresh DTOs, and `@buywise/dtos/matching` exports entity matching contracts.
+
+#### Scenario: Ingestion, catalog, and matching DTO subpath imports validate cleanly
+- **WHEN** `apps/api` or `apps/web` parses payloads using `@buywise/dtos/sources` (`PublicSourceSchema`, `TriggerSourceRunSchema`, `JobSchema`), `@buywise/dtos/catalog` (`ResolveProductSchema`, `ProductRefreshResponseSchema`), or `@buywise/dtos/matching` (`EntityMatchDecisionSchema`)
+- **THEN** TypeScript types and runtime Zod validation succeed across subpath exports without circular dependencies or duplicate `@buywise/dtos/ingestion` exports

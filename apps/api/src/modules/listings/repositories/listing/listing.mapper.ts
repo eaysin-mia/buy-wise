@@ -1,7 +1,10 @@
 import type { ListingDto } from '@buywise/dtos/listings';
-import type { ListingHydratedDocument } from './listing.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { ListingDocument } from './listing.schema.js';
 
-export function mapListingToDto(doc: ListingHydratedDocument): ListingDto {
+export function mapListingToDto(
+  doc: MappableDocument<ListingDocument>,
+): ListingDto {
   return {
     id: doc._id.toHexString(),
     listingKey: doc.listingKey,

@@ -2,10 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { isMongoDuplicateKeyError } from '../database/mongo-errors.js';
-import {
-  RateLimitBucketDocument,
-  type RateLimitBucketHydratedDocument,
-} from './rate-limit.schema.js';
+import { RateLimitBucketDocument } from './rate-limit.schema.js';
 
 export interface RateLimitConsumeResult {
   allowed: boolean;
@@ -20,7 +17,7 @@ export interface RateLimitConsumeResult {
 export class RateLimitService {
   constructor(
     @InjectModel(RateLimitBucketDocument.name)
-    private readonly model: Model<RateLimitBucketHydratedDocument>,
+    private readonly model: Model<RateLimitBucketDocument>,
   ) {}
 
   async consume(input: {
@@ -56,7 +53,7 @@ export class RateLimitService {
   private async incrementBucket(
     scopedKey: string,
     windowEndMs: number,
-  ): Promise<RateLimitBucketHydratedDocument | null> {
+  ): Promise<RateLimitBucketDocument | null> {
     const update = {
       $inc: { count: 1 },
       $setOnInsert: { expiresAt: new Date(windowEndMs + 5_000) },
@@ -68,6 +65,7 @@ export class RateLimitService {
           upsert: true,
           returnDocument: 'after',
         })
+        .lean()
         .exec();
     } catch (err) {
       // Handle rare concurrent first-hit upsert race on unique bucketKey
@@ -78,6 +76,7 @@ export class RateLimitService {
             { $inc: { count: 1 } },
             { returnDocument: 'after' },
           )
+          .lean()
           .exec();
       }
       throw err;

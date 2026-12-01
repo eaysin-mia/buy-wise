@@ -7,52 +7,50 @@ import type {
   ListCategoriesQueryDto,
   UpdateCategoryDto,
 } from '@buywise/dtos/catalog';
-import {
-  type ClientSession,
-  type FilterQuery,
-  type Model,
-  Types,
-} from 'mongoose';
+import { type Model, type QueryFilter, Types } from 'mongoose';
 import {
   buildCursorPage,
   decodeObjectIdCursor,
 } from '#infra/database/cursor-pagination.js';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
-import { CategorySlugConflictError } from '#modules/catalog/catalog.errors.js';
-import { mapCategoryToDto } from './category.mapper.js';
 import {
-  CategoryDocument,
-  type CategoryHydratedDocument,
-} from './category.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { CategorySlugConflictError } from '../../domain/catalog.errors.js';
+import { mapCategoryToDto } from './category.mapper.js';
+import { CategoryDocument } from './category.schema.js';
 
 @Injectable()
 export class CategoryRepository {
   constructor(
     @InjectModel(CategoryDocument.name)
-    private readonly model: Model<CategoryHydratedDocument>,
+    private readonly model: Model<CategoryDocument>,
   ) {}
 
   async findById(
     id: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<CategoryDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
     const doc = await this.model
       .findById(new Types.ObjectId(id))
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapCategoryToDto(doc) : null;
   }
 
   async findBySlug(
     slug: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<CategoryDto | null> {
     const doc = await this.model
       .findOne({ slug })
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapCategoryToDto(doc) : null;
   }
@@ -60,7 +58,7 @@ export class CategoryRepository {
   async findMany(
     query: ListCategoriesQueryDto,
   ): Promise<CategoryListResponseDto> {
-    const filter: FilterQuery<CategoryHydratedDocument> = {};
+    const filter: QueryFilter<CategoryDocument> = {};
     if (query.parent) {
       filter.parentId = new Types.ObjectId(query.parent);
     }
@@ -73,6 +71,7 @@ export class CategoryRepository {
       .find(filter)
       .sort({ sortOrder: 1, _id: 1 })
       .limit(query.limit + 1)
+      .lean()
       .exec();
 
     return buildCursorPage(docs, query.limit, mapCategoryToDto);
@@ -80,11 +79,11 @@ export class CategoryRepository {
 
   async countChildren(
     parentId: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<number> {
     return this.model
       .countDocuments({ parentId: new Types.ObjectId(parentId) })
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
       .exec();
   }
 
@@ -95,8 +94,9 @@ export class CategoryRepository {
       path: string;
       isLeaf: boolean;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<CategoryDto> {
+    const session = TransactionService.unwrapSession(tx);
     try {
       const [doc] = await this.model.create(
         [
@@ -133,8 +133,9 @@ export class CategoryRepository {
   async setLeaf(
     id: string,
     isLeaf: boolean,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<void> {
+    const session = TransactionService.unwrapSession(tx);
     await this.model
       .updateOne(
         { _id: new Types.ObjectId(id) },
@@ -151,11 +152,12 @@ export class CategoryRepository {
       depth?: number;
       path?: string;
     },
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<CategoryDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
+    const session = TransactionService.unwrapSession(tx);
     const $set: Record<string, unknown> = {};
     if (patch.name !== undefined) {
       $set.name = patch.name;
@@ -186,15 +188,20 @@ export class CategoryRepository {
     }
 
     if (Object.keys($set).length === 0) {
-      return this.findById(id, session);
+      return this.findById(id, tx);
     }
 
     const doc = await this.model
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $set },
-        { returnDocument: 'after', session: session ?? null },
+        {
+          returnDocument: 'after',
+          runValidators: true,
+          session: session ?? null,
+        },
       )
+      .lean()
       .exec();
     return doc ? mapCategoryToDto(doc) : null;
   }

@@ -4,15 +4,10 @@ import { mongodbAdapter } from 'better-auth/adapters/mongodb';
 import { admin } from 'better-auth/plugins/admin';
 import { adminAc, userAc } from 'better-auth/plugins/admin/access';
 import { anonymous } from 'better-auth/plugins/anonymous';
-import { MongoClient } from 'mongodb';
+import type { MongoClient } from 'mongodb';
 import type { ApiEnv } from '../env.js';
 
 export const AUTH_INSTANCE = Symbol('AUTH_INSTANCE');
-export const AUTH_MONGO_CLIENT = Symbol('AUTH_MONGO_CLIENT');
-
-export function createAuthMongoClient(env: ApiEnv): MongoClient {
-  return new MongoClient(env.MONGODB_URI, { maxPoolSize: 5 });
-}
 
 export function createAuthInstance(client: MongoClient, env: ApiEnv) {
   const logger = new Logger('BetterAuth');

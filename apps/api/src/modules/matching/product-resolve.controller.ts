@@ -15,13 +15,17 @@ import {
 } from '@buywise/dtos/catalog';
 import { z } from 'zod';
 import { RateLimit } from '#infra/rate-limit/rate-limit.decorators.js';
-import { MatchingDomain } from './domain/matching.domain.js';
+import { RefreshProductUseCase } from './application/refresh-product.use-case.js';
+import { ResolveProductUseCase } from './application/resolve-product.use-case.js';
 
 const IdOrSlugSchema = z.union([ObjectIdStringSchema, SlugSchema]);
 
 @Controller('v1/products')
 export class ProductResolveController {
-  constructor(private readonly matchingDomain: MatchingDomain) {}
+  constructor(
+    private readonly resolveProductUseCase: ResolveProductUseCase,
+    private readonly refreshProductUseCase: RefreshProductUseCase,
+  ) {}
 
   @Post('resolve')
   @RateLimit({ scope: 'user', max: 10, windowSeconds: 60 })
@@ -29,7 +33,7 @@ export class ProductResolveController {
   resolveProduct(
     @Body({ schema: ResolveProductSchema }) body: ResolveProductDto,
   ): Promise<ResolveProductResponseDto> {
-    return this.matchingDomain.resolveProduct(body);
+    return this.resolveProductUseCase.resolveProduct(body);
   }
 
   @Post(':id/refresh')
@@ -38,6 +42,6 @@ export class ProductResolveController {
   refreshProduct(
     @Param('id', { schema: IdOrSlugSchema }) idOrSlug: string,
   ): Promise<ProductRefreshResponseDto> {
-    return this.matchingDomain.refreshProduct(idOrSlug);
+    return this.refreshProductUseCase.refreshProduct(idOrSlug);
   }
 }

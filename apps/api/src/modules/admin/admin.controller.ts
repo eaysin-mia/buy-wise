@@ -5,7 +5,7 @@ import {
   AuditLogQuerySchema,
 } from '@buywise/dtos/admin';
 import { Roles } from '#infra/auth/auth.decorators.js';
-import { AdminAuditLogService } from './domain/admin-audit-log.service.js';
+import { AdminAuditLogService } from './application/admin-audit-log.service.js';
 
 @Controller('v1/admin')
 export class AdminController {

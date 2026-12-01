@@ -1,25 +1,27 @@
-import { HttpStatus } from '@nestjs/common';
 import { ErrorCode } from '@buywise/dtos';
-import { DomainError } from './http/http-exception.filter.js';
+import { AppDomainError, AppErrorKind } from './errors/app-domain.error.js';
 
-export class SafeFetchBlockedError extends DomainError {
+export class SafeFetchBlockedError extends AppDomainError {
   constructor(message: string) {
-    super(ErrorCode.FORBIDDEN, message, HttpStatus.FORBIDDEN);
+    super(ErrorCode.FORBIDDEN, message, AppErrorKind.FORBIDDEN);
   }
 }
 
-export class SafeFetchRateLimitError extends DomainError {
+export class SafeFetchRateLimitError extends AppDomainError {
   constructor(message: string) {
-    super(ErrorCode.RATE_LIMIT_EXCEEDED, message, HttpStatus.TOO_MANY_REQUESTS);
+    super(ErrorCode.RATE_LIMIT_EXCEEDED, message, AppErrorKind.RATE_LIMITED);
   }
 }
 
-export class RateLimitExceededError extends DomainError {
-  constructor(readonly retryAfterSeconds: number) {
+export class RateLimitExceededError extends AppDomainError {
+  constructor(retryAfterSeconds: number) {
     super(
       ErrorCode.RATE_LIMIT_EXCEEDED,
       'Rate limit exceeded, please retry later',
-      HttpStatus.TOO_MANY_REQUESTS,
+      {
+        kind: AppErrorKind.RATE_LIMITED,
+        retryAfterSeconds,
+      },
     );
   }
 }

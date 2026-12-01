@@ -5,32 +5,34 @@ import type {
   SpecDefinitionDto,
   UpdateSpecDefinitionDto,
 } from '@buywise/dtos/catalog';
-import { type ClientSession, type Model, Types } from 'mongoose';
+import { type Model, Types } from 'mongoose';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
-import { SpecDefinitionConflictError } from '#modules/catalog/catalog.errors.js';
-import { mapSpecDefinitionToDto } from './spec-definition.mapper.js';
 import {
-  SpecDefinitionDocument,
-  type SpecDefinitionHydratedDocument,
-} from './spec-definition.schema.js';
+  type TransactionContext,
+  TransactionService,
+} from '#infra/database/transaction.service.js';
+import { SpecDefinitionConflictError } from '../../domain/catalog.errors.js';
+import { mapSpecDefinitionToDto } from './spec-definition.mapper.js';
+import { SpecDefinitionDocument } from './spec-definition.schema.js';
 
 @Injectable()
 export class SpecDefinitionRepository {
   constructor(
     @InjectModel(SpecDefinitionDocument.name)
-    private readonly model: Model<SpecDefinitionHydratedDocument>,
+    private readonly model: Model<SpecDefinitionDocument>,
   ) {}
 
   async findById(
     id: string,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SpecDefinitionDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
     const doc = await this.model
       .findById(new Types.ObjectId(id))
-      .session(session ?? null)
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
       .exec();
     return doc ? mapSpecDefinitionToDto(doc) : null;
   }
@@ -53,6 +55,7 @@ export class SpecDefinitionRepository {
     const docs = await this.model
       .find({ categoryId: { $in: chainIds }, status: 'ACTIVE' })
       .sort({ displayOrder: 1, key: 1 })
+      .lean()
       .exec();
 
     const specificityRank = new Map<string, number>();
@@ -83,8 +86,9 @@ export class SpecDefinitionRepository {
 
   async create(
     dto: CreateSpecDefinitionDto,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SpecDefinitionDto> {
+    const session = TransactionService.unwrapSession(tx);
     try {
       const [doc] = await this.model.create(
         [
@@ -112,20 +116,26 @@ export class SpecDefinitionRepository {
   async updateById(
     id: string,
     patch: UpdateSpecDefinitionDto,
-    session?: ClientSession,
+    tx?: TransactionContext,
   ): Promise<SpecDefinitionDto | null> {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
     if (Object.keys(patch).length === 0) {
-      return this.findById(id, session);
+      return this.findById(id, tx);
     }
+    const session = TransactionService.unwrapSession(tx);
     const doc = await this.model
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $set: patch },
-        { returnDocument: 'after', session: session ?? null },
+        {
+          returnDocument: 'after',
+          runValidators: true,
+          session: session ?? null,
+        },
       )
+      .lean()
       .exec();
     return doc ? mapSpecDefinitionToDto(doc) : null;
   }

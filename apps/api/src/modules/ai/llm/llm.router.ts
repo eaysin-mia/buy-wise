@@ -1,15 +1,10 @@
-import {
-  HttpStatus,
-  Inject,
-  Injectable,
-  Logger,
-  Optional,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
   AiProviderError,
+  AiProviderUnavailableError,
   AiRateLimitError,
   EmbeddingUnavailableError,
-} from '../ai.errors.js';
+} from '../domain/ai.errors.js';
 import {
   type GenerateArgs,
   type GenerateResult,
@@ -69,11 +64,7 @@ export class LlmRouterService {
       return this.fallback.generate(args);
     }
 
-    throw new AiProviderError(
-      'No LLM provider is configured',
-      HttpStatus.SERVICE_UNAVAILABLE,
-      false,
-    );
+    throw new AiProviderUnavailableError('No LLM provider is configured');
   }
 
   async embed(texts: string[]): Promise<number[][]> {

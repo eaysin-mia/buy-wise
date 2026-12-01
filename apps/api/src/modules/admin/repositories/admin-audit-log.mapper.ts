@@ -1,8 +1,9 @@
 import type { AdminAuditLogDto } from '@buywise/dtos/admin';
-import type { AdminAuditLogHydratedDocument } from './admin-audit-log.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { AdminAuditLogDocument } from './admin-audit-log.schema.js';
 
 export function mapAdminAuditLogToDto(
-  doc: AdminAuditLogHydratedDocument,
+  doc: MappableDocument<AdminAuditLogDocument>,
 ): AdminAuditLogDto {
   return {
     id: doc._id.toHexString(),

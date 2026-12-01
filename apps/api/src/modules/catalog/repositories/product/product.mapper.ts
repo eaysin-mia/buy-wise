@@ -1,8 +1,11 @@
 import type { ProductDto } from '@buywise/dtos/catalog';
-import type { ProductHydratedDocument } from './product.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { ProductDocument } from './product.schema.js';
 import { mapImageToDto, mapResolvedSpecToDto } from '../shared.schema.js';
 
-export function mapProductToDto(doc: ProductHydratedDocument): ProductDto {
+export function mapProductToDto(
+  doc: MappableDocument<ProductDocument>,
+): ProductDto {
   return {
     id: doc._id.toHexString(),
     brandId: doc.brandId.toHexString(),

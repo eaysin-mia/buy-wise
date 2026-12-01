@@ -13,8 +13,9 @@ import { AuthGuard } from '#infra/auth/auth.guard.js';
 import { AUTH_INSTANCE } from '#infra/auth/auth.instance.js';
 import { RolesGuard } from '#infra/auth/roles.guard.js';
 import { HttpExceptionFilter } from '#infra/http/http-exception.filter.js';
+import { CatalogService } from '../application/catalog.service.js';
+import { MergeCatalogUseCase } from '../application/merge-catalog.use-case.js';
 import { CatalogController } from '../catalog.controller.js';
-import { CatalogDomain } from '../domain/catalog.domain.js';
 
 const NOW = '2026-12-01T00:00:00.000Z';
 const PROD_A_ID = '65f1a2b3c4d5e6f7a8b9c003';
@@ -47,11 +48,11 @@ describe('CatalogController', () => {
   });
 
   async function buildTestApp(session: AuthSessionDto | null) {
-    const listBrandsMock = vi.fn<CatalogDomain['listBrands']>(async () => ({
+    const listBrandsMock = vi.fn<CatalogService['listBrands']>(async () => ({
       items: [],
       nextCursor: null,
     }));
-    const mergeProductsMock = vi.fn<CatalogDomain['mergeProducts']>(
+    const mergeProductsMock = vi.fn<MergeCatalogUseCase['mergeProducts']>(
       async () => ({
         id: PROD_B_ID,
         brandId: '65f1a2b3c4d5e6f7a8b9c001',
@@ -75,7 +76,7 @@ describe('CatalogController', () => {
       }),
     );
     const removeIdentifierMock = vi.fn<
-      CatalogDomain['removeProductIdentifier']
+      CatalogService['removeProductIdentifier']
     >(async () => undefined);
 
     const mockAuth = {
@@ -96,11 +97,16 @@ describe('CatalogController', () => {
         { provide: APP_GUARD, useExisting: RolesGuard },
         { provide: APP_FILTER, useExisting: HttpExceptionFilter },
         {
-          provide: CatalogDomain,
+          provide: CatalogService,
           useValue: {
             listBrands: listBrandsMock,
-            mergeProducts: mergeProductsMock,
             removeProductIdentifier: removeIdentifierMock,
+          },
+        },
+        {
+          provide: MergeCatalogUseCase,
+          useValue: {
+            mergeProducts: mergeProductsMock,
           },
         },
       ],

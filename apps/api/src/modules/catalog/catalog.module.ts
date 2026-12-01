@@ -2,8 +2,9 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { InfraModule } from '#infra/infra.module.js';
 import { AdminModule } from '#modules/admin/admin.module.js';
+import { CatalogService } from './application/catalog.service.js';
+import { MergeCatalogUseCase } from './application/merge-catalog.use-case.js';
 import { CatalogController } from './catalog.controller.js';
-import { CatalogDomain } from './domain/catalog.domain.js';
 import { BrandRepository } from './repositories/brand/brand.repository.js';
 import {
   BrandDocument,
@@ -56,15 +57,9 @@ import {
     ProductRepository,
     ProductVariantRepository,
     ProductIdentifierRepository,
-    CatalogDomain,
+    CatalogService,
+    MergeCatalogUseCase,
   ],
-  exports: [
-    CatalogDomain,
-    BrandRepository,
-    CategoryRepository,
-    ProductRepository,
-    ProductVariantRepository,
-    ProductIdentifierRepository,
-  ],
+  exports: [CatalogService, MergeCatalogUseCase],
 })
 export class CatalogModule {}
