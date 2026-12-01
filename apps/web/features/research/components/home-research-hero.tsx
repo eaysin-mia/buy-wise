@@ -1,29 +1,26 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { ArrowRightIcon } from "lucide-react"
 
 import { ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
 import { MESSAGES } from "@/constants/messages"
 import {
   type AttachedProductMention,
+  detectQueryInputType,
   ResearchComposer,
   type ResearchSlashCommand,
 } from "@/features/research/components/research-composer"
+import { ResearchSuggestions } from "@/features/research/components/research-suggestions"
 import { useStartResearch } from "@/features/research/hooks/mutations"
 import { createResearchIdempotencyKey } from "@/features/research/utils/research.utils"
 import { ApiError } from "@/lib/api-errors"
 import { authClient } from "@/lib/auth-client"
 
-const ENTRY_CARDS = [
+const ENTRY_LINKS = [
   {
     key: "research",
     href: APP_ROUTES.RESEARCH,
@@ -84,64 +81,91 @@ export function HomeResearchHero() {
     router.push(APP_ROUTES.SEARCH)
   }
 
+  const startResearch = async (payload: {
+    readonly rawInput: string
+    readonly productIds?: string[]
+    readonly variantIds?: string[]
+  }) => {
+    setAuthError(null)
+    try {
+      const inputType = detectQueryInputType(payload.rawInput)
+      const session = await authClient.getSession()
+      if (!session.data) {
+        await authClient.signIn.anonymous()
+      }
+      const created = await startMutation.mutateAsync({
+        input: {
+          rawInput: payload.rawInput,
+          inputType,
+          mode: inputType === "NATURAL_LANGUAGE" ? "REQUIREMENTS" : "PRODUCT",
+          country: "BD",
+          currency: "BDT",
+          productIds: payload.productIds ?? [],
+          variantIds: payload.variantIds ?? [],
+        },
+        idempotencyKey: createResearchIdempotencyKey(),
+      })
+      router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
+    } catch (err) {
+      if (err instanceof ApiError || err instanceof Error) {
+        setAuthError(err)
+      }
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex flex-col gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
+    <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-8 py-6">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
           {MESSAGES.home.heroTitle}
         </h1>
-        <p className="max-w-2xl text-base text-muted-foreground">
+        <p className="max-w-xl text-sm text-pretty text-muted-foreground sm:text-base">
           {MESSAGES.home.heroSubtitle}
         </p>
       </div>
 
-      <ResearchComposer
-        isPending={startMutation.isPending}
-        onSlashAction={handleSlashAction}
-        onSubmit={async (payload) => {
-          setAuthError(null)
-          try {
-            const session = await authClient.getSession()
-            if (!session.data) {
-              await authClient.signIn.anonymous()
-            }
-            const created = await startMutation.mutateAsync({
-              input: {
-                rawInput: payload.rawInput,
-                inputType: payload.inputType,
-                mode:
-                  payload.inputType === "NATURAL_LANGUAGE"
-                    ? "REQUIREMENTS"
-                    : "PRODUCT",
-                country: "BD",
-                currency: "BDT",
-                productIds: payload.productIds,
-                variantIds: payload.variantIds,
-              },
-              idempotencyKey: createResearchIdempotencyKey(),
+      <div className="flex flex-col gap-4">
+        <ResearchComposer
+          isPending={startMutation.isPending}
+          onSlashAction={handleSlashAction}
+          onSubmit={async (payload) => {
+            await startResearch({
+              rawInput: payload.rawInput,
+              productIds: payload.productIds,
+              variantIds: payload.variantIds,
             })
-            router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
-          } catch (err) {
-            if (err instanceof ApiError || err instanceof Error) {
-              setAuthError(err)
-            }
-          }
-        }}
-      />
+          }}
+        />
+
+        <ResearchSuggestions
+          disabled={startMutation.isPending}
+          onSelect={(prompt) => void startResearch({ rawInput: prompt })}
+        />
+      </div>
 
       {authError || startMutation.error ? (
         <ErrorState error={authError ?? startMutation.error} />
       ) : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {ENTRY_CARDS.map((card) => (
-          <Link key={card.key} href={card.href} className="group block">
-            <Card className="h-full transition-colors group-hover:border-primary/50">
-              <CardHeader>
-                <CardTitle className="text-base">{card.title}</CardTitle>
-                <CardDescription>{card.description}</CardDescription>
-              </CardHeader>
-            </Card>
+      <div className="grid gap-3 pt-2 sm:grid-cols-2">
+        {ENTRY_LINKS.map((item) => (
+          <Link
+            key={item.key}
+            href={item.href}
+            className="group flex items-start justify-between gap-3 rounded-xl border border-border/70 bg-card/50 p-4 transition-colors hover:bg-muted/40"
+          >
+            <div className="flex min-w-0 flex-col gap-1">
+              <span className="text-sm font-medium text-foreground">
+                {item.title}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {item.description}
+              </span>
+            </div>
+            <ArrowRightIcon
+              className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+              aria-hidden="true"
+            />
           </Link>
         ))}
       </div>

@@ -9,11 +9,8 @@ export const metadata: Metadata = {
 
 export default function ResearchHistoryPage() {
   return (
-    <main className="container flex flex-1 flex-col gap-6 py-8">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        {MESSAGES.research.historyTitle}
-      </h1>
+    <div className="relative flex h-full max-h-full min-h-0 flex-1 flex-col overflow-hidden">
       <ResearchHistoryClient />
-    </main>
+    </div>
   )
 }

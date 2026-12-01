@@ -15,11 +15,11 @@ export default async function ResearchSessionPage({
   const { id } = await params
 
   return (
-    <main className="container flex flex-1 flex-col gap-6 py-8">
+    <div className="relative flex h-full max-h-full min-h-0 flex-1 flex-col overflow-hidden">
       <ResearchSessionClient
         sessionId={id}
         siteUrl={env.NEXT_PUBLIC_SITE_URL}
       />
-    </main>
+    </div>
   )
 }

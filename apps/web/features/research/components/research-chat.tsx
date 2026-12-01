@@ -5,32 +5,19 @@ import type {
   ResearchMessageDto,
 } from "@buywise/dtos/research"
 import { Bubble, BubbleContent } from "@workspace/ui/components/bubble"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
 import { Marker } from "@workspace/ui/components/marker"
 import { Message, MessageContent } from "@workspace/ui/components/message"
-import {
-  MessageScroller,
-  MessageScrollerButton,
-  MessageScrollerContent,
-  MessageScrollerProvider,
-  MessageScrollerViewport,
-} from "@workspace/ui/components/message-scroller"
+import { MessageScrollerItem } from "@workspace/ui/components/message-scroller"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { Spinner } from "@workspace/ui/components/spinner"
 
-import { EmptyState, ErrorState } from "@/components/state-feedback"
-import { MESSAGES } from "@/constants/messages"
-import { ClaimKindBadge } from "@/features/evidence/components/claim-kind-badge"
+import { ErrorState } from "@/components/state-feedback"
 import {
   EvidenceChip,
   fromReportSourceDto,
 } from "@/features/evidence/components/evidence-chip"
-import { ResearchComposer } from "@/features/research/components/research-composer"
+import { MarkdownContent } from "@/features/research/components/markdown-content"
+import { MessageActions } from "@/features/research/components/message-actions"
 
 export interface ResearchChatProps {
   readonly messages: readonly ResearchMessageDto[]
@@ -38,11 +25,6 @@ export interface ResearchChatProps {
   readonly isLoading?: boolean
   readonly isSending?: boolean
   readonly error?: unknown
-  readonly onSendQuestion: (payload: {
-    readonly content: string
-    readonly productIds: string[]
-    readonly variantIds: string[]
-  }) => void | Promise<void>
 }
 
 export function ResearchChat({
@@ -51,89 +33,78 @@ export function ResearchChat({
   isLoading = false,
   isSending = false,
   error,
-  onSendQuestion,
 }: ResearchChatProps) {
   const evidenceById = new Map(
     sources.map(fromReportSourceDto).map((s) => [s.id, s])
   )
 
+  if (error) {
+    return <ErrorState error={error} />
+  }
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-10 w-2/3 self-end rounded-2xl" />
+        <Skeleton className="h-24 w-5/6 rounded-2xl" />
+      </div>
+    )
+  }
+
+  if (messages.length === 0 && !isSending) {
+    return null
+  }
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Follow-up Q&amp;A</CardTitle>
-        <CardDescription>
-          Answers are grounded strictly in verified session evidence.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        {error ? <ErrorState error={error} /> : null}
-
-        {isLoading ? (
-          <div className="flex flex-col gap-3">
-            <Skeleton className="h-12 w-2/3 self-end" />
-            <Skeleton className="h-20 w-3/4" />
-          </div>
-        ) : messages.length === 0 ? (
-          <EmptyState
-            title="No follow-up questions yet"
-            description={MESSAGES.research.chatEmpty}
-          />
-        ) : (
-          <MessageScrollerProvider>
-            <MessageScroller className="max-h-96 rounded-lg border p-3">
-              <MessageScrollerViewport>
-                <MessageScrollerContent>
-                  <Marker>Session Evidence Q&amp;A</Marker>
-                  {messages.map((msg) => {
-                    const isUser = msg.role === "USER"
-                    return (
-                      <Message key={msg.id} align={isUser ? "end" : "start"}>
-                        <MessageContent>
-                          <Bubble
-                            variant={isUser ? "default" : "secondary"}
-                            align={isUser ? "end" : "start"}
-                          >
-                            <BubbleContent>
-                              <p className="whitespace-pre-line">
-                                {msg.content}
-                              </p>
-                            </BubbleContent>
-                          </Bubble>
-                          {!isUser ? (
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <ClaimKindBadge kind="AI_DERIVED" />
-                              {msg.evidenceIds.map((evId) => {
-                                const ev = evidenceById.get(evId)
-                                return ev ? (
-                                  <EvidenceChip key={evId} item={ev} />
-                                ) : null
-                              })}
-                            </div>
-                          ) : null}
-                        </MessageContent>
-                      </Message>
-                    )
-                  })}
-                  {isSending ? <Skeleton className="h-14 w-2/3" /> : null}
-                </MessageScrollerContent>
-              </MessageScrollerViewport>
-              <MessageScrollerButton />
-            </MessageScroller>
-          </MessageScrollerProvider>
-        )}
-
-        <ResearchComposer
-          placeholder={MESSAGES.research.chatPlaceholder}
-          isPending={isSending}
-          onSubmit={async (payload) => {
-            await onSendQuestion({
-              content: payload.rawInput,
-              productIds: payload.productIds,
-              variantIds: payload.variantIds,
-            })
-          }}
-        />
-      </CardContent>
-    </Card>
+    <div className="flex flex-col gap-6">
+      <Marker>Follow-up Q&amp;A</Marker>
+      {messages.map((msg) => {
+        const isUser = msg.role === "USER"
+        return (
+          <MessageScrollerItem
+            key={msg.id}
+            messageId={msg.id}
+            scrollAnchor={isUser}
+          >
+            {isUser ? (
+              <Message align="end">
+                <MessageContent className="items-end gap-2">
+                  <Bubble variant="muted" align="end">
+                    <BubbleContent>
+                      <p className="whitespace-pre-line">{msg.content}</p>
+                    </BubbleContent>
+                  </Bubble>
+                </MessageContent>
+              </Message>
+            ) : (
+              <Message align="start">
+                <MessageContent className="gap-3">
+                  <MarkdownContent content={msg.content} />
+                  {msg.evidenceIds.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {msg.evidenceIds.map((evId) => {
+                        const ev = evidenceById.get(evId)
+                        return ev ? <EvidenceChip key={evId} item={ev} /> : null
+                      })}
+                    </div>
+                  ) : null}
+                  <MessageActions text={msg.content} />
+                </MessageContent>
+              </Message>
+            )}
+          </MessageScrollerItem>
+        )
+      })}
+      {isSending ? (
+        <Message align="start">
+          <MessageContent>
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Spinner />
+              <span>Checking verified session evidence...</span>
+            </div>
+          </MessageContent>
+        </Message>
+      ) : null}
+    </div>
   )
 }

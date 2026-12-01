@@ -2,22 +2,26 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
-  Card,
-  CardAction,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
-import { Skeleton } from "@workspace/ui/components/skeleton"
-import { Trash2Icon } from "lucide-react"
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@workspace/ui/components/empty"
+import { MessageCircleDashedIcon, PlusIcon } from "lucide-react"
 
-import { EmptyState, ErrorState } from "@/components/state-feedback"
+import { AppHeader } from "@/components/layout/app-header"
+import { ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
-import { MESSAGES } from "@/constants/messages"
-import { ResearchComposer } from "@/features/research/components/research-composer"
+import {
+  detectQueryInputType,
+  ResearchComposer,
+} from "@/features/research/components/research-composer"
+import { ResearchSuggestions } from "@/features/research/components/research-suggestions"
+import { SessionSwitcher } from "@/features/research/components/session-switcher"
 import {
   useDeleteResearch,
   useStartResearch,
@@ -32,89 +36,94 @@ export function ResearchHistoryClient() {
   const startMutation = useStartResearch()
   const deleteMutation = useDeleteResearch()
 
+  const startResearchSession = async (payload: {
+    readonly rawInput: string
+    readonly productIds?: string[]
+    readonly variantIds?: string[]
+  }) => {
+    const inputType = detectQueryInputType(payload.rawInput)
+    const session = await authClient.getSession()
+    if (!session.data) {
+      await authClient.signIn.anonymous()
+    }
+    const created = await startMutation.mutateAsync({
+      input: {
+        rawInput: payload.rawInput,
+        inputType,
+        mode: inputType === "NATURAL_LANGUAGE" ? "REQUIREMENTS" : "PRODUCT",
+        country: "BD",
+        currency: "BDT",
+        productIds: payload.productIds ?? [],
+        variantIds: payload.variantIds ?? [],
+      },
+      idempotencyKey: createResearchIdempotencyKey(),
+    })
+    router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
+  }
+
   return (
-    <div className="flex flex-col gap-6">
-      <ResearchComposer
-        isPending={startMutation.isPending}
-        onSubmit={async (payload) => {
-          const session = await authClient.getSession()
-          if (!session.data) {
-            await authClient.signIn.anonymous()
-          }
-          const created = await startMutation.mutateAsync({
-            input: {
-              rawInput: payload.rawInput,
-              inputType: payload.inputType,
-              mode:
-                payload.inputType === "NATURAL_LANGUAGE"
-                  ? "REQUIREMENTS"
-                  : "PRODUCT",
-              country: "BD",
-              currency: "BDT",
-              productIds: payload.productIds,
-              variantIds: payload.variantIds,
-            },
-            idempotencyKey: createResearchIdempotencyKey(),
-          })
-          router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
-        }}
+    <div className="relative mx-auto flex size-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      <AppHeader
+        title={
+          <SessionSwitcher
+            sessions={historyQuery.data?.items ?? []}
+            onDeleteSession={(id) => deleteMutation.mutate(id)}
+          />
+        }
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            render={<Link href={APP_ROUTES.RESEARCH} />}
+          >
+            <PlusIcon data-icon="inline-start" aria-hidden="true" />
+            <span className="hidden sm:inline">New</span>
+          </Button>
+        }
       />
 
-      {startMutation.error ? <ErrorState error={startMutation.error} /> : null}
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
+        <Empty className="max-w-md border-0">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <MessageCircleDashedIcon aria-hidden="true" />
+            </EmptyMedia>
+            <EmptyTitle className="text-lg">
+              What are you looking to buy?
+            </EmptyTitle>
+            <EmptyDescription>
+              Ask a buying question, paste a product URL, or attach catalog
+              items with @ to get a cited report.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent className="gap-4">
+            <ResearchSuggestions
+              disabled={startMutation.isPending}
+              onSelect={(prompt) =>
+                void startResearchSession({ rawInput: prompt })
+              }
+            />
+          </EmptyContent>
+        </Empty>
+      </div>
 
-      {historyQuery.isLoading ? (
-        <div className="flex flex-col gap-3">
-          <Skeleton className="h-24 w-full" />
-          <Skeleton className="h-24 w-full" />
+      <div className="shrink-0 px-3 pt-2 pb-4 sm:px-6 sm:pb-6">
+        <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
+          {startMutation.error ? (
+            <ErrorState error={startMutation.error} />
+          ) : null}
+          <ResearchComposer
+            isPending={startMutation.isPending}
+            onSubmit={async (payload) => {
+              await startResearchSession({
+                rawInput: payload.rawInput,
+                productIds: payload.productIds,
+                variantIds: payload.variantIds,
+              })
+            }}
+          />
         </div>
-      ) : historyQuery.error ? (
-        <ErrorState
-          error={historyQuery.error}
-          onRetry={() => void historyQuery.refetch()}
-        />
-      ) : (historyQuery.data?.items.length ?? 0) === 0 ? (
-        <EmptyState
-          title={MESSAGES.research.historyEmptyTitle}
-          description={MESSAGES.research.historyEmptyDescription}
-        />
-      ) : (
-        <div className="flex flex-col gap-3">
-          {historyQuery.data?.items.map((item) => (
-            <Card key={item.id}>
-              <CardHeader>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline">{item.status}</Badge>
-                  <Badge variant="secondary">{item.mode}</Badge>
-                </div>
-                <CardTitle className="text-base">
-                  <Link
-                    href={APP_ROUTES.RESEARCH_SESSION(item.id)}
-                    className="hover:underline"
-                  >
-                    {item.rawInput}
-                  </Link>
-                </CardTitle>
-                <CardDescription>
-                  Created {new Date(item.createdAt).toLocaleString()}
-                </CardDescription>
-                <CardAction>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-11"
-                    aria-label="Delete research session"
-                    disabled={deleteMutation.isPending}
-                    onClick={() => deleteMutation.mutate(item.id)}
-                  >
-                    <Trash2Icon aria-hidden="true" />
-                  </Button>
-                </CardAction>
-              </CardHeader>
-            </Card>
-          ))}
-        </div>
-      )}
+      </div>
     </div>
   )
 }

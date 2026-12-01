@@ -1,30 +1,53 @@
 "use client"
 
-import { useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type { QueryInputType } from "@buywise/dtos/research"
 import { Badge } from "@workspace/ui/components/badge"
-import { Button } from "@workspace/ui/components/button"
 import {
   Command,
   CommandEmpty,
   CommandGroup,
-  CommandInput,
   CommandItem,
   CommandList,
 } from "@workspace/ui/components/command"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@workspace/ui/components/dropdown-menu"
 import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
   InputGroupTextarea,
 } from "@workspace/ui/components/input-group"
+import { Kbd } from "@workspace/ui/components/kbd"
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@workspace/ui/components/popover"
+import { Separator } from "@workspace/ui/components/separator"
 import { Spinner } from "@workspace/ui/components/spinner"
-import { AtSignIcon, SendIcon, SlashIcon, XIcon } from "lucide-react"
+import {
+  ArrowUpIcon,
+  AtSignIcon,
+  CpuIcon,
+  LinkIcon,
+  type LucideIcon,
+  MessageSquareTextIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  ScaleIcon,
+  ShuffleIcon,
+  SquareIcon,
+  TagIcon,
+  XIcon,
+} from "lucide-react"
 
 import { MESSAGES } from "@/constants/messages"
 import { useSearchProducts } from "@/features/catalog/hooks/queries"
@@ -42,41 +65,49 @@ const SLASH_ACTIONS: ReadonlyArray<{
   readonly command: ResearchSlashCommand
   readonly label: string
   readonly description: string
+  readonly icon: LucideIcon
 }> = [
   {
     command: "/compare",
     label: "Compare variants",
     description: "Open side-by-side comparison for attached items",
+    icon: ScaleIcon,
   },
   {
     command: "/alternatives",
     label: "Find alternatives",
     description: "Explore cheaper, similar, or upgrade products",
+    icon: ShuffleIcon,
   },
   {
     command: "/prices",
     label: "Check prices",
     description: "Inspect current seller offers and 90d price status",
+    icon: TagIcon,
   },
   {
     command: "/specs",
     label: "View specs",
     description: "Inspect normalized specifications and conflicts",
+    icon: CpuIcon,
   },
   {
     command: "/reviews",
     label: "Review intelligence",
     description: "Focus research on recurring issues and pros/concerns",
+    icon: MessageSquareTextIcon,
   },
   {
     command: "/refresh",
     label: "Refresh data",
     description: "Queue fresh seller/price checks for a product",
+    icon: RefreshCwIcon,
   },
   {
     command: "/url",
     label: "Paste product URL",
     description: "Resolve or ingest a supported store product page",
+    icon: LinkIcon,
   },
 ]
 
@@ -103,9 +134,47 @@ export function detectQueryInputType(raw: string): QueryInputType {
   return "NATURAL_LANGUAGE"
 }
 
+interface ActiveTrigger {
+  readonly kind: "slash" | "mention"
+  readonly query: string
+  readonly startIndex: number
+  readonly endIndex: number
+}
+
+function detectTriggerAtCursor(
+  value: string,
+  cursorPos: number
+): ActiveTrigger | null {
+  const before = value.slice(0, cursorPos)
+  const atIndex = before.lastIndexOf("@")
+  const slashIndex = before.lastIndexOf("/")
+  const index = Math.max(atIndex, slashIndex)
+
+  if (index < 0) {
+    return null
+  }
+
+  if (index > 0 && !/\s/.test(before[index - 1] ?? "")) {
+    return null
+  }
+
+  const fragment = before.slice(index + 1)
+  if (/\s/.test(fragment)) {
+    return null
+  }
+
+  return {
+    kind: index === slashIndex ? "slash" : "mention",
+    query: fragment,
+    startIndex: index,
+    endIndex: cursorPos,
+  }
+}
+
 export interface ResearchComposerProps {
   readonly placeholder?: string
   readonly isPending?: boolean
+  readonly isActive?: boolean
   readonly initialMentions?: readonly AttachedProductMention[]
   readonly onSubmit: (payload: {
     readonly rawInput: string
@@ -113,6 +182,7 @@ export interface ResearchComposerProps {
     readonly productIds: string[]
     readonly variantIds: string[]
   }) => void | Promise<void>
+  readonly onCancel?: () => void
   readonly onSlashAction?: (
     command: ResearchSlashCommand,
     mentions: readonly AttachedProductMention[]
@@ -123,43 +193,117 @@ export interface ResearchComposerProps {
 export function ResearchComposer({
   placeholder = MESSAGES.research.composerPlaceholder,
   isPending = false,
+  isActive = false,
   initialMentions = [],
   onSubmit,
+  onCancel,
   onSlashAction,
   className,
 }: ResearchComposerProps) {
   const [text, setText] = useState("")
   const [mentions, setMentions] =
     useState<readonly AttachedProductMention[]>(initialMentions)
-  const [mentionOpen, setMentionOpen] = useState(false)
-  const [slashOpen, setSlashOpen] = useState(false)
-  const [mentionQuery, setMentionQuery] = useState("")
+  const [trigger, setTrigger] = useState<ActiveTrigger | null>(null)
+  const [highlightedIndex, setHighlightedIndex] = useState(0)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
 
   const searchResult = useSearchProducts(
-    { q: mentionQuery.trim() || undefined, limit: 8 },
-    mentionOpen
+    { q: trigger?.query.trim() || undefined, limit: 8 },
+    trigger?.kind === "mention"
   )
 
-  const handleAddMention = (item: AttachedProductMention) => {
-    setMentions((prev) =>
-      prev.some((m) => m.productId === item.productId)
-        ? prev
-        : [...prev, item].slice(0, 5)
-    )
-    setMentionOpen(false)
-  }
+  const filteredSlashActions =
+    trigger?.kind === "slash"
+      ? SLASH_ACTIONS.filter((action) => {
+          const q = trigger.query.toLowerCase()
+          return (
+            action.command.toLowerCase().includes(`/${q}`) ||
+            action.label.toLowerCase().includes(q)
+          )
+        })
+      : []
+
+  const mentionItems =
+    trigger?.kind === "mention" ? (searchResult.data?.items ?? []) : []
+
+  const activeItemCount =
+    trigger?.kind === "slash"
+      ? filteredSlashActions.length
+      : trigger?.kind === "mention"
+        ? mentionItems.length
+        : 0
+
+  useEffect(() => {
+    setHighlightedIndex(0)
+  }, [trigger?.kind, trigger?.query])
+
+  const stripTriggerText = useCallback(
+    (replacement = "") => {
+      if (!trigger) {
+        return text
+      }
+      const next =
+        text.slice(0, trigger.startIndex) +
+        replacement +
+        text.slice(trigger.endIndex)
+      setText(next)
+      setTrigger(null)
+      requestAnimationFrame(() => {
+        const el = textareaRef.current
+        if (el) {
+          const pos = trigger.startIndex + replacement.length
+          el.focus()
+          el.setSelectionRange(pos, pos)
+        }
+      })
+      return next
+    },
+    [text, trigger]
+  )
+
+  const handleAddMention = useCallback(
+    (item: AttachedProductMention) => {
+      setMentions((prev) =>
+        prev.some((m) => m.productId === item.productId)
+          ? prev
+          : [...prev, item].slice(0, 5)
+      )
+      stripTriggerText("")
+    },
+    [stripTriggerText]
+  )
 
   const handleRemoveMention = (productId: string) => {
     setMentions((prev) => prev.filter((m) => m.productId !== productId))
   }
 
-  const handleSelectSlash = (command: ResearchSlashCommand) => {
-    setSlashOpen(false)
-    if (onSlashAction) {
-      onSlashAction(command, mentions)
-      return
-    }
-    setText((prev) => (prev.trim() ? prev : `${command} `))
+  const handleSelectSlash = useCallback(
+    (command: ResearchSlashCommand) => {
+      const nextText = stripTriggerText("")
+      if (onSlashAction) {
+        onSlashAction(command, mentions)
+        return
+      }
+      const prefix = command === "/url" ? "" : `${command} `
+      setText(prefix ? `${prefix}${nextText.trimStart()}` : nextText)
+    },
+    [mentions, onSlashAction, stripTriggerText]
+  )
+
+  const insertTokenAtCursor = (token: string) => {
+    const el = textareaRef.current
+    const start = el?.selectionStart ?? text.length
+    const end = el?.selectionEnd ?? text.length
+    const needsSpaceBefore = start > 0 && !/\s/.test(text[start - 1] ?? "")
+    const prefix = needsSpaceBefore ? ` ${token}` : token
+    const next = text.slice(0, start) + prefix + text.slice(end)
+    const nextCursor = start + prefix.length
+    setText(next)
+    setTrigger(detectTriggerAtCursor(next, nextCursor))
+    requestAnimationFrame(() => {
+      el?.focus()
+      el?.setSelectionRange(nextCursor, nextCursor)
+    })
   }
 
   const handleSubmit = async () => {
@@ -167,183 +311,347 @@ export function ResearchComposer({
     if (!trimmed || isPending) {
       return
     }
-    const matchedSlash = SLASH_ACTIONS.find((a) =>
-      trimmed.startsWith(`${a.command}`)
-    )
-    if (matchedSlash && onSlashAction && trimmed === matchedSlash.command) {
-      onSlashAction(matchedSlash.command, mentions)
-      return
-    }
+    const productIds = mentions.map((m) => m.productId)
+    const variantIds = mentions
+      .map((m) => m.variantId)
+      .filter((id): id is string => Boolean(id))
 
     await onSubmit({
       rawInput: trimmed,
       inputType: detectQueryInputType(trimmed),
-      productIds: mentions.map((m) => m.productId),
-      variantIds: mentions
-        .map((m) => m.variantId)
-        .filter((id): id is string => Boolean(id)),
+      productIds,
+      variantIds,
     })
     setText("")
+    setTrigger(null)
+  }
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (trigger && activeItemCount > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault()
+        setHighlightedIndex((prev) => (prev + 1) % activeItemCount)
+        return
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault()
+        setHighlightedIndex(
+          (prev) => (prev - 1 + activeItemCount) % activeItemCount
+        )
+        return
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault()
+        if (trigger.kind === "slash") {
+          const picked = filteredSlashActions[highlightedIndex]
+          if (picked) {
+            handleSelectSlash(picked.command)
+          }
+        } else {
+          const picked = mentionItems[highlightedIndex]
+          if (picked) {
+            handleAddMention({
+              productId: picked.id,
+              variantId: picked.defaultVariantId,
+              slug: picked.slug,
+              label: picked.name,
+            })
+          }
+        }
+        return
+      }
+      if (e.key === "Escape") {
+        e.preventDefault()
+        setTrigger(null)
+        return
+      }
+    }
+
+    if (e.key === "Escape" && trigger) {
+      e.preventDefault()
+      setTrigger(null)
+      return
+    }
+
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault()
+      void handleSubmit()
+    }
   }
 
   return (
-    <div className={className}>
-      <div className="flex flex-col gap-2">
-        {mentions.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {mentions.map((mention) => (
-              <Badge
-                key={mention.productId}
-                variant="secondary"
-                className="gap-1 py-1 pr-1 pl-2.5"
-              >
-                <span className="max-w-44 truncate">@{mention.label}</span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="size-6"
-                  aria-label={`Remove ${mention.label}`}
-                  onClick={() => handleRemoveMention(mention.productId)}
-                >
-                  <XIcon aria-hidden="true" />
-                </Button>
-              </Badge>
-            ))}
-          </div>
-        ) : null}
-
-        <InputGroup className="flex-col items-stretch">
-          <InputGroupTextarea
-            value={text}
-            rows={2}
-            placeholder={placeholder}
-            disabled={isPending}
-            onChange={(e) => {
-              const next = e.target.value
-              setText(next)
-              if (next.endsWith("@")) {
-                setMentionOpen(true)
-              } else if (next === "/") {
-                setSlashOpen(true)
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault()
-                void handleSubmit()
-              }
-            }}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        void handleSubmit()
+      }}
+      className={className}
+    >
+      <div className="relative">
+        <Popover
+          open={Boolean(trigger)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setTrigger(null)
+            }
+          }}
+        >
+          <PopoverTrigger
+            nativeButton={false}
+            render={
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+              />
+            }
           />
-          <InputGroupAddon
-            align="block-end"
-            className="justify-between border-t"
+          <PopoverContent
+            side="top"
+            sideOffset={8}
+            align="start"
+            initialFocus={false}
+            className="w-(--anchor-width) gap-0 p-0"
           >
-            <div className="flex items-center gap-1">
-              <Popover open={mentionOpen} onOpenChange={setMentionOpen}>
-                <PopoverTrigger
-                  render={
-                    <InputGroupButton
-                      type="button"
-                      size="sm"
-                      className="min-h-11 min-w-11"
-                      aria-label="Mention product"
-                    >
-                      <AtSignIcon data-icon="inline-start" aria-hidden="true" />
-                      <span>Mention</span>
-                    </InputGroupButton>
-                  }
-                />
-                <PopoverContent className="w-72 p-0" align="start">
-                  <Command>
-                    <CommandInput
-                      placeholder="Search catalog products…"
-                      value={mentionQuery}
-                      onValueChange={setMentionQuery}
-                    />
-                    <CommandList>
-                      <CommandEmpty>No matching products.</CommandEmpty>
-                      <CommandGroup heading="Catalog">
-                        {(searchResult.data?.items ?? []).map((product) => (
-                          <CommandItem
-                            key={product.id}
-                            value={product.name}
-                            onSelect={() =>
-                              handleAddMention({
-                                productId: product.id,
-                                variantId: product.defaultVariantId,
-                                slug: product.slug,
-                                label: product.name,
-                              })
-                            }
-                          >
-                            <span className="truncate">{product.name}</span>
-                          </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
-
-              <Popover open={slashOpen} onOpenChange={setSlashOpen}>
-                <PopoverTrigger
-                  render={
-                    <InputGroupButton
-                      type="button"
-                      size="sm"
-                      className="min-h-11 min-w-11"
-                      aria-label="Slash actions"
-                    >
-                      <SlashIcon data-icon="inline-start" aria-hidden="true" />
-                      <span>Actions</span>
-                    </InputGroupButton>
-                  }
-                />
-                <PopoverContent className="w-80 p-0" align="start">
-                  <Command>
-                    <CommandList>
-                      <CommandGroup heading="Deterministic actions">
-                        {SLASH_ACTIONS.map((action) => (
+            <Command shouldFilter={false}>
+              <CommandList className="max-h-60">
+                {trigger?.kind === "slash" ? (
+                  filteredSlashActions.length === 0 ? (
+                    <CommandEmpty>No matching commands.</CommandEmpty>
+                  ) : (
+                    <CommandGroup heading="Research actions">
+                      {filteredSlashActions.map((action, index) => {
+                        const Icon = action.icon
+                        return (
                           <CommandItem
                             key={action.command}
                             value={action.command}
+                            onMouseEnter={() => setHighlightedIndex(index)}
+                            onMouseDown={(event) => {
+                              event.preventDefault()
+                              handleSelectSlash(action.command)
+                            }}
+                            data-selected={
+                              index === highlightedIndex ? "true" : undefined
+                            }
+                            className={
+                              index === highlightedIndex
+                                ? "cursor-pointer bg-accent text-accent-foreground"
+                                : "cursor-pointer"
+                            }
                             onSelect={() => handleSelectSlash(action.command)}
                           >
-                            <div className="flex flex-col gap-0.5">
-                              <span className="font-medium">
-                                {action.command} — {action.label}
+                            <Icon className="text-muted-foreground" />
+                            <div className="flex min-w-0 flex-1 items-center gap-2">
+                              <span className="font-mono text-xs font-medium">
+                                {action.command}
                               </span>
-                              <span className="text-xs text-muted-foreground">
+                              <span className="truncate text-xs text-muted-foreground">
                                 {action.description}
                               </span>
                             </div>
                           </CommandItem>
-                        ))}
-                      </CommandGroup>
-                    </CommandList>
-                  </Command>
-                </PopoverContent>
-              </Popover>
+                        )
+                      })}
+                    </CommandGroup>
+                  )
+                ) : searchResult.isLoading ? (
+                  <div className="flex items-center gap-2 px-3 py-3 text-xs text-muted-foreground">
+                    <Spinner />
+                    <span>Searching catalog...</span>
+                  </div>
+                ) : mentionItems.length === 0 ? (
+                  <CommandEmpty>No matching products found.</CommandEmpty>
+                ) : (
+                  <CommandGroup heading="Attach catalog product">
+                    {mentionItems.map((product, index) => (
+                      <CommandItem
+                        key={product.id}
+                        value={product.id}
+                        onMouseEnter={() => setHighlightedIndex(index)}
+                        onMouseDown={(event) => {
+                          event.preventDefault()
+                          handleAddMention({
+                            productId: product.id,
+                            variantId: product.defaultVariantId,
+                            slug: product.slug,
+                            label: product.name,
+                          })
+                        }}
+                        data-selected={
+                          index === highlightedIndex ? "true" : undefined
+                        }
+                        className={
+                          index === highlightedIndex
+                            ? "cursor-pointer bg-accent text-accent-foreground"
+                            : "cursor-pointer"
+                        }
+                        onSelect={() =>
+                          handleAddMention({
+                            productId: product.id,
+                            variantId: product.defaultVariantId,
+                            slug: product.slug,
+                            label: product.name,
+                          })
+                        }
+                      >
+                        <AtSignIcon className="text-muted-foreground" />
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <span className="truncate text-sm font-medium">
+                            {product.name}
+                          </span>
+                          <span className="truncate text-xs text-muted-foreground">
+                            {product.slug}
+                          </span>
+                        </div>
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                )}
+              </CommandList>
+              <Separator />
+              <div className="flex items-center justify-between px-3 py-1.5 text-[11px] text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1">
+                    <Kbd>↑↓</Kbd> navigate
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <Kbd>↵</Kbd> select
+                  </span>
+                </div>
+                <span className="inline-flex items-center gap-1">
+                  <Kbd>Esc</Kbd> close
+                </span>
+              </div>
+            </Command>
+          </PopoverContent>
+        </Popover>
+
+        <InputGroup className="flex-col rounded-2xl border border-border/80 bg-background shadow-xs focus-within:border-ring">
+          {mentions.length > 0 ? (
+            <InputGroupAddon
+              align="block-start"
+              className="flex flex-wrap gap-1.5 px-3 pt-2.5 pb-0"
+            >
+              {mentions.map((item) => (
+                <Badge
+                  key={item.productId}
+                  variant="secondary"
+                  className="gap-1 pr-1 font-normal"
+                >
+                  <AtSignIcon className="size-3 text-muted-foreground" />
+                  <span className="max-w-44 truncate">{item.label}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${item.label}`}
+                    onClick={() => handleRemoveMention(item.productId)}
+                    className="rounded-full p-0.5 text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                </Badge>
+              ))}
+            </InputGroupAddon>
+          ) : null}
+
+          <InputGroupTextarea
+            ref={textareaRef}
+            value={text}
+            placeholder={placeholder}
+            aria-label={placeholder}
+            rows={2}
+            disabled={isPending}
+            onChange={(e) => {
+              const nextValue = e.target.value
+              const cursor = e.target.selectionStart ?? nextValue.length
+              setText(nextValue)
+              setTrigger(detectTriggerAtCursor(nextValue, cursor))
+            }}
+            onClick={(e) => {
+              const target = e.currentTarget
+              setTrigger(
+                detectTriggerAtCursor(
+                  target.value,
+                  target.selectionStart ?? target.value.length
+                )
+              )
+            }}
+            onKeyDown={handleKeyDown}
+            className="max-h-48 min-h-14 resize-none p-3.5 text-sm"
+          />
+
+          <InputGroupAddon
+            align="block-end"
+            className="flex w-full items-center justify-between gap-2 p-2 pt-0"
+          >
+            <div className="flex items-center gap-1">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <InputGroupButton
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="rounded-full"
+                      aria-label="Add context or run action"
+                    />
+                  }
+                >
+                  <PlusIcon />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" side="top" className="w-60">
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Context</DropdownMenuLabel>
+                    <DropdownMenuItem onClick={() => insertTokenAtCursor("@")}>
+                      <AtSignIcon />
+                      <span>Mention product (@)</span>
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>Quick actions</DropdownMenuLabel>
+                    {SLASH_ACTIONS.map((action) => {
+                      const Icon = action.icon
+                      return (
+                        <DropdownMenuItem
+                          key={action.command}
+                          onClick={() => handleSelectSlash(action.command)}
+                        >
+                          <Icon />
+                          <span>{action.label}</span>
+                        </DropdownMenuItem>
+                      )
+                    })}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
 
-            <Button
-              type="button"
-              size="sm"
-              className="min-h-11 px-4"
-              disabled={isPending || !text.trim()}
-              onClick={() => void handleSubmit()}
-            >
-              {isPending ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <SendIcon data-icon="inline-start" aria-hidden="true" />
-              )}
-              <span>{MESSAGES.common.submit}</span>
-            </Button>
+            {isActive && onCancel ? (
+              <InputGroupButton
+                type="button"
+                variant="secondary"
+                size="icon-sm"
+                className="rounded-full"
+                aria-label="Stop research"
+                onClick={onCancel}
+              >
+                <SquareIcon className="fill-current" />
+              </InputGroupButton>
+            ) : (
+              <InputGroupButton
+                type="submit"
+                variant="default"
+                size="icon-sm"
+                className="rounded-full"
+                aria-label={MESSAGES.common.submit}
+                disabled={isPending || !text.trim()}
+              >
+                {isPending ? <Spinner /> : <ArrowUpIcon />}
+              </InputGroupButton>
+            )}
           </InputGroupAddon>
         </InputGroup>
       </div>
-    </div>
+    </form>
   )
 }

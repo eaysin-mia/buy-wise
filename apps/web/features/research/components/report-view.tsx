@@ -7,16 +7,19 @@ import {
   AlertTitle,
 } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
 import { Spinner } from "@workspace/ui/components/spinner"
 import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@workspace/ui/components/trace"
+import {
   AlertTriangleIcon,
+  GlobeIcon,
   RefreshCwIcon,
   Share2Icon,
   Trash2Icon,
@@ -33,6 +36,7 @@ import {
 } from "@/features/evidence/components/evidence-chip"
 import { SourceList } from "@/features/evidence/components/source-list"
 import { FitCard } from "@/features/research/components/fit-card"
+import { MarkdownContent } from "@/features/research/components/markdown-content"
 import { VerdictBanner } from "@/features/research/components/verdict-banner"
 import {
   isReportDataStale,
@@ -68,7 +72,7 @@ export function ReportView({
 
   return (
     <div className="flex flex-col gap-6">
-      {onShare || onRegenerate || shareUrl ? (
+      {onShare || onUnshare || onRegenerate ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <span>Snapshot:</span>
@@ -80,7 +84,6 @@ export function ReportView({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="min-h-11"
                 disabled={isRegenerating}
                 onClick={onRegenerate}
               >
@@ -97,7 +100,6 @@ export function ReportView({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="min-h-11"
                 disabled={isSharing}
                 onClick={onUnshare}
               >
@@ -109,7 +111,6 @@ export function ReportView({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="min-h-11"
                 disabled={isSharing}
                 onClick={onShare}
               >
@@ -130,7 +131,14 @@ export function ReportView({
           <Share2Icon aria-hidden="true" />
           <AlertTitle>Public share link active</AlertTitle>
           <AlertDescription className="truncate text-xs">
-            {shareUrl}
+            <a
+              href={shareUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-4"
+            >
+              {shareUrl}
+            </a>
           </AlertDescription>
         </Alert>
       ) : null}
@@ -150,18 +158,18 @@ export function ReportView({
       <VerdictBanner verdict={report.verdict} />
 
       {report.priceSnapshot.length > 0 ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Verified Price Snapshot</CardTitle>
-            <CardDescription>
-              Recorded directly from active seller offers.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <section className="flex flex-col gap-2.5">
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold tracking-tight text-foreground">
+              Verified price snapshot
+            </h3>
+            <FreshnessStamp lastCheckedAt={report.dataSnapshotAt} />
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
             {report.priceSnapshot.map((snap) => (
               <div
                 key={`${snap.variantId}-${snap.listingId}`}
-                className="flex items-center justify-between gap-2 rounded-lg border p-3"
+                className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-card/50 px-3.5 py-2.5"
               >
                 <Money
                   value={{
@@ -172,8 +180,8 @@ export function ReportView({
                 <FreshnessStamp lastCheckedAt={snap.observedAt} />
               </div>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       ) : null}
 
       {report.fit.length > 0 ? (
@@ -189,47 +197,60 @@ export function ReportView({
       ) : null}
 
       {report.sections.map((section) => (
-        <Card key={section.key}>
-          <CardHeader>
-            <CardTitle>{section.title}</CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4">
-            <p className="text-sm leading-relaxed whitespace-pre-line text-foreground">
-              {section.body}
-            </p>
-            {section.claims.length > 0 ? (
-              <ul className="flex flex-col gap-2.5 border-t pt-3">
-                {section.claims.map((claim, idx) => (
-                  <li
-                    key={`${section.key}-claim-${idx}`}
-                    className="flex flex-col gap-1.5 text-sm"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <ClaimKindBadge kind={claim.claimKind} />
-                      <span>{claim.text}</span>
+        <section key={section.key} className="flex flex-col gap-3">
+          <h3 className="text-base font-semibold tracking-tight text-foreground">
+            {section.title}
+          </h3>
+          <MarkdownContent content={section.body} />
+          {section.claims.length > 0 ? (
+            <ul className="flex flex-col gap-2.5 border-l-2 border-border/70 pl-3.5">
+              {section.claims.map((claim, idx) => (
+                <li
+                  key={`${section.key}-claim-${idx}`}
+                  className="flex flex-col gap-1.5 text-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ClaimKindBadge kind={claim.claimKind} />
+                    <span className="text-foreground">{claim.text}</span>
+                  </div>
+                  {claim.support === "UNVERIFIED" ||
+                  claim.evidenceIds.length === 0 ? (
+                    <UnverifiedNote />
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {claim.evidenceIds.map((evId) => {
+                        const ev = evidenceById.get(evId)
+                        return ev ? <EvidenceChip key={evId} item={ev} /> : null
+                      })}
                     </div>
-                    {claim.support === "UNVERIFIED" ||
-                    claim.evidenceIds.length === 0 ? (
-                      <UnverifiedNote />
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5">
-                        {claim.evidenceIds.map((evId) => {
-                          const ev = evidenceById.get(evId)
-                          return ev ? (
-                            <EvidenceChip key={evId} item={ev} />
-                          ) : null
-                        })}
-                      </div>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </CardContent>
-        </Card>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
       ))}
 
-      <SourceList sources={mappedSources} />
+      {mappedSources.length > 0 ? (
+        <Trace className="w-full">
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceIcon>
+                  <GlobeIcon aria-hidden="true" />
+                </TraceIcon>
+                <TraceTitle>
+                  Used {mappedSources.length}{" "}
+                  {mappedSources.length === 1 ? "source" : "sources"}
+                </TraceTitle>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent className="pt-2">
+              <SourceList sources={mappedSources} />
+            </TraceCollapsibleContent>
+          </TraceCollapsible>
+        </Trace>
+      ) : null}
     </div>
   )
 }

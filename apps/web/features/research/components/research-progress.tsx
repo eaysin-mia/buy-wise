@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import type {
   ResearchSessionDto,
   ResearchStage,
@@ -8,27 +7,36 @@ import type {
 } from "@buywise/dtos/research"
 import { Button } from "@workspace/ui/components/button"
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
-import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
-import { Skeleton } from "@workspace/ui/components/skeleton"
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireChoice,
+  QuestionnaireChoices,
+  QuestionnaireError,
+  QuestionnaireInput,
+  QuestionnaireItem,
+  QuestionnaireNext,
+  QuestionnairePrevious,
+  QuestionnaireProgress,
+  QuestionnaireSubmit,
+  QuestionnaireTitle,
+} from "@workspace/ui/components/questionnaire"
 import { Spinner } from "@workspace/ui/components/spinner"
 import {
-  ToggleGroup,
-  ToggleGroupItem,
-} from "@workspace/ui/components/toggle-group"
-import { Trace, TraceIcon, TraceLine } from "@workspace/ui/components/trace"
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@workspace/ui/components/trace"
 import {
   AlertCircleIcon,
   CheckCircle2Icon,
   CircleDashedIcon,
+  ListChecksIcon,
   MinusCircleIcon,
+  SkipForwardIcon,
 } from "lucide-react"
 
 import { MESSAGES } from "@/constants/messages"
@@ -76,10 +84,8 @@ function StageStatusIcon({ status }: { readonly status: StageStatus }) {
   }
 }
 
-export interface ResearchProgressProps {
+export interface ResearchClarificationCardProps {
   readonly session: ResearchSessionDto
-  readonly onCancel?: () => void
-  readonly isCancelling?: boolean
   readonly onClarify?: (payload: {
     readonly answers: Record<string, string>
     readonly skip: boolean
@@ -87,126 +93,155 @@ export interface ResearchProgressProps {
   readonly isClarifying?: boolean
 }
 
+export function ResearchClarificationCard({
+  session,
+  onClarify,
+  isClarifying = false,
+}: ResearchClarificationCardProps) {
+  const questions = session.clarifications ?? []
+  if (questions.length === 0) {
+    return null
+  }
+
+  return (
+    <div className="rounded-2xl border border-border bg-card p-5 text-sm text-card-foreground shadow-sm">
+      <Questionnaire
+        key={session.id}
+        defaultItem={questions[0]?.key}
+        items={questions.map((q) => ({
+          choices: q.options.map((opt) => ({ value: opt })),
+          name: q.key,
+          required: true,
+        }))}
+        onSubmit={(event) => {
+          event.preventDefault()
+          const formData = new FormData(event.currentTarget)
+          const answers: Record<string, string> = {}
+          for (const q of questions) {
+            const val = String(formData.get(q.key) ?? "").trim()
+            if (val) {
+              answers[q.key] = val
+            }
+          }
+          onClarify?.({ answers, skip: false })
+        }}
+      >
+        <div className="flex items-center justify-between gap-2 pb-1">
+          {questions.length > 1 ? (
+            <QuestionnaireProgress />
+          ) : (
+            <span className="text-xs font-medium text-muted-foreground">
+              {MESSAGES.research.clarificationTitle}
+            </span>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="text-xs text-muted-foreground hover:text-foreground"
+            disabled={isClarifying}
+            onClick={() => onClarify?.({ answers: {}, skip: true })}
+          >
+            <SkipForwardIcon className="mr-1 size-3" aria-hidden="true" />
+            Skip questions
+          </Button>
+        </div>
+
+        {questions.map((question) => (
+          <QuestionnaireItem key={question.key} name={question.key} required>
+            <QuestionnaireTitle className="text-base font-semibold">
+              {question.question}
+            </QuestionnaireTitle>
+            <QuestionnaireChoices>
+              {question.options.map((opt) => (
+                <QuestionnaireChoice key={opt} value={opt}>
+                  {opt}
+                </QuestionnaireChoice>
+              ))}
+              <QuestionnaireInput
+                aria-label="Another answer"
+                placeholder="Type another answer..."
+              />
+            </QuestionnaireChoices>
+            <QuestionnaireError />
+          </QuestionnaireItem>
+        ))}
+
+        <QuestionnaireActions className="pt-1">
+          {questions.length > 1 ? <QuestionnairePrevious /> : null}
+          {questions.length > 1 ? <QuestionnaireNext /> : null}
+          <QuestionnaireSubmit disabled={isClarifying}>
+            {isClarifying ? <Spinner data-icon="inline-start" /> : null}
+            <span>{MESSAGES.common.submit}</span>
+          </QuestionnaireSubmit>
+        </QuestionnaireActions>
+      </Questionnaire>
+    </div>
+  )
+}
+
+export interface ResearchProgressProps {
+  readonly session: ResearchSessionDto
+  readonly onCancel?: () => void
+  readonly isCancelling?: boolean
+}
+
 export function ResearchProgress({
   session,
   onCancel,
   isCancelling = false,
-  onClarify,
-  isClarifying = false,
 }: ResearchProgressProps) {
-  const [answers, setAnswers] = useState<Record<string, string>>({})
+  const isActive = session.status === "QUEUED" || session.status === "RUNNING"
+  const doneCount = session.stages.filter((s) => s.status === "DONE").length
+  const totalCount = session.stages.length
 
-  if (session.status === "NEEDS_CLARIFICATION" && session.clarifications) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{MESSAGES.research.clarificationTitle}</CardTitle>
-          <CardDescription>
-            {MESSAGES.research.clarificationSubtitle}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            {session.clarifications.map((question) => (
-              <Field key={question.key}>
-                <FieldLabel>{question.question}</FieldLabel>
-                <ToggleGroup
-                  value={answers[question.key] ? [answers[question.key]!] : []}
-                  onValueChange={(next) => {
-                    const picked = next[0]
-                    setAnswers((prev) => {
-                      const copy = { ...prev }
-                      if (picked) {
-                        copy[question.key] = picked
-                      } else {
-                        delete copy[question.key]
-                      }
-                      return copy
-                    })
-                  }}
-                  className="flex flex-wrap justify-start gap-2"
-                >
-                  {question.options.map((opt) => (
-                    <ToggleGroupItem
-                      key={opt}
-                      value={opt}
-                      className="min-h-11 px-3"
-                    >
-                      {opt}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-              </Field>
-            ))}
-          </FieldGroup>
-        </CardContent>
-        <CardFooter className="flex flex-wrap justify-end gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            className="min-h-11"
-            disabled={isClarifying}
-            onClick={() => onClarify?.({ answers: {}, skip: true })}
-          >
-            {MESSAGES.common.skip}
-          </Button>
-          <Button
-            type="button"
-            className="min-h-11"
-            disabled={isClarifying}
-            onClick={() => onClarify?.({ answers, skip: false })}
-          >
-            {isClarifying ? <Spinner data-icon="inline-start" /> : null}
-            <span>{MESSAGES.common.submit}</span>
-          </Button>
-        </CardFooter>
-      </Card>
-    )
-  }
-
-  const isQueuedSkeleton =
-    session.status === "QUEUED" &&
-    session.stages.every((s) => s.status === "PENDING")
+  const summaryLabel = isActive
+    ? `Researching verified sources (${doneCount}/${totalCount})`
+    : session.status === "CANCELLED"
+      ? "Research cancelled"
+      : session.status === "FAILED"
+        ? "Research failed"
+        : `Researched ${totalCount} verification stages`
 
   return (
-    <Card aria-live="polite">
-      <CardHeader>
-        <CardTitle>{session.rawInput}</CardTitle>
-        <CardDescription>
-          Status: {session.status.replaceAll("_", " ")}
-        </CardDescription>
-        {onCancel &&
-        (session.status === "QUEUED" || session.status === "RUNNING") ? (
-          <CardAction>
+    <Trace className="w-full">
+      <TraceCollapsible defaultOpen={isActive}>
+        <div className="flex items-center justify-between gap-2">
+          <TraceCollapsibleTrigger>
+            <TraceLine status={isActive ? "running" : undefined}>
+              <TraceIcon>
+                {isActive ? <Spinner /> : <ListChecksIcon aria-hidden="true" />}
+              </TraceIcon>
+              <TraceTitle>{summaryLabel}</TraceTitle>
+            </TraceLine>
+          </TraceCollapsibleTrigger>
+          {isActive && onCancel ? (
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              className="min-h-11"
+              variant="ghost"
+              size="xs"
+              className="text-xs text-muted-foreground hover:text-foreground"
               disabled={isCancelling}
               onClick={onCancel}
             >
               {isCancelling ? <Spinner data-icon="inline-start" /> : null}
               <span>{MESSAGES.common.cancel}</span>
             </Button>
-          </CardAction>
-        ) : null}
-      </CardHeader>
-      <CardContent>
-        <Trace>
-          {session.stages.map((stage) => (
-            <TraceLine key={stage.key} status={toTraceStatus(stage.status)}>
-              <TraceIcon>
-                <StageStatusIcon status={stage.status} />
-              </TraceIcon>
-              <span className="flex items-center gap-2">
-                <span>{STAGE_LABELS[stage.key]}</span>
-                {isQueuedSkeleton ? <Skeleton className="h-3 w-20" /> : null}
-              </span>
-            </TraceLine>
-          ))}
-        </Trace>
-      </CardContent>
-    </Card>
+          ) : null}
+        </div>
+        <TraceCollapsibleContent className="pt-2 pl-2">
+          <div className="flex flex-col gap-2">
+            {session.stages.map((stage) => (
+              <TraceLine key={stage.key} status={toTraceStatus(stage.status)}>
+                <TraceIcon>
+                  <StageStatusIcon status={stage.status} />
+                </TraceIcon>
+                <TraceTitle>{STAGE_LABELS[stage.key]}</TraceTitle>
+              </TraceLine>
+            ))}
+          </div>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   )
 }

@@ -1,21 +1,47 @@
 "use client"
 
+import Link from "next/link"
+import { useRouter } from "next/navigation"
+import { Badge } from "@workspace/ui/components/badge"
+import { Bubble, BubbleContent } from "@workspace/ui/components/bubble"
+import { Button } from "@workspace/ui/components/button"
+import { Message, MessageContent } from "@workspace/ui/components/message"
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@workspace/ui/components/message-scroller"
 import { Skeleton } from "@workspace/ui/components/skeleton"
+import { Spinner } from "@workspace/ui/components/spinner"
+import { PlusIcon, Share2Icon, SquareIcon, Trash2Icon } from "lucide-react"
 
+import { AppHeader } from "@/components/layout/app-header"
 import { ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
+import { MESSAGES } from "@/constants/messages"
+import { MessageActions } from "@/features/research/components/message-actions"
 import { ReportView } from "@/features/research/components/report-view"
 import { ResearchChat } from "@/features/research/components/research-chat"
-import { ResearchProgress } from "@/features/research/components/research-progress"
+import { ResearchComposer } from "@/features/research/components/research-composer"
+import {
+  ResearchClarificationCard,
+  ResearchProgress,
+} from "@/features/research/components/research-progress"
+import { SessionSwitcher } from "@/features/research/components/session-switcher"
 import {
   useCancelResearch,
   useClarifyResearch,
+  useDeleteResearch,
   useRegenerateResearch,
   useResearchFollowUp,
   useShareResearch,
   useUnshareResearch,
 } from "@/features/research/hooks/mutations"
 import {
+  useResearchHistory,
   useResearchMessages,
   useResearchReport,
   useResearchSession,
@@ -30,11 +56,17 @@ export function ResearchSessionClient({
   sessionId,
   siteUrl,
 }: ResearchSessionClientProps) {
+  const router = useRouter()
   const sessionQuery = useResearchSession(sessionId)
+  const historyQuery = useResearchHistory({ limit: 20 })
   const session = sessionQuery.data
 
   const canLoadReport =
     session?.status === "COMPLETED" || session?.status === "PARTIAL"
+  const isActive = session?.status === "QUEUED" || session?.status === "RUNNING"
+  const needsClarification =
+    session?.status === "NEEDS_CLARIFICATION" &&
+    Boolean(session.clarifications && session.clarifications.length > 0)
 
   const reportQuery = useResearchReport(sessionId, canLoadReport)
   const messagesQuery = useResearchMessages(
@@ -48,23 +80,32 @@ export function ResearchSessionClient({
   const regenerateMutation = useRegenerateResearch(sessionId)
   const shareMutation = useShareResearch(sessionId)
   const unshareMutation = useUnshareResearch(sessionId)
+  const deleteMutation = useDeleteResearch()
   const followUpMutation = useResearchFollowUp(sessionId)
 
   if (sessionQuery.isLoading) {
     return (
-      <div className="flex flex-col gap-4">
-        <Skeleton className="h-32 w-full" />
-        <Skeleton className="h-48 w-full" />
+      <div className="relative mx-auto flex size-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
+        <AppHeader title="Loading research..." backHref={APP_ROUTES.RESEARCH} />
+        <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-4 py-6">
+          <Skeleton className="h-12 w-2/3 self-end rounded-2xl" />
+          <Skeleton className="h-48 w-full rounded-2xl" />
+        </div>
       </div>
     )
   }
 
   if (sessionQuery.error || !session) {
     return (
-      <ErrorState
-        error={sessionQuery.error}
-        onRetry={() => void sessionQuery.refetch()}
-      />
+      <div className="relative mx-auto flex size-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
+        <AppHeader title="Research Session" backHref={APP_ROUTES.RESEARCH} />
+        <div className="mx-auto w-full max-w-2xl px-4 py-6">
+          <ErrorState
+            error={sessionQuery.error}
+            onRetry={() => void sessionQuery.refetch()}
+          />
+        </div>
+      </div>
     )
   }
 
@@ -73,56 +114,229 @@ export function ResearchSessionClient({
       ? `${siteUrl}${APP_ROUTES.RESEARCH_SHARE(session.shareToken)}`
       : undefined
 
+  const reportCopyText = reportQuery.data
+    ? [
+        `Verdict: ${reportQuery.data.verdict}`,
+        ...reportQuery.data.sections.map((s) => `${s.title}\n${s.body}`),
+      ].join("\n\n")
+    : ""
+
   return (
-    <div className="flex flex-col gap-6">
-      <ResearchProgress
-        session={session}
-        isCancelling={cancelMutation.isPending}
-        onCancel={() => cancelMutation.mutate()}
-        isClarifying={clarifyMutation.isPending}
-        onClarify={(payload) => clarifyMutation.mutate(payload)}
+    <div className="relative mx-auto flex size-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
+      <AppHeader
+        title={
+          <SessionSwitcher
+            sessions={historyQuery.data?.items ?? [session]}
+            activeSessionId={session.id}
+            activeTitle={session.rawInput}
+            onDeleteSession={(id) => {
+              deleteMutation.mutate(id, {
+                onSuccess: () => {
+                  if (id === session.id) {
+                    router.push(APP_ROUTES.RESEARCH)
+                  }
+                },
+              })
+            }}
+          />
+        }
+        badge={
+          <Badge variant="outline" className="text-[11px] font-normal">
+            {session.status}
+          </Badge>
+        }
+        actions={
+          <div className="flex items-center gap-1.5">
+            {isActive ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={cancelMutation.isPending}
+                onClick={() => cancelMutation.mutate()}
+              >
+                {cancelMutation.isPending ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <SquareIcon
+                    data-icon="inline-start"
+                    className="fill-current"
+                    aria-hidden="true"
+                  />
+                )}
+                <span className="hidden sm:inline">
+                  {MESSAGES.common.cancel}
+                </span>
+              </Button>
+            ) : null}
+
+            {canLoadReport ? (
+              session.isShared ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={unshareMutation.isPending}
+                  onClick={() => unshareMutation.mutate()}
+                >
+                  <Trash2Icon data-icon="inline-start" aria-hidden="true" />
+                  <span className="hidden sm:inline">
+                    {MESSAGES.common.unshare}
+                  </span>
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={shareMutation.isPending}
+                  onClick={() => shareMutation.mutate()}
+                >
+                  {shareMutation.isPending ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <Share2Icon data-icon="inline-start" aria-hidden="true" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {MESSAGES.common.share}
+                  </span>
+                </Button>
+              )
+            ) : null}
+
+            <Button
+              variant="outline"
+              size="sm"
+              render={<Link href={APP_ROUTES.RESEARCH} />}
+            >
+              <PlusIcon data-icon="inline-start" aria-hidden="true" />
+              <span className="hidden sm:inline">New</span>
+            </Button>
+          </div>
+        }
       />
 
-      {session.failure ? (
-        <ErrorState
-          title="Research failed"
-          description={session.failure.message}
-        />
-      ) : null}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <MessageScrollerProvider autoScroll scrollMargin={72}>
+          <MessageScroller className="size-full">
+            <MessageScrollerViewport>
+              <MessageScrollerContent className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-3 py-4 sm:px-6 sm:py-6">
+                <MessageScrollerItem
+                  messageId={`${session.id}-query`}
+                  scrollAnchor={true}
+                  className="scroll-mt-6"
+                >
+                  <Message align="end">
+                    <MessageContent className="items-end gap-2">
+                      <Bubble align="end" variant="muted">
+                        <BubbleContent>
+                          <p className="whitespace-pre-line">
+                            {session.rawInput}
+                          </p>
+                        </BubbleContent>
+                      </Bubble>
+                    </MessageContent>
+                  </Message>
+                </MessageScrollerItem>
 
-      {canLoadReport ? (
-        reportQuery.isLoading ? (
-          <Skeleton className="h-64 w-full" />
-        ) : reportQuery.error ? (
-          <ErrorState
-            error={reportQuery.error}
-            onRetry={() => void reportQuery.refetch()}
-          />
-        ) : reportQuery.data ? (
-          <>
-            <ReportView
-              report={reportQuery.data}
-              isShared={session.isShared}
-              shareUrl={shareUrl}
-              isSharing={shareMutation.isPending || unshareMutation.isPending}
-              isRegenerating={regenerateMutation.isPending}
-              onShare={() => shareMutation.mutate()}
-              onUnshare={() => unshareMutation.mutate()}
-              onRegenerate={() => regenerateMutation.mutate()}
-            />
+                <MessageScrollerItem
+                  messageId={`${session.id}-research`}
+                  scrollAnchor={false}
+                  className="scroll-mt-6"
+                >
+                  <Message align="start">
+                    <MessageContent className="gap-4">
+                      <ResearchProgress
+                        session={session}
+                        isCancelling={cancelMutation.isPending}
+                        onCancel={() => cancelMutation.mutate()}
+                      />
 
-            <ResearchChat
-              messages={messagesQuery.data?.items ?? []}
-              sources={reportQuery.data.sources}
-              isLoading={messagesQuery.isLoading}
-              isSending={followUpMutation.isPending}
-              error={followUpMutation.error ?? messagesQuery.error}
-              onSendQuestion={async (payload) => {
-                await followUpMutation.mutateAsync(payload)
-              }}
-            />
-          </>
-        ) : null
+                      {session.failure ? (
+                        <ErrorState
+                          title="Research failed"
+                          description={session.failure.message}
+                        />
+                      ) : null}
+
+                      {canLoadReport ? (
+                        reportQuery.isLoading ? (
+                          <div className="flex flex-col gap-3">
+                            <Skeleton className="h-24 w-full rounded-xl" />
+                            <Skeleton className="h-44 w-full rounded-xl" />
+                          </div>
+                        ) : reportQuery.error ? (
+                          <ErrorState
+                            error={reportQuery.error}
+                            onRetry={() => void reportQuery.refetch()}
+                          />
+                        ) : reportQuery.data ? (
+                          <>
+                            <ReportView
+                              report={reportQuery.data}
+                              isShared={session.isShared}
+                              shareUrl={shareUrl}
+                            />
+                            <MessageActions
+                              text={reportCopyText}
+                              onRetry={() => regenerateMutation.mutate()}
+                            />
+                          </>
+                        ) : null
+                      ) : null}
+                    </MessageContent>
+                  </Message>
+                </MessageScrollerItem>
+
+                {canLoadReport ? (
+                  <ResearchChat
+                    messages={messagesQuery.data?.items ?? []}
+                    sources={reportQuery.data?.sources ?? []}
+                    isLoading={messagesQuery.isLoading}
+                    isSending={followUpMutation.isPending}
+                    error={messagesQuery.error}
+                  />
+                ) : null}
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton className="right-4 bottom-4" />
+          </MessageScroller>
+        </MessageScrollerProvider>
+      </div>
+
+      {needsClarification || canLoadReport || isActive ? (
+        <div className="shrink-0 px-3 pt-2 pb-4 sm:px-6 sm:pb-6">
+          <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
+            {needsClarification ? (
+              <ResearchClarificationCard
+                session={session}
+                isClarifying={clarifyMutation.isPending}
+                onClarify={(payload) => clarifyMutation.mutate(payload)}
+              />
+            ) : (
+              <ResearchComposer
+                placeholder={
+                  isActive
+                    ? "Researching verified sources..."
+                    : MESSAGES.research.chatPlaceholder
+                }
+                isPending={followUpMutation.isPending || isActive}
+                isActive={isActive}
+                onCancel={isActive ? () => cancelMutation.mutate() : undefined}
+                onSubmit={async ({ rawInput, productIds, variantIds }) => {
+                  if (!canLoadReport) {
+                    return
+                  }
+                  await followUpMutation.mutateAsync({
+                    content: rawInput,
+                    productIds,
+                    variantIds,
+                  })
+                }}
+              />
+            )}
+          </div>
+        </div>
       ) : null}
     </div>
   )
