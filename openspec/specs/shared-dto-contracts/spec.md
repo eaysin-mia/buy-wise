@@ -77,3 +77,17 @@ The `@buywise/dtos` root package SHALL export `CursorPaginationQuerySchema` (`li
 #### Scenario: Ingestion, catalog, and matching DTO subpath imports validate cleanly
 - **WHEN** `apps/api` or `apps/web` parses payloads using `@buywise/dtos/sources` (`PublicSourceSchema`, `TriggerSourceRunSchema`, `JobSchema`), `@buywise/dtos/catalog` (`ResolveProductSchema`, `ProductRefreshResponseSchema`), or `@buywise/dtos/matching` (`EntityMatchDecisionSchema`)
 - **THEN** TypeScript types and runtime Zod validation succeed across subpath exports without circular dependencies or duplicate `@buywise/dtos/ingestion` exports
+
+### Requirement: Research session, report, message, and sharing DTO contracts
+`@buywise/dtos/research` SHALL export complete Zod schemas and `z.infer` types for research requests, sessions, clarification and share params, paginated histories, reports, messages, and sharing, and `@buywise/dtos/ai` SHALL export `ResearchSynthesizerInputSchema` and `ResearchSynthesizerInputDto` for verified synthesis context.
+
+#### Scenario: Research DTO schemas validate API requests and responses
+- **WHEN** `apps/api` or `apps/web` validates `/v1/research/*` payloads using `@buywise/dtos/research` or `@buywise/dtos/ai`
+- **THEN** `CreateResearchSchema`, `ResearchSessionSchema` (with `brandNames`/`productNames`), `ClarificationAnswersSchema`, `ShareTokenParamSchema`, `ResearchStageCountsSchema`, `ResearchReportSchema` (with `USER_ANALYSIS`), `ResearchMessageSchema`, `PaginatedResearchSessionsSchema`, `ShareResearchResponseSchema`, and `ResearchSynthesizerInputSchema` validate shapes strictly and share inferred TypeScript types
+
+### Requirement: Job payload and internal operational result DTO contracts
+`@buywise/dtos/sources` `JobPayloadSchema` SHALL accept an optional `researchSessionId` (`ObjectIdStringSchema`) alongside existing ingestion target fields, and `@buywise/dtos/sources` SHALL export `InternalTickResultSchema` (`InternalTickResultDto`) and `DailyPriceRollupResultSchema` (`DailyPriceRollupResultDto`) so controllers and services never export ad-hoc HTTP result interfaces.
+
+#### Scenario: RESEARCH_STAGE job payload passes JobPayloadSchema validation
+- **WHEN** a `RESEARCH_STAGE` job is enqueued or read with `{ researchSessionId }`
+- **THEN** `JobPayloadSchema.safeParse` validates the 24-hex ObjectId string and exposes typed `JobPayloadDto`
