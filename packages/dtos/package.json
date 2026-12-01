@@ -31,6 +31,18 @@
     "./catalog": {
       "types": "./dist/catalog/index.d.ts",
       "default": "./dist/catalog/index.js"
+    },
+    "./sources": {
+      "types": "./dist/sources/index.d.ts",
+      "default": "./dist/sources/index.js"
+    },
+    "./listings": {
+      "types": "./dist/listings/index.d.ts",
+      "default": "./dist/listings/index.js"
+    },
+    "./prices": {
+      "types": "./dist/prices/index.d.ts",
+      "default": "./dist/prices/index.js"
     }
   },
   "scripts": {

@@ -23,7 +23,6 @@ import type {
   UpdateProductVariantDto,
   UpdateSpecDefinitionDto,
 } from '@buywise/dtos/catalog';
-import { Types } from 'mongoose';
 import { TransactionService } from '#infra/database/transaction.service.js';
 import { AdminAuditLogService } from '#modules/admin/domain/admin-audit-log.service.js';
 import {
@@ -316,8 +315,8 @@ export class CatalogDomain {
         throw new CategoryNotLeafError(category.id);
       }
 
-      const productId = new Types.ObjectId().toHexString();
-      const defaultVariantId = new Types.ObjectId().toHexString();
+      const productId = this.products.nextId();
+      const defaultVariantId = this.products.nextId();
 
       await this.variants.create(
         {

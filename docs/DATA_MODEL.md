@@ -200,7 +200,7 @@ Rules:
 | Country          | ISO 3166-1 alpha-2, uppercase (`BD`, `US`). Empty array on a source means global.                                                                                                  |
 | Language         | ISO 639-1 lowercase.                                                                                                                                                               |
 | Enums            | Strings, `UPPER_SNAKE`, defined in `@buywise/dtos` (Zod), validated by Mongoose schemas and `StandardSchemaValidationPipe`. Exception: Better Auth roles are lowercase.            |
-| Mapper rule      | Every repository passes raw Mongoose/BSON docs through `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.                                                  |
+| Mapper rule      | Every repository passes raw Mongoose/BSON docs and subdocuments through `*.mapper.ts` into plain DTO objects so `ObjectId`, `Date`, and Mongoose document state never leak outside `repositories/`. Domain layers pass ISO 8601 strings; repositories construct `Date` and `ObjectId` values at the persistence boundary. |
 | Deletion         | Catalog data: `status` (`ARCHIVED` / `MERGED`), never hard delete. User data: hard delete.                                                                                         |
 | Merges           | A merged entity keeps its row with `status = MERGED` and `mergedIntoId`, so old URLs, saved items and alerts resolve via redirect.                                                 |
 | Derived data     | Marked **derived** below. It can always be rebuilt from source collections. Never treat it as the source of truth.                                                                 |
@@ -797,7 +797,7 @@ One read for the product page's price block and "price status".
 
 Indexes: `{variantId:1, country:1, currency:1, condition:1}` unique · `{productId:1, country:1}`
 
-`status` is `INSUFFICIENT_DATA` until there are enough days of history and offers (`historyDays >= 14` and `offerCount >= 2` in config). Never show "good deal" on thin data.
+`status` is `INSUFFICIENT_DATA` until there are enough days of history and offers (`historyDays >= 14` and `offerCount >= 2` in config). Never show "good deal" on thin data. Each `changePct.d7` / `d30` / `d90` field is omitted (`undefined`) unless recorded daily series spans at least that full lookback window (`earliest.date <= cutoff(days)`). When all active matched offers go out of stock (`eligible.length === 0`), recompute clears `currentLowest` (`$unset`) and resets `offerCount: 0` / `inStockOfferCount: 0`.
 
 Recommended `PriceStatus` classification (evaluated once gated, using `d90` or falling back to `d30` if `d90.daysWithData < 14`):
 
@@ -828,7 +828,7 @@ Every significant claim points here. Specs, warranty, lifecycle dates, features,
   observedAt: Date,
   snapshot?: { storageKey?: string; contentHash: string; fetchedAt: Date },   // raw page lives in object storage
   extractedBy: ExtractionMethod, modelInfo?: ModelInfo,
-  dedupeKey: string,                                   // hash(sourceId|url|subject|subjectKey|value)
+  dedupeKey: string,                                   // SHA-256 hash of (sourceId|url|subject|subjectKey|productId|variantId|value-or-claim)
   createdAt, updatedAt }
 ```
 
@@ -836,7 +836,7 @@ Indexes: `{dedupeKey:1}` unique · `{productId:1, subject:1, subjectKey:1, statu
 
 Rules:
 
-- Re-seeing an unchanged claim updates `observedAt`; it does not insert (that's what `dedupeKey` is for). A changed value inserts a new row and marks the old one `SUPERSEDED`.
+- Re-seeing an unchanged `ACTIVE` claim updates `observedAt`; it does not insert (that's what `dedupeKey` is for). A changed value inserts a new `ACTIVE` row and marks prior `ACTIVE` rows from the same `(sourceId, subject, subjectKey, productId, variantId, sellerId, listingId)` tuple as `SUPERSEDED` (if a previously `SUPERSEDED` value recurs, it reactivates cleanly while `RETRACTED` rows stay retracted).
 - `claimKind` is how the UI separates facts, source claims, measurements, opinions and AI output (PRD §3.8).
 - **Spec resolution** rule (writes `product.specs`): independent sources agree, or manufacturer and measurement agree → `VERIFIED`; one source → `SINGLE_SOURCE`; sources disagree → `CONFLICTING` with both `claimed` and `measured` kept; only weak or AI-derived evidence → `UNVERIFIED`. If nothing exists the spec is simply absent, and the UI shows "Information not verified".
 

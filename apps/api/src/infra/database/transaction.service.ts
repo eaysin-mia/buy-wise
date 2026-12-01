@@ -11,11 +11,14 @@ export class TransactionService {
   ): Promise<T> {
     const session = await this.connection.startSession();
     try {
-      let result!: T;
+      let captured: { value: T } | undefined;
       await session.withTransaction(async () => {
-        result = await fn(session);
+        captured = { value: await fn(session) };
       });
-      return result;
+      if (!captured) {
+        throw new Error('Transaction callback did not produce a result');
+      }
+      return captured.value;
     } finally {
       await session.endSession();
     }

@@ -13,6 +13,15 @@ export const API_ROUTES = {
   PRODUCT_BY_SLUG: (slug: string) => `/v1/products/${encodeURIComponent(slug)}`,
   PRODUCT_VARIANTS: (id: string) =>
     `/v1/products/${encodeURIComponent(id)}/variants`,
+  PRODUCT_LISTINGS: (id: string) =>
+    `/v1/products/${encodeURIComponent(id)}/listings`,
+  PRODUCT_PRICE_SUMMARY: (id: string) =>
+    `/v1/products/${encodeURIComponent(id)}/price-summary`,
+  PRODUCT_PRICE_HISTORY: (id: string) =>
+    `/v1/products/${encodeURIComponent(id)}/price-history`,
+  PRODUCT_SPECS: (id: string) => `/v1/products/${encodeURIComponent(id)}/specs`,
+  PRODUCT_EVIDENCE: (id: string) =>
+    `/v1/products/${encodeURIComponent(id)}/evidence`,
   PRODUCT_REFRESH: (id: string) =>
     `/v1/products/${encodeURIComponent(id)}/refresh`,
 
@@ -38,6 +47,23 @@ export const API_ROUTES = {
     `/v1/admin/variants/${encodeURIComponent(id)}/merge`,
   ADMIN_PRODUCT_IDENTIFIERS: (id: string) =>
     `/v1/admin/products/${encodeURIComponent(id)}/identifiers`,
+  ADMIN_LISTINGS: "/v1/admin/listings",
+  ADMIN_LISTING_MATCH: (id: string) =>
+    `/v1/admin/listings/${encodeURIComponent(id)}/match`,
+  ADMIN_LISTING_REJECT: (id: string) =>
+    `/v1/admin/listings/${encodeURIComponent(id)}/reject`,
+  ADMIN_LISTING_BLOCK: (id: string) =>
+    `/v1/admin/listings/${encodeURIComponent(id)}/block`,
+  ADMIN_LISTING_UNBLOCK: (id: string) =>
+    `/v1/admin/listings/${encodeURIComponent(id)}/unblock`,
+  ADMIN_EVIDENCE_RETRACT: (id: string) =>
+    `/v1/admin/evidence/${encodeURIComponent(id)}/retract`,
+  ADMIN_SOURCES: "/v1/admin/sources",
+  ADMIN_SOURCE_BY_ID: (id: string) =>
+    `/v1/admin/sources/${encodeURIComponent(id)}`,
+  ADMIN_SOURCE_DISABLE: (id: string) =>
+    `/v1/admin/sources/${encodeURIComponent(id)}/disable`,
+  ADMIN_INGESTION_RUNS: "/v1/admin/ingestion-runs",
   ADMIN_AUDIT: "/v1/admin/audit",
   COMPARE: "/v1/compare",
   OUT_REDIRECT: (listingId: string) =>

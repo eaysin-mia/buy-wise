@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type {
   CreateProductDto,
   ProductDto,
+  ResolvedSpecDto,
   UpdateProductDto,
 } from '@buywise/dtos/catalog';
 import { type ClientSession, type Model, Types } from 'mongoose';
@@ -13,7 +14,10 @@ import {
   ProductDocument,
   type ProductHydratedDocument,
 } from './product.schema.js';
-import { toImagePersistence } from '../shared.schema.js';
+import {
+  toImagePersistence,
+  toResolvedSpecPersistence,
+} from '../shared.schema.js';
 
 @Injectable()
 export class ProductRepository {
@@ -21,6 +25,10 @@ export class ProductRepository {
     @InjectModel(ProductDocument.name)
     private readonly model: Model<ProductHydratedDocument>,
   ) {}
+
+  nextId(): string {
+    return new Types.ObjectId().toHexString();
+  }
 
   async findById(
     id: string,
@@ -203,6 +211,29 @@ export class ProductRepository {
         { session: session ?? undefined },
       )
       .exec();
+  }
+
+  async updateResolvedSpecs(
+    id: string,
+    specs: ResolvedSpecDto[],
+    session?: ClientSession,
+  ): Promise<ProductDto | null> {
+    if (!Types.ObjectId.isValid(id)) {
+      return null;
+    }
+    const doc = await this.model
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id) },
+        {
+          $set: {
+            specs: specs.map(toResolvedSpecPersistence),
+            'freshness.specsAt': new Date(),
+          },
+        },
+        { new: true, session: session ?? null },
+      )
+      .exec();
+    return doc ? mapProductToDto(doc) : null;
   }
 
   async setMerged(

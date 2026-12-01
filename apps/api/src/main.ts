@@ -9,7 +9,7 @@ import { toNodeHandler } from 'better-auth/node';
 import express from 'express';
 import { AppModule, ObserveInstrument } from './app.module.js';
 import { AUTH_INSTANCE, type AuthInstance } from '#infra/auth/auth.instance.js';
-import type { ApiEnv } from '#infra/env.js';
+import { type ApiEnv, isProductionProcessEnv } from '#infra/env.js';
 import { configureApp } from '#infra/http/configure-app.js';
 
 async function bootstrap() {
@@ -21,7 +21,7 @@ async function bootstrap() {
       bodyParser: false,
       instrument: ObserveInstrument,
       logger: new ConsoleLogger({
-        json: process.env.NODE_ENV === 'production',
+        json: isProductionProcessEnv(),
         redact: ['password', 'authorization'],
       }),
     },

@@ -14,7 +14,7 @@ Single source of truth for the NestJS 12 (`apps/api`) REST API surface. All Zod 
 | **Money**             | Integer minor units + ISO 4217 currency: `{ "amountMinor": 6490000, "currency": "BDT" }`.                                                                                                                                                                                                                                                                                                                                                        |
 | **Timestamps**        | ISO 8601 UTC string (`YYYY-MM-DDTHH:mm:ss.sssZ`).                                                                                                                                                                                                                                                                                                                                                                                                |
 | **Pagination**        | Cursor-based: `?limit=20&cursor=<opaque>`. Response: `{ "items": [...], "nextCursor": "<token>" \| null }`.                                                                                                                                                                                                                                                                                                                                      |
-| **Errors**            | `{ "statusCode": number, "code": string, "message": string, "details"?: object }` via one global `HttpExceptionFilter`. Machine-readable `code` comes from `@buywise/dtos/common`.                                                                                                                                                                                                                                                          |
+| **Errors**            | `{ "error": { "code": string, "message": string, "statusCode": number, "path": string, "timestamp": string } }` via one global `HttpExceptionFilter`. Machine-readable `code` comes from `@buywise/dtos` (`error-codes.ts`).                                                                                                                                                                                                                            |
 | **Status Codes**      | Direct JSON payloads (no `{ success, data }` envelope). `200` for reads/upserts/action `POST`s (`@HttpCode(200)`), `201` for sync creates, `202` for async jobs, `204` (empty body) for `DELETE`, `302` for `/v1/out/:listingId`.                                                                                                                                                                                                      |
 | **Idempotency**       | Require `Idempotency-Key` header on `POST /v1/research`, `POST /v1/me/alerts`, and `POST /v1/me/saved`. Server stores the key on the target document (unique index, partial `{createdAt > now-24h}`). On duplicate key (11000), return the original `200`/`202` response without re-processing.                                                                                                                                                  |
 | **Long-Running Work** | Return `202 Accepted` with `{ id }`. Clients poll `GET` (no SSE/WebSockets).                                                                                                                                                                                                                                                                                                                                                                     |
@@ -50,7 +50,7 @@ Handled natively by Better Auth `1.7.x` (`toNodeHandler(auth)`) with `@better-au
 | `GET`  | `/v1/brands/:slug`     | `OPTIONAL` | Brand details and top products.                                                                                                                                                                      |
 | `GET`  | `/v1/spec-definitions` | `OPTIONAL` | Spec schemas by `?categoryId=<id>` (includes inherited ancestor specs).                                                                                                                              |
 | `GET`  | `/v1/review-themes`    | `OPTIONAL` | Active review themes, optionally filtered by `?categoryId=<id>`.                                                                                                                                     |
-| `GET`  | `/v1/sources`          | `OPTIONAL` | Public source registry (name, type, domain) for transparency.                                                                                                                                        |
+| `GET`  | `/v1/sources`          | `OPTIONAL` | _(Planned)_ Public source registry (name, type, domain) for transparency.                                                                                                                            |
 
 ---
 
@@ -62,11 +62,11 @@ All product endpoints accept `country` (default from user preference, else `BD`)
 | :----- | :------------------------------- | :--------- | :------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GET`  | `/v1/products/:idOrSlug`         | `OPTIONAL` | Overview: brand, category, lifecycle, images, default variant, resolved `specs`, freshness, refresh state (or `{ redirectTo }` if merged).         |
 | `GET`  | `/v1/products/:id/variants`      | `OPTIONAL` | All variants with normalized option matrix.                                                                                                        |
-| `GET`  | `/v1/products/:id/listings`      | `OPTIONAL` | Seller offers. Query: `variantId`, `condition` (`NEW` \| `OPEN_BOX` \| `REFURBISHED` \| `USED` \| `NON_NEW`), `sellerType`, `sort` (`price` \| `total` \| `seller`). Returns `outPath` (`/v1/out/:listingId`), `flags`, `isAffiliate`, and `savingsVsNewMinor` (for non-`NEW` offers). |
-| `GET`  | `/v1/products/:id/price-summary` | `OPTIONAL` | From `variantPriceSummary`: current lowest, all-time & 30/90/365d stats, `changePct`, `PriceStatus`.                                               |
-| `GET`  | `/v1/products/:id/price-history` | `OPTIONAL` | Daily series from `priceDaily`. Query: `variantId`, `range` (`30d` \| `90d` \| `365d` \| `all`).                                                   |
-| `GET`  | `/v1/products/:id/specs`         | `OPTIONAL` | Resolved specs grouped by `specDefinition.group`, including `claimed` vs `measured` on conflicts.                                                  |
-| `GET`  | `/v1/products/:id/evidence`      | `OPTIONAL` | Underlying evidence records (`subject`, `subjectKey`, `claimKind`, source URL, `observedAt`).                                                      |
+| `GET`  | `/v1/products/:id/listings`      | `OPTIONAL` | Seller offers (`:id` accepts 24-hex `ObjectId` or product slug). Query: `variantId`, `condition` (`NEW` \| `OPEN_BOX` \| `REFURBISHED` \| `USED` \| `NON_NEW`), `sellerType`, `country`, `sort` (`price` \| `total` \| `seller`). Returns `{ productId, items }` where each item includes `outPath` (`/v1/out/:listingId`), `flags`, `isAffiliate`, and `savingsVsNewMinor` (for non-`NEW` offers). |
+| `GET`  | `/v1/products/:id/price-summary` | `OPTIONAL` | From `variantPriceSummary` (`:id` accepts `ObjectId` or slug). Query: `variantId?`, `country` (`BD`), `currency` (`BDT`), `condition` (`NEW`). Returns current lowest, all-time & `d30`/`d90`/`d365` stats, `changePct`, `PriceStatus` (or `null` when unavailable). |
+| `GET`  | `/v1/products/:id/price-history` | `OPTIONAL` | Daily series from `priceDaily` (`:id` accepts `ObjectId` or slug). Query: `variantId?`, `country` (`BD`), `currency` (`BDT`), `condition` (`NEW`), `range` (`30d` \| `90d` \| `365d` \| `all`). Returns `{ variantId, country, currency, condition, range, points }`. |
+| `GET`  | `/v1/products/:id/specs`         | `OPTIONAL` | Resolved specs snapshot (`:id` accepts `ObjectId` or slug; `?variantId=` merges `variant.specOverrides`), including `claimed` vs `measured` on conflicts. Returns `{ productId, specs }`. |
+| `GET`  | `/v1/products/:id/evidence`      | `OPTIONAL` | Underlying `ACTIVE` evidence records (`:id` accepts `ObjectId` or slug). Query: `subject`, `subjectKey`, `claimKind`, `variantId`, `limit`, `cursor`. Returns cursor-paginated `EvidenceDto` items. |
 | `GET`  | `/v1/products/:id/insight`       | `OPTIONAL` | Rating distribution, theme stats, pros/concerns summary, analyzed counts.                                                                          |
 | `GET`  | `/v1/products/:id/reviews`       | `OPTIONAL` | Paginated review excerpts (`kind`, `sentiment`, `themeKey`, `variantId`, `cursor`). Excerpts only (≤500 chars).                                    |
 | `GET`  | `/v1/products/:id/issues`        | `OPTIONAL` | _(Phase 2)_ Clustered recurring complaints with counts, prevalence %, confidence, and representative snippets.                                     |
@@ -138,7 +138,7 @@ Requires `ACCOUNT` auth (non-anonymous, email-verified).
 | `POST`, `PATCH`        | `/v1/admin/categories`, `/v1/admin/categories/:id`             | `EDITOR` | Create/update categories.                                                                                                  |
 | `POST`, `PATCH`        | `/v1/admin/spec-definitions`, `/v1/admin/spec-definitions/:id` | `EDITOR` | Create/update spec definitions.                                                                                            |
 | `POST`, `PATCH`        | `/v1/admin/products`, `/v1/admin/products/:id`                 | `EDITOR` | Create/update/publish products.                                                                                            |
-| `POST`                 | `/v1/admin/products/:id/merge`                                 | `EDITOR` | `{ intoId }`: repoints identifiers, variants, listings, saved items, alerts; logs audit.                                   |
+| `POST`                 | `/v1/admin/products/:id/merge`                                 | `EDITOR` | `{ intoId }`: merges duplicate products (`MERGED` status + `mergedIntoId`), repoints variants & identifiers, logs `PRODUCT_MERGE` audit. _(Downstream listings/saved/alerts repointing follows in later phases.)_ |
 | `POST`, `PATCH`        | `/v1/admin/products/:id/variants`, `/v1/admin/variants/:id`    | `EDITOR` | Create/update variants.                                                                                                    |
 | `POST`                 | `/v1/admin/variants/:id/merge`                                 | `EDITOR` | Merge duplicate variants; logs audit.                                                                                      |
 | `POST`, `DELETE`       | `/v1/admin/products/:id/identifiers`                           | `EDITOR` | Add/remove `productIdentifier` rows.                                                                                       |
@@ -150,10 +150,10 @@ Requires `ACCOUNT` auth (non-anonymous, email-verified).
 | `GET`                  | `/v1/admin/themes`                                             | `EDITOR` | List themes (e.g., `?status=DRAFT`).                                                                                       |
 | `POST`                 | `/v1/admin/themes/:id/approve`                                 | `EDITOR` | Approve AI-proposed review theme.                                                                                          |
 | `POST`                 | `/v1/admin/issues/:id/dismiss`                                 | `EDITOR` | Dismiss false issue cluster.                                                                                               |
-| `GET`, `POST`, `PATCH` | `/v1/admin/sources`, `/v1/admin/sources/:id`                   | `ADMIN`  | Manage source adapters & policies.                                                                                         |
-| `POST`                 | `/v1/admin/sources/:id/disable`                                | `ADMIN`  | Disable source.                                                                                                            |
-| `POST`                 | `/v1/admin/sources/:id/run`                                    | `ADMIN`  | Queue manual ingestion job for source.                                                                                     |
-| `GET`                  | `/v1/admin/ingestion-runs`                                     | `ADMIN`  | Filter ingestion logs by source/status.                                                                                    |
+| `GET`, `POST`, `PATCH` | `/v1/admin/sources`, `/v1/admin/sources/:id`                   | `ADMIN`  | Manage source adapters & policies (creates/updates log `SOURCE_CREATE`/`SOURCE_UPDATE` audit).                             |
+| `POST`                 | `/v1/admin/sources/:id/disable`                                | `ADMIN`  | Disable source (`status = DISABLED`) and log `SOURCE_DISABLE` audit.                                                       |
+| `POST`                 | `/v1/admin/sources/:id/run`                                    | `ADMIN`  | _(Planned)_ Queue manual ingestion job for source.                                                                         |
+| `GET`                  | `/v1/admin/ingestion-runs`                                     | `ADMIN`  | Filter ingestion logs by `sourceId`, `status`, `kind` (cursor-paginated).                                                  |
 | `GET`                  | `/v1/admin/audit`                                              | `ADMIN`  | Filter `adminAuditLog` by target/actor.                                                                                    |
 | `GET`                  | `/v1/admin/metrics`                                            | `ADMIN`  | Research quality & system health metrics from MongoDB (evidence coverage %, stale %, failure rates, latency) — see PRD §7. |
 | `GET`                  | `/v1/admin/storage`                                            | `ADMIN`  | Collection sizes against Atlas Free 0.5 GB budget.                                                                         |
@@ -229,16 +229,17 @@ Empty response body.
 
 ### Error Samples
 
+All error responses use the `HttpExceptionFilter` `{ error: { ... } }` envelope with `ErrorCode` values defined in `@buywise/dtos` (`error-codes.ts`):
+
 **Validation Error (`400 Bad Request`)**
 ```json
 {
-  "statusCode": 400,
-  "code": "VALIDATION_ERROR",
-  "message": "Validation failed",
-  "details": {
-    "fieldErrors": {
-      "targetPriceMinor": ["Expected integer, received float"]
-    }
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Validation failed",
+    "statusCode": 400,
+    "path": "/v1/admin/sources",
+    "timestamp": "2026-12-01T00:00:00.000Z"
   }
 }
 ```
@@ -246,68 +247,77 @@ Empty response body.
 **Unauthenticated (`401 Unauthorized`)**
 ```json
 {
-  "statusCode": 401,
-  "code": "UNAUTHORIZED",
-  "message": "Authentication required"
+  "error": {
+    "code": "UNAUTHORIZED",
+    "message": "Authentication required",
+    "statusCode": 401,
+    "path": "/v1/admin/sources",
+    "timestamp": "2026-12-01T00:00:00.000Z"
+  }
 }
 ```
 
-**Account Required / Forbidden (`403 Forbidden`)**
+**Forbidden (`403 Forbidden`)**
 ```json
 {
-  "statusCode": 403,
-  "code": "ACCOUNT_REQUIRED",
-  "message": "Verified registered account required"
+  "error": {
+    "code": "FORBIDDEN",
+    "message": "Insufficient permissions",
+    "statusCode": 403,
+    "path": "/v1/admin/sources",
+    "timestamp": "2026-12-01T00:00:00.000Z"
+  }
 }
 ```
 
 **Not Found (`404 Not Found`)**
 ```json
 {
-  "statusCode": 404,
-  "code": "NOT_FOUND",
-  "message": "Product not found"
+  "error": {
+    "code": "NOT_FOUND",
+    "message": "Product not found",
+    "statusCode": 404,
+    "path": "/v1/products/unknown",
+    "timestamp": "2026-12-01T00:00:00.000Z"
+  }
 }
 ```
 
 **Conflict / Duplicate (`409 Conflict`)**
 ```json
 {
-  "statusCode": 409,
-  "code": "CONFLICT",
-  "message": "Alert rule already exists for this variant and condition"
-}
-```
-
-**Business / Phase Rule Violation (`422 Unprocessable Entity`)**
-```json
-{
-  "statusCode": 422,
-  "code": "PHASE_UNSUPPORTED",
-  "message": "WEB_PUSH notifications are not supported in Phase 2"
-}
-```
-
-**Rate Limited / Quota Exceeded (`429 Too Many Requests` + `Retry-After` header)**
-```json
-{
-  "statusCode": 429,
-  "code": "RATE_LIMITED",
-  "message": "Daily research quota exceeded",
-  "details": {
-    "retryAfterSeconds": 3600
+  "error": {
+    "code": "CONFLICT",
+    "message": "Source with key \"daraz-bd\" already exists",
+    "statusCode": 409,
+    "path": "/v1/admin/sources",
+    "timestamp": "2026-12-01T00:00:00.000Z"
   }
 }
 ```
 
-**Upstream AI / DB Unavailable (`503 Service Unavailable` + optional `Retry-After` header)**
+**Rate Limited / Quota Exceeded (`429 Too Many Requests`)**
 ```json
 {
-  "statusCode": 503,
-  "code": "UPSTREAM_UNAVAILABLE",
-  "message": "AI provider temporarily unavailable, please retry",
-  "details": {
-    "retryAfterSeconds": 30
+  "error": {
+    "code": "AI_QUOTA_EXCEEDED",
+    "message": "Daily research limit reached (20/day)",
+    "statusCode": 429,
+    "path": "/v1/research",
+    "timestamp": "2026-12-01T00:00:00.000Z"
+  }
+}
+```
+
+**Upstream AI Error (`502 Bad Gateway` / `503 Service Unavailable`)**
+```json
+{
+  "error": {
+    "code": "AI_PROVIDER_ERROR",
+    "message": "Embedding provider is unavailable",
+    "statusCode": 503,
+    "path": "/v1/research",
+    "timestamp": "2026-12-01T00:00:00.000Z"
   }
 }
 ```

@@ -1,12 +1,34 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
 import { InfraModule } from '#infra/infra.module.js';
+import { AdminModule } from '#modules/admin/admin.module.js';
+import { SourcesDomain } from './domain/sources.domain.js';
+import { IngestionRunRepository } from './repositories/ingestion-run/ingestion-run.repository.js';
+import {
+  IngestionRunDocument,
+  IngestionRunSchema,
+} from './repositories/ingestion-run/ingestion-run.schema.js';
+import { SourceRepository } from './repositories/source/source.repository.js';
+import {
+  SourceDocument,
+  SourceSchema,
+} from './repositories/source/source.schema.js';
 import { TavilySearchProvider } from './search/providers/tavily.provider.js';
 import { createSearchPort } from './search/search.factory.js';
 import { SEARCH_PORT } from './search/search.port.js';
+import { SourcesAdminController } from './sources-admin.controller.js';
 
 @Module({
-  imports: [InfraModule],
+  imports: [
+    InfraModule,
+    AdminModule,
+    MongooseModule.forFeature([
+      { name: SourceDocument.name, schema: SourceSchema },
+      { name: IngestionRunDocument.name, schema: IngestionRunSchema },
+    ]),
+  ],
+  controllers: [SourcesAdminController],
   providers: [
     TavilySearchProvider,
     {
@@ -14,7 +36,15 @@ import { SEARCH_PORT } from './search/search.port.js';
       inject: [ConfigService, TavilySearchProvider],
       useFactory: createSearchPort,
     },
+    SourceRepository,
+    IngestionRunRepository,
+    SourcesDomain,
   ],
-  exports: [SEARCH_PORT],
+  exports: [
+    SEARCH_PORT,
+    SourceRepository,
+    IngestionRunRepository,
+    SourcesDomain,
+  ],
 })
 export class IngestionModule {}

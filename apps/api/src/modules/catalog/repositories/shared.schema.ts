@@ -162,3 +162,26 @@ export function toImagePersistence(img: CatalogImageDto) {
     rights: img.rights,
   };
 }
+
+export function toResolvedSpecPersistence(spec: ResolvedSpecDto) {
+  return {
+    key: spec.key,
+    valueType: spec.valueType,
+    ...(spec.valueNumber !== undefined
+      ? { valueNumber: spec.valueNumber }
+      : {}),
+    ...(spec.valueText !== undefined ? { valueText: spec.valueText } : {}),
+    ...(spec.valueBool !== undefined ? { valueBool: spec.valueBool } : {}),
+    ...(spec.valueMin !== undefined ? { valueMin: spec.valueMin } : {}),
+    ...(spec.valueMax !== undefined ? { valueMax: spec.valueMax } : {}),
+    ...(spec.unit ? { unit: spec.unit } : {}),
+    display: spec.display,
+    status: spec.status,
+    ...(spec.claimed ? { claimed: spec.claimed } : {}),
+    ...(spec.measured ? { measured: spec.measured } : {}),
+    evidenceIds: spec.evidenceIds
+      .filter((id) => Types.ObjectId.isValid(id))
+      .map((id) => new Types.ObjectId(id)),
+    resolvedAt: new Date(spec.resolvedAt),
+  };
+}

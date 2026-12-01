@@ -1,0 +1,151 @@
+import { z } from "zod"
+
+import {
+  CountryCodeSchema,
+  EvidenceSubjectSchema,
+  ImageRightsSchema,
+  IngestionErrorCodeSchema,
+  IngestionMethodSchema,
+  RunKindSchema,
+  RunStatusSchema,
+  RunTriggerSchema,
+  SourceCapabilitySchema,
+  SourceStatusSchema,
+  SourceTypeSchema,
+} from "../enums.js"
+import { createCursorPaginatedSchema, CursorPaginationQuerySchema } from "../pagination.dto.js"
+import { IsoDateTimeSchema, ObjectIdStringSchema, SlugSchema } from "../primitives.js"
+
+export const SourcePolicySchema = z.object({
+  respectsRobotsTxt: z.boolean().default(true),
+  rateLimitPerMinute: z.number().int().min(1).max(600).default(30),
+  termsUrl: z.string().url().optional(),
+  storeFullText: z.boolean().default(false),
+  maxExcerptChars: z.number().int().min(100).max(1000).default(500),
+  imageRights: ImageRightsSchema.default("LINK_ONLY"),
+})
+export type SourcePolicyDto = z.infer<typeof SourcePolicySchema>
+
+export const SourceAffiliateSchema = z.object({
+  enabled: z.boolean().default(false),
+  programId: z.string().max(120).optional(),
+  linkTemplate: z.string().max(500).optional(),
+  disclosureText: z.string().max(300).optional(),
+})
+export type SourceAffiliateDto = z.infer<typeof SourceAffiliateSchema>
+
+export const SourceHealthSchema = z.object({
+  consecutiveFailures: z.number().int().min(0).default(0),
+  lastSuccessAt: IsoDateTimeSchema.optional(),
+  lastFailureAt: IsoDateTimeSchema.optional(),
+  lastError: z.string().max(500).optional(),
+})
+export type SourceHealthDto = z.infer<typeof SourceHealthSchema>
+
+export const SourceTrustSchema = z
+  .partialRecord(EvidenceSubjectSchema, z.number().min(0).max(1))
+  .default({})
+export type SourceTrustDto = z.infer<typeof SourceTrustSchema>
+
+export const SourceSchema = z.object({
+  id: ObjectIdStringSchema,
+  key: SlugSchema,
+  name: z.string().min(1).max(120),
+  type: SourceTypeSchema,
+  domain: z.string().min(1).max(200),
+  baseUrl: z.string().url(),
+  countries: z.array(CountryCodeSchema).max(50),
+  ingestion: IngestionMethodSchema,
+  adapterKey: z.string().min(1).max(80),
+  capabilities: z.array(SourceCapabilitySchema).max(10),
+  trust: SourceTrustSchema,
+  policy: SourcePolicySchema,
+  affiliate: SourceAffiliateSchema,
+  health: SourceHealthSchema,
+  status: SourceStatusSchema,
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+})
+export type SourceDto = z.infer<typeof SourceSchema>
+
+export const CreateSourceSchema = z.object({
+  key: SlugSchema,
+  name: z.string().trim().min(1).max(120),
+  type: SourceTypeSchema,
+  domain: z.string().trim().min(1).max(200).toLowerCase(),
+  baseUrl: z.string().url(),
+  countries: z.array(CountryCodeSchema).max(50).default([]),
+  ingestion: IngestionMethodSchema,
+  adapterKey: z.string().trim().min(1).max(80),
+  capabilities: z.array(SourceCapabilitySchema).min(1).max(10),
+  trust: SourceTrustSchema.optional(),
+  policy: SourcePolicySchema.optional(),
+  affiliate: SourceAffiliateSchema.optional(),
+  status: SourceStatusSchema.default("ACTIVE"),
+})
+export type CreateSourceDto = z.infer<typeof CreateSourceSchema>
+
+export const UpdateSourceSchema = CreateSourceSchema.omit({ key: true }).partial()
+export type UpdateSourceDto = z.infer<typeof UpdateSourceSchema>
+
+export const SourceQuerySchema = CursorPaginationQuerySchema.extend({
+  type: SourceTypeSchema.optional(),
+  status: SourceStatusSchema.optional(),
+  country: CountryCodeSchema.optional(),
+})
+export type SourceQueryDto = z.infer<typeof SourceQuerySchema>
+
+export const PaginatedSourcesSchema = createCursorPaginatedSchema(SourceSchema)
+export type PaginatedSourcesDto = z.infer<typeof PaginatedSourcesSchema>
+
+export const IngestionRunCountsSchema = z.object({
+  fetched: z.number().int().min(0).default(0),
+  parsed: z.number().int().min(0).default(0),
+  created: z.number().int().min(0).default(0),
+  updated: z.number().int().min(0).default(0),
+  unchanged: z.number().int().min(0).default(0),
+  rejected: z.number().int().min(0).default(0),
+  failed: z.number().int().min(0).default(0),
+})
+export type IngestionRunCountsDto = z.infer<typeof IngestionRunCountsSchema>
+
+export const IngestionErrorSchema = z.object({
+  code: IngestionErrorCodeSchema,
+  message: z.string().min(1).max(500),
+  url: z.string().url().optional(),
+})
+export type IngestionErrorDto = z.infer<typeof IngestionErrorSchema>
+
+export const IngestionRunTargetSchema = z.object({
+  productId: ObjectIdStringSchema.optional(),
+  listingId: ObjectIdStringSchema.optional(),
+  query: z.string().max(300).optional(),
+})
+export type IngestionRunTargetDto = z.infer<typeof IngestionRunTargetSchema>
+
+export const IngestionRunSchema = z.object({
+  id: ObjectIdStringSchema,
+  sourceId: ObjectIdStringSchema,
+  kind: RunKindSchema,
+  trigger: RunTriggerSchema,
+  target: IngestionRunTargetSchema,
+  status: RunStatusSchema,
+  counts: IngestionRunCountsSchema,
+  errors: z.array(IngestionErrorSchema).max(20),
+  durationMs: z.number().int().min(0).optional(),
+  startedAt: IsoDateTimeSchema.optional(),
+  finishedAt: IsoDateTimeSchema.optional(),
+  createdAt: IsoDateTimeSchema,
+  expiresAt: IsoDateTimeSchema,
+})
+export type IngestionRunDto = z.infer<typeof IngestionRunSchema>
+
+export const IngestionRunQuerySchema = CursorPaginationQuerySchema.extend({
+  sourceId: ObjectIdStringSchema.optional(),
+  status: RunStatusSchema.optional(),
+  kind: RunKindSchema.optional(),
+})
+export type IngestionRunQueryDto = z.infer<typeof IngestionRunQuerySchema>
+
+export const PaginatedIngestionRunsSchema = createCursorPaginatedSchema(IngestionRunSchema)
+export type PaginatedIngestionRunsDto = z.infer<typeof PaginatedIngestionRunsSchema>

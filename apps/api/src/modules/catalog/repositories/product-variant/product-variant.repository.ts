@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type {
   CreateProductVariantDto,
   ProductVariantDto,
+  ResolvedSpecDto,
   UpdateProductVariantDto,
 } from '@buywise/dtos/catalog';
 import { type ClientSession, type Model, Types } from 'mongoose';
@@ -13,7 +14,10 @@ import {
   ProductVariantDocument,
   type ProductVariantHydratedDocument,
 } from './product-variant.schema.js';
-import { toImagePersistence } from '../shared.schema.js';
+import {
+  toImagePersistence,
+  toResolvedSpecPersistence,
+} from '../shared.schema.js';
 
 @Injectable()
 export class ProductVariantRepository {
@@ -177,6 +181,28 @@ export class ProductVariantRepository {
       )
       .exec();
     return res.modifiedCount;
+  }
+
+  async updateResolvedSpecs(
+    id: string,
+    specOverrides: ResolvedSpecDto[],
+    session?: ClientSession,
+  ): Promise<ProductVariantDto | null> {
+    if (!Types.ObjectId.isValid(id)) {
+      return null;
+    }
+    const doc = await this.model
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id) },
+        {
+          $set: {
+            specOverrides: specOverrides.map(toResolvedSpecPersistence),
+          },
+        },
+        { new: true, session: session ?? null },
+      )
+      .exec();
+    return doc ? mapProductVariantToDto(doc) : null;
   }
 
   async setMerged(

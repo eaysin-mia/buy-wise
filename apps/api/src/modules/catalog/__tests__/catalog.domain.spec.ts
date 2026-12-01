@@ -163,6 +163,7 @@ function createHarness() {
   const productIncrementVariantCount =
     vi.fn<ProductRepository['incrementVariantCount']>();
   const products = {
+    nextId: vi.fn(() => '65f1a2b3c4d5e6f7a8b9c099'),
     findById: productFindById,
     findByIdOrSlug: productFindByIdOrSlug,
     create: productCreate,

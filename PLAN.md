@@ -8,18 +8,18 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 
 ## Phase 0: Monorepo Foundation & Auth Setup
 
-- [ ] Initialize Turborepo with `pnpm` workspaces (`apps/web`, `apps/api`, `packages/dtos`, `packages/ui`, `packages/typescript-config`).
-- [ ] Configure `packages/dtos` (`@buywise/dtos`) with root primitives (`error-codes.ts`, `money.dto.ts`, `pagination.dto.ts`, `enums.ts`) and 1-to-1 domain subpath exports (`<module>/`), Zod schemas, and `z.infer` DTO types.
-- [ ] Scaffold `apps/api` with NestJS 12 (`modules/`, `infra/`, `system/`, `seed/`).
-- [ ] Configure `infra/` (`ConfigModule` Zod validation + `MongooseModule.forRootAsync`, `withTransaction()`, `AuthGuard`, `StandardSchemaValidationPipe`, `HttpExceptionFilter` via `APP_*` + `useExisting`, shared `configureApp(app)`, `ConsoleLogger({ json: true, redact })`, `enableShutdownHooks()`, Mongo-backed rate-limit guard).
-- [ ] Configure CORS in `main.ts`: `app.enableCors({ origin: process.env.WEB_ORIGIN, credentials: true })`.
-- [ ] **Better Auth Native Mount:** Follow ARCHITECTURE.md §3 exactly — mount `toNodeHandler(auth)` from `better-auth/node` on the raw Express instance in `main.ts` (`bodyParser: false` + re-enable `express.json()` after), implement `@Session()`, `@Public()`, `@OptionalAuth()` guards in `infra/`, `admin` + `anonymous` plugins.
-- [ ] Configure dev-mode email verification logger (logs magic links to console; Brevo/Resend in production).
-- [ ] Scaffold `apps/web` with Next.js 16 App Router, React 19, Tailwind CSS v4, wired to `@workspace/ui` (`packages/ui`, shadcn/ui `base-nova` / Base UI, `@workspace/ui/globals.css`).
+- [x] Initialize Turborepo with `pnpm` workspaces (`apps/web`, `apps/api`, `packages/dtos`, `packages/ui`, `packages/typescript-config`).
+- [x] Configure `packages/dtos` (`@buywise/dtos`) with root primitives (`error-codes.ts`, `money.dto.ts`, `pagination.dto.ts`, `enums.ts`) and 1-to-1 domain subpath exports (`<module>/`), Zod schemas, and `z.infer` DTO types.
+- [x] Scaffold `apps/api` with NestJS 12 (`modules/`, `infra/`, `system/`, `seed/`).
+- [ ] Configure `infra/` (`[x]` `ConfigModule` Zod validation + `MongooseModule.forRootAsync`, `withTransaction()`, `AuthGuard`, `RolesGuard`, `InternalSecretGuard`, `StandardSchemaValidationPipe`, `HttpExceptionFilter` via `APP_*` + `useExisting`, shared `configureApp(app)`, `ConsoleLogger({ json, redact })`, `enableShutdownHooks()`; `[ ]` Mongo-backed `RateLimitGuard` on `/v1/*`).
+- [x] Configure CORS in `main.ts` / `configureApp()`: `app.enableCors({ origin, credentials: true })`.
+- [x] **Better Auth Native Mount:** Follow ARCHITECTURE.md §3 — mount `toNodeHandler(auth)` from `better-auth/node` on the raw Express instance in `main.ts` (`bodyParser: false` + re-enable `express.json()` after), `@Session()`, `@Public()`, `@OptionalAuth()`, `@Roles()` in `infra/auth/`, `admin` + `anonymous` plugins.
+- [x] Configure dev-mode email verification logger (logs verification/reset links to console; Brevo/Resend in production).
+- [x] Scaffold `apps/web` with Next.js 16 App Router, React 19, Tailwind CSS v4, wired to `@workspace/ui` (`packages/ui`, shadcn/ui `base-nova` / Base UI, `@workspace/ui/globals.css`).
 - [ ] Apply BuyWise domain design tokens (`--kind-*`, `--price-*`, `--fresh`, `--aging`, `--stale`) in `packages/ui/src/styles/globals.css` (and apply shadcn theme generator preset when ready via `pnpm dlx shadcn@latest apply <code> --only theme,font` in `packages/ui`).
-- [ ] Define `apps/web/constants/api-routes.ts` and `apps/web/constants/app-routes.ts` as single sources of truth for all API and frontend routes.
-- [ ] Set up `lib/api-server.ts` (`server-only`), `lib/api-client.ts`, `lib/query-client.ts` + TanStack Query v5 (`features/<module>/lib/api.ts`, `features/<module>/hooks/{queries.ts,mutations.ts}`, `features/<module>/utils/`) in `apps/web`.
-- [ ] Add Next.js security headers in `next.config.ts` (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).
+- [x] Define `apps/web/constants/api-routes.ts` and `apps/web/constants/app-routes.ts` as single sources of truth for all API and frontend routes.
+- [x] Set up `lib/api-server.ts` (`server-only`), `lib/api-client.ts`, `lib/query-client.ts` + TanStack Query v5 (`features/<module>/lib/api.ts`, `features/<module>/hooks/{queries.ts,mutations.ts}`, `features/<module>/utils/`) in `apps/web`.
+- [x] Add Next.js security headers in `next.config.ts` (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).
 
 ---
 
@@ -32,11 +32,10 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [x] **Smartphones**
   - [x] **Laptops**
   - [x] **TWS & Headphones (Audio)**
-- [ ] Build `SafeFetcher` in `ingestion` module:
-  - [ ] Host domain check against `source.domain`.
-  - [ ] `robots.txt` compliance check.
-  - [ ] SSRF private IP blocking & response-size cap.
-  - [ ] Rate-limiting per minute per domain.
+- [ ] Complete `SafeFetcher` in `apps/api/src/infra/safe-fetcher.service.ts`:
+  - [x] Host domain allowlist check (`allowedHosts`), protocol guard, SSRF private/loopback IP blocking, response-size cap (2 MB), and `AbortController` timeout.
+  - [ ] `robots.txt` compliance check against `source.policy.respectsRobotsTxt`.
+  - [ ] Per-domain rate-limiting (`source.policy.rateLimitPerMinute`).
 - [ ] Implement `ingestion` pipeline:
   - [x] `SearchPort` + normalized search domain errors (`modules/ingestion/search/`).
   - [x] `TavilySearchProvider` (via `SafeFetcher` + Zod boundary validation) and `SEARCH_PROVIDER` exhaustive factory wired in `IngestionModule`.
@@ -50,14 +49,14 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 
 ## Phase 2: Evidence System & Prices
 
-- [ ] Implement `evidence` collection and service (spec resolution, `claimed` vs `measured` conflict rules, `dedupeKey` upsert).
-- [ ] Implement `sellers` and `listings` modules (seller profile, listing mapping, `listingKey` dedup, affiliate flag, `ListingFlag` detection).
-- [ ] Implement `prices` module:
-  - [ ] `priceObservation`: standard collection, 12-month TTL index on `observedAt`, write-on-change only.
-  - [ ] `daily` job: `priceDaily` rollup (one variant at a time; skip outliers).
-  - [ ] `variantPriceSummary` recompute: `PriceStatus` gated to ≥14 days / ≥2 offers.
-  - [ ] Price history endpoint with gap handling.
-- [ ] Implement `source` and `ingestionRun` modules.
+- [x] Implement `evidence` collection and service (spec resolution, `claimed` vs `measured` conflict rules, `dedupeKey` upsert).
+- [x] Implement `listings` module (`seller` & `listing` schemas/repos, `listingKey` index, affiliate `/v1/out/:listingId` redirect, admin moderation queue, Condition Alternatives) & `ListingFlag` detection in `prices` analytics.
+- [x] Implement `prices` module:
+  - [x] `priceObservation`: standard collection, 12-month TTL index on `observedAt`, write-on-change only.
+  - [x] `daily` job: `priceDaily` rollup (one variant at a time; skip outliers).
+  - [x] `variantPriceSummary` recompute: `PriceStatus` gated to ≥14 days / ≥2 offers.
+  - [x] Price history endpoint with gap handling.
+- [x] Implement `source` and `ingestionRun` modules.
 
 ---
 

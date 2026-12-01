@@ -139,11 +139,15 @@ buy-wise/
 │        │       ├── <module>.mapper.ts   # Raw BSON / ObjectId / Date -> plain DTO (@buywise/dtos)
 │        │       └── <module>.repository.ts # Queries, aggregations, atomic ops, ClientSession support
 │        ├── infra/                       # Global DB connection, withTransaction(), AuthGuard,
-│        │                                # SafeFetcher (SSRF guard), global exception filter, env validation
-│        │   ├── infra.module.ts          # Shared infra module — provides & exports SafeFetcher, TransactionService, AuthGuard (imported explicitly)
+│        │                                # RolesGuard, InternalSecretGuard, SafeFetcher, exception filter, env
+│        │   ├── auth/                    # AuthGuard, RolesGuard, InternalSecretGuard, Better Auth instance
+│        │   ├── database/                # TransactionService (withTransaction), cursor-pagination, mongo-errors
+│        │   ├── http/                    # configureApp(), HttpExceptionFilter, parseRetryAfterMs()
+│        │   ├── env.ts                   # Zod apiEnvSchema + validateEnv() / loadProcessEnv()
+│        │   ├── infra.module.ts          # Shared infra module — imported explicitly by feature modules
 │        │   ├── infra.errors.ts          # SafeFetchBlockedError
-│        │   └── safe-fetcher.service.ts  # SSRF guard: allowlist, private-IP block, response-size cap
-│        ├── system/                      # Health checks (/health, /ready), webhooks (rawBody), cron (/internal/jobs/*)
+│        │   └── safe-fetcher.service.ts  # SSRF guard: allowlist, private-IP block, timeout, 2 MB cap
+│        ├── system/                      # System routes (/internal/jobs/daily implemented; tick/weekly/health/ready planned)
 │        ├── seed/                        # Reproducible JSON fixtures (Smartphones, Laptops, TWS/Audio)
 │        ├── app.module.ts
 │        └── main.ts
@@ -170,30 +174,45 @@ buy-wise/
   - `domain/*.domain.ts`: Pure business logic, permissions, and short `withTransaction()` orchestration (never `await` LLM/HTTP/email calls inside a transaction); never import HTTP `req`/`res` or Next.js.
   - `repositories/`: Owns Mongoose schemas, atomic owner-scoped queries (`findOneAndUpdate({ _id, userId }, ...)` — never read-then-`save()`, catch Mongo `11000` instead of pre-checking uniqueness), `ClientSession` propagation, and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.
   - **NestJS 12 ESM & DI rules:** Relative imports end in `.js`; never `import type` injected classes (only `import type` plain types like Express `Request`/`Response`); never use `Scope.REQUEST` (use `@Session()` or `AsyncLocalStorage`).
-  - **Global infra & production setup:** Register `AuthGuard`, `RateLimitGuard`, `StandardSchemaValidationPipe`, and `HttpExceptionFilter` via `APP_GUARD` / `APP_PIPE` / `APP_FILTER` with `useExisting` (test-overridable). Share `configureApp(app)` (`enableCors`, `trust proxy`, `query parser`, `helmet`, `keepAliveTimeout = 65_000`, `headersTimeout = 66_000`) between `main.ts` and e2e tests. Validate env at boot with `ConfigModule.forRoot({ isGlobal: true, validate })` + `forRootAsync`, use `ConsoleLogger({ json: true, redact })`, and call `app.enableShutdownHooks()`.
+  - **Global infra & production setup:** `InfraModule` registers `AuthGuard`, `RolesGuard`, and `HttpExceptionFilter` via `APP_GUARD` / `APP_FILTER` with `useExisting` (test-overridable), and exports `InternalSecretGuard` (applied on `system/internal-jobs.controller.ts` using `crypto.timingSafeEqual` against `INTERNAL_JOB_SECRET`). `StandardSchemaValidationPipe` is attached globally in `configureApp(app)` alongside `enableCors`, `trust proxy`, `helmet`, `keepAliveTimeout = 65_000`, `headersTimeout = 66_000`, and `enableShutdownHooks()`. Validate env at boot with `ConfigModule.forRoot({ isGlobal: true, validate: validateEnv })` + `forRootAsync`, and use `ConsoleLogger({ json: isProductionProcessEnv(), redact })`. _(Global `RateLimitGuard` beyond Better Auth's DB-backed auth limiter is planned.)_
   - **Module-to-module:** Inject exported `domain/` providers directly; never create circular imports (`A <-> B`) and never mark feature modules `@Global()`. Trigger async side effects via the `job` queue rather than blocking transactions.
 
 ### `apps/api` Modules
 
-| Module      | Owns Collections                                                                        | Responsibility                                                                                     |
-| :---------- | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------- |
-| `auth`      | `user`, `session`, `account`, `verification`, `rateLimit`                               | Better Auth mount, roles, anonymous-link & delete hooks.                                           |
-| `catalog`   | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier` | Catalog CRUD, merges, redirects.                                                                   |
-| `matching`  | Writes `listing.match`, `productIdentifier`                                             | Entity resolution (PRD §3.3).                                                                      |
-| `sellers`   | `seller`, `listing`, `warrantyTerm`                                                     | Seller profiles, offers, warranties.                                                               |
-| `prices`    | `priceObservation`, `priceDaily`, `variantPriceSummary`                                 | Price tracking, rollups, summaries.                                                                |
-| `reviews`   | `review`, `reviewTheme`                                                                 | Review excerpts, theme tagging.                                                                    |
-| `community` | `communityPost`                                                                         | Phase 2 community posts.                                                                           |
-| `insights`  | `productInsight`, `issueCluster`, `productRelationship`, `ownershipCostItem`            | Derived insights, issues, alternatives, TCO.                                                       |
-| `evidence`  | `evidence`                                                                              | Provenance & spec conflict resolution.                                                             |
-| `research`  | `researchSession`, `researchMessage`, `researchReport`                                  | Multi-stage research orchestration & chat.                                                         |
-| `ai`        | `embedding`                                                                             | `LlmPort`, 4 prompt pipelines, Evidence Gate.                                                      |
-| `ingestion` | `source`, `ingestionRun`, `job`                                                         | Source adapters, `SearchPort`, pipeline. `SafeFetcher` lives in `infra/`.                          |
-| `alerts`    | `priceAlert`, `notification`                                                            | Phase 2 price alerts & delivery.                                                                   |
-| `me`        | `userPreference`, `savedProduct`                                                        | Phase 2 user preferences & watchlist.                                                              |
-| `admin`     | `adminAuditLog`                                                                         | Editor/admin moderation & metrics. Created in MVP (catalog merges require audit log from Phase 1). |
+| Module      | Status      | Owns Collections                                                                        | Responsibility                                                                                                       |
+| :---------- | :---------- | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- |
+| `infra`     | Implemented | Better Auth collections (`user`, `session`, `account`, `verification`, `rateLimit`)     | `InfraModule`: Better Auth native mount/guards, `InternalSecretGuard`, `TransactionService`, `SafeFetcher`, env/HTTP. |
+| `catalog`   | Implemented | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier` | Catalog CRUD, variant relations, category hierarchies, product/variant merges, spec snapshot writes.                |
+| `admin`     | Implemented | `adminAuditLog`                                                                         | Editor/admin audit logging (`AdminAuditLogService`) and `GET /v1/admin/audit`.                                       |
+| `ai`        | Implemented | `embedding`                                                                             | `LlmPort` (`GeminiProvider`, `OpenAiCompatibleProvider`), 5 prompt files, `EvidenceGateService`, `LlmRouterService`. |
+| `ingestion` | Implemented | `source`, `ingestionRun` _(30d TTL)_                                                    | `SearchPort` (`TavilySearchProvider`), `SourcesDomain` (≥3-failure `DEGRADED` + `ACTIVE` recovery), admin CRUD.     |
+| `evidence`  | Implemented | `evidence`                                                                              | `EvidenceDomain` (`dedupeKey` upsert + supersession/reactivation, retraction + audit, `spec-resolver.ts`).           |
+| `prices`    | Implemented | `priceObservation` _(12m TTL)_, `priceDaily`, `variantPriceSummary`                     | `PricesDomain` (write-on-change observations, daily rollups, summary stats) & pure `price-analytics.ts`.             |
+| `listings`  | Implemented | `seller`, `listing`                                                                     | `ListingsDomain` (product offers, `/v1/out/:listingId` 302 redirect, admin review queue, daily price rollup trigger). |
+| `system`    | Implemented | _None_                                                                                  | `SystemModule` + `InternalJobsController` (`POST /internal/jobs/daily` guarded by `InternalSecretGuard`).           |
+| `matching`  | Planned     | Writes `listing.match`, `productIdentifier`                                             | Automated entity resolution (PRD §3.3).                                                                              |
+| `reviews`   | Planned     | `review`, `reviewTheme`                                                                 | Review excerpts, theme tagging.                                                                                      |
+| `community` | Planned     | `communityPost`                                                                         | Phase 2 community posts.                                                                                             |
+| `insights`  | Planned     | `productInsight`, `issueCluster`, `productRelationship`, `ownershipCostItem`, `warrantyTerm` | Derived insights, issues, alternatives, warranty & TCO.                                                         |
+| `research`  | Planned     | `researchSession`, `researchMessage`, `researchReport`                                  | Multi-stage research orchestration, quotas, Idempotency-Key dedup, follow-up Q&A.                                    |
+| `alerts`    | Planned     | `priceAlert`, `notification`                                                            | Phase 2 price alerts & delivery (`EMAIL`, `IN_APP`).                                                                 |
+| `me`        | Planned     | `userPreference`, `savedProduct`                                                        | Phase 2 user preferences & watchlist.                                                                                |
 
-_(System routes live in `apps/api/src/system/`: `/health`, `/ready`, `/internal/jobs/tick|daily|weekly`, and webhooks.)_
+#### Implemented Module Dependency DAG
+
+```text
+SystemModule ──▶ ListingsModule ──▶ PricesModule ──▶ CatalogModule ──▶ AdminModule ──▶ InfraModule
+                      │     │                                               ▲                ▲
+                      │     └──────────▶ IngestionModule ───────────────────┴────────────────┤
+                      └─────────────────────────────────────────────────────┘                │
+EvidenceModule ────────────────────────▶ CatalogModule ──────────────────────────────────────┘
+AiModule ────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+All cross-module edges flow strictly downward (acyclic DAG). Circular imports between feature modules are forbidden.
+
+- **Spec resolution (`evidence/domain/spec-resolver.ts`):** Separates credible (`SOURCE_CLAIM`, `INDEPENDENT_MEASUREMENT`) from weak (`AI_DERIVED`, `USER_OPINION`, `COMMUNITY_OPINION`) evidence into `VERIFIED` (≥2 agreeing sources or manufacturer + measurement), `SINGLE_SOURCE`, `CONFLICTING` (keeps both `claimed` and `measured`), or `UNVERIFIED`, updating `product.specs` / `productVariant.specOverrides`.
+- **Price anomaly detection (`prices/domain/price-analytics.ts`):** Rejects/quarantines `PRICE_PARSE_ANOMALY` (`<= 0`, `< 20%`, or `> 500%` of baseline) with `isOutlier = true` without overwriting `listing.current` until **2-check confirmation** (a subsequent observation within `±2%` clears the flag and promotes the price). Flags `UNUSUALLY_LOW_PRICE` (`< 65%` of baseline) and `UNUSUALLY_HIGH_PRICE` (`> 150%` of baseline) as `WARNING` without marking `isOutlier`. Gates `PriceStatus` to `INSUFFICIENT_DATA` until `historyDays >= 14` and `offerCount >= 2`.
 
 ---
 

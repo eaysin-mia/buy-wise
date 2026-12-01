@@ -4,6 +4,7 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { MongooseModule } from '@nestjs/mongoose';
 import type { MongoClient } from 'mongodb';
 import { AuthGuard } from './auth/auth.guard.js';
+import { InternalSecretGuard } from './auth/internal-secret.guard.js';
 import { RolesGuard } from './auth/roles.guard.js';
 import {
   AUTH_INSTANCE,
@@ -12,7 +13,7 @@ import {
   createAuthMongoClient,
 } from './auth/auth.instance.js';
 import { TransactionService } from './database/transaction.service.js';
-import { type ApiEnv, validateEnv } from './env.js';
+import { type ApiEnv, loadProcessEnv, validateEnv } from './env.js';
 import { HttpExceptionFilter } from './http/http-exception.filter.js';
 import { SafeFetcher } from './safe-fetcher.service.js';
 
@@ -36,7 +37,7 @@ export const API_ENV = Symbol('API_ENV');
     TransactionService,
     {
       provide: API_ENV,
-      useFactory: (): ApiEnv => validateEnv(process.env),
+      useFactory: (): ApiEnv => loadProcessEnv(),
     },
     {
       provide: AUTH_MONGO_CLIENT,
@@ -52,6 +53,7 @@ export const API_ENV = Symbol('API_ENV');
     SafeFetcher,
     AuthGuard,
     RolesGuard,
+    InternalSecretGuard,
     HttpExceptionFilter,
     {
       provide: APP_GUARD,
@@ -72,6 +74,7 @@ export const API_ENV = Symbol('API_ENV');
     AUTH_INSTANCE,
     AuthGuard,
     RolesGuard,
+    InternalSecretGuard,
     SafeFetcher,
   ],
 })

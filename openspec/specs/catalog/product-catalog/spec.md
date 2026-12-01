@@ -98,3 +98,10 @@ The seed runner SHALL produce identical catalog state on repeated runs by using 
 #### Scenario: Seed covers three device categories
 - **WHEN** the seed runner completes
 - **THEN** the database contains at least: 1 Smartphones leaf category with ≥5 products, 1 Laptops leaf category with ≥5 products, and 1 TWS & Headphones leaf category with ≥5 products (each product having ≥1 default variant)
+
+### Requirement: Resolved specs persistence from evidence
+The `catalog` module SHALL provide repository support for `EvidenceDomain` to atomically update resolved `specs` on `product` and `productVariant` documents whenever evidence is added or retracted.
+
+#### Scenario: Product specs reflect resolved evidence
+- **WHEN** `EvidenceDomain` resolves specs for a product
+- **THEN** `product.specs` is updated with the resolved entries (`key`, `label`, `value`, `status`, `evidenceIds`, `claimed`, `measured`)

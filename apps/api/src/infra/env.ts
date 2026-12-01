@@ -50,3 +50,11 @@ export type ApiEnv = z.infer<typeof apiEnvSchema>;
 export function validateEnv(config: Record<string, unknown>): ApiEnv {
   return apiEnvSchema.parse(config);
 }
+
+export function loadProcessEnv(): ApiEnv {
+  return validateEnv(process.env);
+}
+
+export function isProductionProcessEnv(): boolean {
+  return process.env.NODE_ENV === 'production';
+}
