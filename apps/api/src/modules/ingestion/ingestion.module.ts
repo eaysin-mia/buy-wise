@@ -9,6 +9,8 @@ import {
   IngestionRunDocument,
   IngestionRunSchema,
 } from './repositories/ingestion-run/ingestion-run.schema.js';
+import { JobRepository } from './repositories/job/job.repository.js';
+import { JobDocument, JobSchema } from './repositories/job/job.schema.js';
 import { SourceRepository } from './repositories/source/source.repository.js';
 import {
   SourceDocument,
@@ -18,6 +20,7 @@ import { TavilySearchProvider } from './search/providers/tavily.provider.js';
 import { createSearchPort } from './search/search.factory.js';
 import { SEARCH_PORT } from './search/search.port.js';
 import { SourcesAdminController } from './sources-admin.controller.js';
+import { SourcesPublicController } from './sources-public.controller.js';
 
 @Module({
   imports: [
@@ -26,9 +29,10 @@ import { SourcesAdminController } from './sources-admin.controller.js';
     MongooseModule.forFeature([
       { name: SourceDocument.name, schema: SourceSchema },
       { name: IngestionRunDocument.name, schema: IngestionRunSchema },
+      { name: JobDocument.name, schema: JobSchema },
     ]),
   ],
-  controllers: [SourcesAdminController],
+  controllers: [SourcesPublicController, SourcesAdminController],
   providers: [
     TavilySearchProvider,
     {
@@ -38,12 +42,14 @@ import { SourcesAdminController } from './sources-admin.controller.js';
     },
     SourceRepository,
     IngestionRunRepository,
+    JobRepository,
     SourcesDomain,
   ],
   exports: [
     SEARCH_PORT,
     SourceRepository,
     IngestionRunRepository,
+    JobRepository,
     SourcesDomain,
   ],
 })

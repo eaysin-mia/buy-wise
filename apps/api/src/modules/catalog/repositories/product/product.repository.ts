@@ -6,7 +6,12 @@ import type {
   ResolvedSpecDto,
   UpdateProductDto,
 } from '@buywise/dtos/catalog';
-import { type ClientSession, type Model, Types } from 'mongoose';
+import {
+  type ClientSession,
+  type FilterQuery,
+  type Model,
+  Types,
+} from 'mongoose';
 import { isMongoDuplicateKeyError } from '#infra/database/mongo-errors.js';
 import { ProductSlugConflictError } from '#modules/catalog/catalog.errors.js';
 import { mapProductToDto } from './product.mapper.js';
@@ -193,7 +198,7 @@ export class ProductRepository {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $set },
-        { new: true, session: session ?? null },
+        { returnDocument: 'after', session: session ?? null },
       )
       .exec();
     return doc ? mapProductToDto(doc) : null;
@@ -230,7 +235,7 @@ export class ProductRepository {
             'freshness.specsAt': new Date(),
           },
         },
-        { new: true, session: session ?? null },
+        { returnDocument: 'after', session: session ?? null },
       )
       .exec();
     return doc ? mapProductToDto(doc) : null;
@@ -250,9 +255,110 @@ export class ProductRepository {
             mergedIntoId: new Types.ObjectId(intoId),
           },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .exec();
     return doc ? mapProductToDto(doc) : null;
+  }
+
+  async searchActiveCandidates(
+    query: string,
+    limit = 10,
+  ): Promise<ProductDto[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return [];
+    const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exactRegex = new RegExp(escaped, 'i');
+
+    const tokens = trimmed
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((tok) => tok.length >= 2)
+      .slice(0, 6);
+
+    const tokenFilters = tokens.map((tok) => {
+      const tokEscaped = tok.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      return { searchText: new RegExp(tokEscaped, 'i') };
+    });
+
+    const orClauses: FilterQuery<ProductHydratedDocument>[] = [
+      { modelNumber: exactRegex },
+      { normalizedName: exactRegex },
+      { searchText: exactRegex },
+    ];
+    if (tokenFilters.length >= 2) {
+      orClauses.push({ $and: tokenFilters.slice(0, 3) });
+    } else if (tokenFilters.length === 1 && tokenFilters[0]) {
+      orClauses.push(tokenFilters[0]);
+    }
+
+    const filter: FilterQuery<ProductHydratedDocument> = {
+      status: { $ne: 'MERGED' },
+      $or: orClauses,
+    };
+    const docs = await this.model.find(filter).limit(limit).exec();
+    return docs.map(mapProductToDto);
+  }
+
+  async claimRefreshLease(
+    idOrSlug: string,
+    lockDurationMs: number,
+  ): Promise<{ acquired: boolean; product: ProductDto } | null> {
+    const existing = await this.findByIdOrSlug(idOrSlug);
+    if (!existing) {
+      return null;
+    }
+
+    const nowMs = Date.now();
+    const now = new Date(nowMs);
+    const lockedUntil = new Date(nowMs + lockDurationMs);
+
+    const claimed = await this.model
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(existing.id),
+          $or: [
+            { 'refresh.lockedUntil': { $exists: false } },
+            { 'refresh.lockedUntil': { $lte: now } },
+          ],
+        },
+        {
+          $set: {
+            'refresh.state': 'QUEUED',
+            'refresh.lockedUntil': lockedUntil,
+            'refresh.lastRequestedAt': now,
+          },
+          $unset: { 'refresh.lastError': 1 },
+        },
+        { returnDocument: 'after' },
+      )
+      .exec();
+
+    if (claimed) {
+      return { acquired: true, product: mapProductToDto(claimed) };
+    }
+    return { acquired: false, product: existing };
+  }
+
+  async releaseRefreshState(
+    id: string,
+    state: 'IDLE' | 'FAILED',
+    lastError?: string,
+  ): Promise<void> {
+    if (!Types.ObjectId.isValid(id)) return;
+    const now = new Date();
+    await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(id) },
+        {
+          $set: {
+            'refresh.state': state,
+            ...(state === 'IDLE' ? { 'refresh.lastCompletedAt': now } : {}),
+            ...(lastError ? { 'refresh.lastError': lastError } : {}),
+          },
+          $unset: { 'refresh.lockedUntil': 1 },
+        },
+      )
+      .exec();
   }
 }

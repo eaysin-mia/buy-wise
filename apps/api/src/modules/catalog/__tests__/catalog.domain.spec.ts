@@ -1,3 +1,4 @@
+import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   BrandDto,
@@ -6,8 +7,8 @@ import type {
   ProductVariantDto,
 } from '@buywise/dtos/catalog';
 import type { ClientSession } from 'mongoose';
-import type { TransactionService } from '#infra/database/transaction.service.js';
-import type { AdminAuditLogService } from '#modules/admin/domain/admin-audit-log.service.js';
+import { TransactionService } from '#infra/database/transaction.service.js';
+import { AdminAuditLogService } from '#modules/admin/domain/admin-audit-log.service.js';
 import {
   BrandSlugConflictError,
   BrandSlugImmutableError,
@@ -16,12 +17,12 @@ import {
   VariantKeyConflictError,
 } from '../catalog.errors.js';
 import { CatalogDomain } from '../domain/catalog.domain.js';
-import type { BrandRepository } from '../repositories/brand/brand.repository.js';
-import type { CategoryRepository } from '../repositories/category/category.repository.js';
-import type { ProductIdentifierRepository } from '../repositories/product-identifier/product-identifier.repository.js';
-import type { ProductVariantRepository } from '../repositories/product-variant/product-variant.repository.js';
-import type { ProductRepository } from '../repositories/product/product.repository.js';
-import type { SpecDefinitionRepository } from '../repositories/spec-definition/spec-definition.repository.js';
+import { BrandRepository } from '../repositories/brand/brand.repository.js';
+import { CategoryRepository } from '../repositories/category/category.repository.js';
+import { ProductIdentifierRepository } from '../repositories/product-identifier/product-identifier.repository.js';
+import { ProductVariantRepository } from '../repositories/product-variant/product-variant.repository.js';
+import { ProductRepository } from '../repositories/product/product.repository.js';
+import { SpecDefinitionRepository } from '../repositories/spec-definition/spec-definition.repository.js';
 
 const NOW = '2026-12-01T00:00:00.000Z';
 const BRAND_ID = '65f1a2b3c4d5e6f7a8b9c001';
@@ -108,14 +109,8 @@ function makeVariant(
   };
 }
 
-function createHarness() {
+async function createHarness() {
   const fakeSession = {} as ClientSession;
-  const transactions = {
-    withTransaction: vi.fn(
-      async <T>(fn: (s: ClientSession) => Promise<T>): Promise<T> =>
-        fn(fakeSession),
-    ),
-  } as unknown as TransactionService;
 
   const auditRecord = vi.fn<AdminAuditLogService['record']>(async () => ({
     id: '65f1a2b3c4d5e6f7a8b9c099',
@@ -126,52 +121,18 @@ function createHarness() {
     summary: 'Merged',
     createdAt: NOW,
   }));
-  const auditLogs = {
-    record: auditRecord,
-  } as unknown as AdminAuditLogService;
 
   const brandCreate = vi.fn<BrandRepository['create']>();
   const brandFindById = vi.fn<BrandRepository['findById']>();
-  const brands = {
-    create: brandCreate,
-    findById: brandFindById,
-    findBySlug: vi.fn(),
-    findMany: vi.fn(),
-    updateById: vi.fn(),
-  } as unknown as BrandRepository;
-
   const categoryFindById = vi.fn<CategoryRepository['findById']>();
-  const categories = {
-    findById: categoryFindById,
-    findBySlug: vi.fn(),
-    findMany: vi.fn(),
-    create: vi.fn(),
-    setLeaf: vi.fn(),
-    updateById: vi.fn(),
-  } as unknown as CategoryRepository;
-
-  const specDefinitions = {
-    findByCategoryWithAncestors: vi.fn(),
-    create: vi.fn(),
-    updateById: vi.fn(),
-  } as unknown as SpecDefinitionRepository;
-
   const productFindById = vi.fn<ProductRepository['findById']>();
   const productFindByIdOrSlug = vi.fn<ProductRepository['findByIdOrSlug']>();
   const productCreate = vi.fn<ProductRepository['create']>();
   const productSetMerged = vi.fn<ProductRepository['setMerged']>();
+  const productClaimRefreshLease =
+    vi.fn<ProductRepository['claimRefreshLease']>();
   const productIncrementVariantCount =
     vi.fn<ProductRepository['incrementVariantCount']>();
-  const products = {
-    nextId: vi.fn(() => '65f1a2b3c4d5e6f7a8b9c099'),
-    findById: productFindById,
-    findByIdOrSlug: productFindByIdOrSlug,
-    create: productCreate,
-    updateById: vi.fn(),
-    setMerged: productSetMerged,
-    incrementVariantCount: productIncrementVariantCount,
-  } as unknown as ProductRepository;
-
   const variantCreate = vi.fn<ProductVariantRepository['create']>();
   const variantFindByProduct = vi.fn<ProductVariantRepository['findByProduct']>(
     async () => [],
@@ -181,40 +142,99 @@ function createHarness() {
   const variantSetMerged = vi.fn<ProductVariantRepository['setMerged']>();
   const variantUnsetDefault =
     vi.fn<ProductVariantRepository['unsetDefaultForProduct']>();
-  const variants = {
-    findById: vi.fn(),
-    findByProduct: variantFindByProduct,
-    create: variantCreate,
-    updateById: vi.fn(),
-    unsetDefaultForProduct: variantUnsetDefault,
-    repointSingleToProduct: variantRepointSingle,
-    setMerged: variantSetMerged,
-  } as unknown as ProductVariantRepository;
-
   const identifierRepointProduct = vi.fn<
     ProductIdentifierRepository['repointProduct']
   >(async () => 2);
   const identifierRepointVariant = vi.fn<
     ProductIdentifierRepository['repointVariant']
   >(async () => 1);
-  const identifiers = {
-    findByScopedValue: vi.fn(),
-    create: vi.fn(),
-    deleteByIdAndProduct: vi.fn(),
-    repointProduct: identifierRepointProduct,
-    repointVariant: identifierRepointVariant,
-  } as unknown as ProductIdentifierRepository;
 
-  const domain = new CatalogDomain(
-    transactions,
-    auditLogs,
-    brands,
-    categories,
-    specDefinitions,
-    products,
-    variants,
-    identifiers,
-  );
+  const moduleRef = await Test.createTestingModule({
+    providers: [
+      CatalogDomain,
+      {
+        provide: TransactionService,
+        useValue: {
+          withTransaction: vi.fn(
+            async <T>(fn: (s: ClientSession) => Promise<T>): Promise<T> =>
+              fn(fakeSession),
+          ),
+        },
+      },
+      {
+        provide: AdminAuditLogService,
+        useValue: { record: auditRecord },
+      },
+      {
+        provide: BrandRepository,
+        useValue: {
+          create: brandCreate,
+          findById: brandFindById,
+          findBySlug: vi.fn(),
+          findMany: vi.fn(),
+          updateById: vi.fn(),
+        },
+      },
+      {
+        provide: CategoryRepository,
+        useValue: {
+          findById: categoryFindById,
+          findBySlug: vi.fn(),
+          findMany: vi.fn(),
+          create: vi.fn(),
+          setLeaf: vi.fn(),
+          updateById: vi.fn(),
+        },
+      },
+      {
+        provide: SpecDefinitionRepository,
+        useValue: {
+          findByCategoryWithAncestors: vi.fn(),
+          create: vi.fn(),
+          updateById: vi.fn(),
+        },
+      },
+      {
+        provide: ProductRepository,
+        useValue: {
+          nextId: vi.fn(() => '65f1a2b3c4d5e6f7a8b9c099'),
+          findById: productFindById,
+          findByIdOrSlug: productFindByIdOrSlug,
+          create: productCreate,
+          updateById: vi.fn(),
+          setMerged: productSetMerged,
+          claimRefreshLease: productClaimRefreshLease,
+          releaseRefreshState: vi.fn(),
+          incrementVariantCount: productIncrementVariantCount,
+          searchActiveCandidates: vi.fn(),
+        },
+      },
+      {
+        provide: ProductVariantRepository,
+        useValue: {
+          findById: vi.fn(),
+          findByProduct: variantFindByProduct,
+          create: variantCreate,
+          updateById: vi.fn(),
+          unsetDefaultForProduct: variantUnsetDefault,
+          repointSingleToProduct: variantRepointSingle,
+          setMerged: variantSetMerged,
+        },
+      },
+      {
+        provide: ProductIdentifierRepository,
+        useValue: {
+          findByScopedValue: vi.fn(),
+          create: vi.fn(),
+          deleteByIdAndProduct: vi.fn(),
+          repointProduct: identifierRepointProduct,
+          repointVariant: identifierRepointVariant,
+        },
+      },
+    ],
+  }).compile();
+
+  const domain = moduleRef.get(CatalogDomain);
 
   return {
     domain,
@@ -226,6 +246,7 @@ function createHarness() {
     productFindByIdOrSlug,
     productCreate,
     productSetMerged,
+    productClaimRefreshLease,
     variantCreate,
     variantFindByProduct,
     variantRepointSingle,
@@ -237,7 +258,7 @@ function createHarness() {
 
 describe('CatalogDomain', () => {
   it('propagates BrandSlugConflictError on duplicate brand slug', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     h.brandCreate.mockRejectedValueOnce(new BrandSlugConflictError('samsung'));
 
     await expect(
@@ -251,7 +272,7 @@ describe('CatalogDomain', () => {
   });
 
   it('throws BrandSlugImmutableError when attempting to change brand slug', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     h.brandFindById.mockResolvedValueOnce(makeBrand({ slug: 'samsung' }));
 
     await expect(
@@ -260,7 +281,7 @@ describe('CatalogDomain', () => {
   });
 
   it('throws CategoryNotLeafError when creating a product under a branch category', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     h.brandFindById.mockResolvedValueOnce(makeBrand());
     h.categoryFindById.mockResolvedValueOnce(makeCategory({ isLeaf: false }));
 
@@ -280,7 +301,7 @@ describe('CatalogDomain', () => {
   });
 
   it('creates product and default variant when category is a leaf', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     h.brandFindById.mockResolvedValueOnce(makeBrand());
     h.categoryFindById.mockResolvedValueOnce(makeCategory({ isLeaf: true }));
     h.variantCreate.mockResolvedValueOnce(makeVariant());
@@ -306,7 +327,7 @@ describe('CatalogDomain', () => {
   });
 
   it('normalizes variant options into sorted variantKey and propagates conflicts', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     h.productFindById.mockResolvedValueOnce(makeProduct());
     h.variantCreate.mockRejectedValueOnce(
       new VariantKeyConflictError('color=black|storage=512gb'),
@@ -333,7 +354,7 @@ describe('CatalogDomain', () => {
   });
 
   it('returns redirectTo payload when reading a MERGED product', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     h.productFindByIdOrSlug.mockResolvedValueOnce(
       makeProduct({ status: 'MERGED', mergedIntoId: PROD_B_ID }),
     );
@@ -346,14 +367,14 @@ describe('CatalogDomain', () => {
   });
 
   it('rejects self-merge with CatalogMergeError', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     expect(() =>
       h.domain.mergeProducts(PROD_A_ID, PROD_A_ID, 'editor-1'),
     ).toThrow(CatalogMergeError);
   });
 
   it('repoints non-colliding variants, merges colliding variants, and logs audit entry on merge', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     const VAR_B_ID = '65f1a2b3c4d5e6f7a8b9c006';
     const VAR_EXTRA_ID = '65f1a2b3c4d5e6f7a8b9c007';
 
@@ -430,11 +451,30 @@ describe('CatalogDomain', () => {
   });
 
   it('rejects category cycle when moving a category under itself', async () => {
-    const h = createHarness();
+    const h = await createHarness();
     h.categoryFindById.mockResolvedValueOnce(makeCategory({ id: CAT_ID }));
 
     await expect(
       h.domain.updateCategory(CAT_ID, { parentId: CAT_ID }),
     ).rejects.toBeInstanceOf(CatalogMergeError);
+  });
+
+  it('claims and reuses atomic product refresh leases', async () => {
+    const h = await createHarness();
+    const lockedUntil = '2026-12-01T00:15:00.000Z';
+    const queuedProduct = makeProduct({
+      refresh: { state: 'QUEUED', lockedUntil },
+    });
+
+    h.productClaimRefreshLease
+      .mockResolvedValueOnce({ acquired: true, product: queuedProduct })
+      .mockResolvedValueOnce({ acquired: false, product: queuedProduct });
+
+    const first = await h.domain.claimProductRefreshLease(PROD_A_ID);
+    const second = await h.domain.claimProductRefreshLease(PROD_A_ID);
+
+    expect(first.acquired).toBe(true);
+    expect(second.acquired).toBe(false);
+    expect(second.product.refresh.lockedUntil).toBe(lockedUntil);
   });
 });

@@ -85,7 +85,8 @@ async function bootstrap() {
 }
 ```
 
-- Implement lightweight `AuthGuard` + `@Session()`, `@Public()`, and `@OptionalAuth()` decorators in `infra/` calling `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })`.
+- Implement lightweight `AuthGuard` + `@Session()`, `@Public()`, `@OptionalAuth()`, and `@Roles()` decorators in `infra/auth/` calling `auth.api.getSession({ headers: fromNodeHeaders(req.headers) })`, bypassing `cookieCache` (`disableCookieCache: true`) whenever `@Roles(...)` metadata is present so role changes/bans take effect immediately, and rejecting active `banned` accounts with `403 Forbidden`.
+- Configure Better Auth (`better-auth/plugins/admin`, `better-auth/plugins/admin/access`, `better-auth/plugins/anonymous`) with explicit roles (`user`, `editor`, `admin`), `anonymous({ emailDomainName: 'anonymous.buywise.invalid' })`, `cookieCache` (`maxAge: 60s`), `rateLimit.customRules`, `emailVerification` (`sendOnSignUp`, `sendOnSignIn`, `autoSignInAfterVerification`), `useSecureCookies` in production, and derived `AppRole = UserRole` (`@buywise/dtos`) in `apps/web/features/auth/rbac.ts`.
 - Webhooks in `system/` that need raw body for signature verification: use `express.raw({ type: 'application/json' })` on those specific routes, not globally.
 - `apps/web` uses `createAuthClient` only; never mount Better Auth server handlers in Next.js.
 - In `apps/web/proxy.ts`, check cookie existence via `getSessionCookie(request)` from `better-auth/cookies` for optimistic route gating; enforce real auth in Server Components/API.
@@ -142,12 +143,13 @@ buy-wise/
 │        │                                # RolesGuard, InternalSecretGuard, SafeFetcher, exception filter, env
 │        │   ├── auth/                    # AuthGuard, RolesGuard, InternalSecretGuard, Better Auth instance
 │        │   ├── database/                # TransactionService (withTransaction), cursor-pagination, mongo-errors
-│        │   ├── http/                    # configureApp(), HttpExceptionFilter, parseRetryAfterMs()
-│        │   ├── env.ts                   # Zod apiEnvSchema + validateEnv() / loadProcessEnv()
-│        │   ├── infra.module.ts          # Shared infra module — imported explicitly by feature modules
-│        │   ├── infra.errors.ts          # SafeFetchBlockedError
-│        │   └── safe-fetcher.service.ts  # SSRF guard: allowlist, private-IP block, timeout, 2 MB cap
-│        ├── system/                      # System routes (/internal/jobs/daily implemented; tick/weekly/health/ready planned)
+│        │   ├── http/                    # configureApp(), HttpExceptionFilter, parseRetryAfterMs(), stripTrackingParams()
+│        │   ├── rate-limit/              # RateLimitGuard, RateLimitService (apiRateLimit TTL), RateLimitBucketSchema, @RateLimit/@SkipRateLimit
+│        │   ├── env.ts                   # Zod apiEnvSchema + validateEnv() / apiEnvFromConfig()
+│        │   ├── infra.module.ts          # Shared infra module — imported explicitly by feature modules (forRoot sits in AppModule)
+│        │   ├── infra.errors.ts          # SafeFetchBlockedError, SafeFetchRateLimitError, RateLimitExceededError
+│        │   └── safe-fetcher.service.ts  # SSRF guard: allowlist, IP/DNS private-IP block, robots.txt cache, per-domain rate limit, timeout, streaming 2 MB cap
+│        ├── system/                      # HealthController (/health, shutdown-aware /ready) & InternalJobsController (/internal/jobs/tick & /daily implemented; weekly planned)
 │        ├── seed/                        # Reproducible JSON fixtures (Smartphones, Laptops, TWS/Audio)
 │        ├── app.module.ts
 │        └── main.ts
@@ -174,23 +176,23 @@ buy-wise/
   - `domain/*.domain.ts`: Pure business logic, permissions, and short `withTransaction()` orchestration (never `await` LLM/HTTP/email calls inside a transaction); never import HTTP `req`/`res` or Next.js.
   - `repositories/`: Owns Mongoose schemas, atomic owner-scoped queries (`findOneAndUpdate({ _id, userId }, ...)` — never read-then-`save()`, catch Mongo `11000` instead of pre-checking uniqueness), `ClientSession` propagation, and `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.
   - **NestJS 12 ESM & DI rules:** Relative imports end in `.js`; never `import type` injected classes (only `import type` plain types like Express `Request`/`Response`); never use `Scope.REQUEST` (use `@Session()` or `AsyncLocalStorage`).
-  - **Global infra & production setup:** `InfraModule` registers `AuthGuard`, `RolesGuard`, and `HttpExceptionFilter` via `APP_GUARD` / `APP_FILTER` with `useExisting` (test-overridable), and exports `InternalSecretGuard` (applied on `system/internal-jobs.controller.ts` using `crypto.timingSafeEqual` against `INTERNAL_JOB_SECRET`). `StandardSchemaValidationPipe` is attached globally in `configureApp(app)` alongside `enableCors`, `trust proxy`, `helmet`, `keepAliveTimeout = 65_000`, `headersTimeout = 66_000`, and `enableShutdownHooks()`. Validate env at boot with `ConfigModule.forRoot({ isGlobal: true, validate: validateEnv })` + `forRootAsync`, and use `ConsoleLogger({ json: isProductionProcessEnv(), redact })`. _(Global `RateLimitGuard` beyond Better Auth's DB-backed auth limiter is planned.)_
+  - **Global infra & production setup:** `InfraModule` registers `AuthGuard`, `RolesGuard`, `RateLimitGuard`, and `HttpExceptionFilter` via `APP_GUARD` / `APP_FILTER` with `useExisting` (test-overridable), and exports `InternalSecretGuard` (applied on `system/internal-jobs.controller.ts` using `crypto.timingSafeEqual` against `INTERNAL_JOB_SECRET`). `StandardSchemaValidationPipe` is attached globally in `configureApp(app)` alongside `query parser = extended`, `enableCors`, `trust proxy`, `helmet`, `keepAliveTimeout = 65_000`, `headersTimeout = 66_000`, and `enableShutdownHooks()`. Validate env at boot with `ConfigModule.forRoot({ isGlobal: true, validate: validateEnv })` + `forRootAsync`, and use `ConsoleLogger({ json: isProductionProcessEnv(), redact })`.
   - **Module-to-module:** Inject exported `domain/` providers directly; never create circular imports (`A <-> B`) and never mark feature modules `@Global()`. Trigger async side effects via the `job` queue rather than blocking transactions.
 
 ### `apps/api` Modules
 
 | Module      | Status      | Owns Collections                                                                        | Responsibility                                                                                                       |
 | :---------- | :---------- | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- |
-| `infra`     | Implemented | Better Auth collections (`user`, `session`, `account`, `verification`, `rateLimit`)     | `InfraModule`: Better Auth native mount/guards, `InternalSecretGuard`, `TransactionService`, `SafeFetcher`, env/HTTP. |
-| `catalog`   | Implemented | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier` | Catalog CRUD, variant relations, category hierarchies, product/variant merges, spec snapshot writes.                |
+| `infra`     | Implemented | Better Auth (`user`, `session`, `account`, `verification`, `rateLimit`) + `apiRateLimit` | `InfraModule`: Better Auth mount/guards, `RateLimitGuard`, `InternalSecretGuard`, `TransactionService`, `SafeFetcher` (`robots.txt` + rate limit), env/HTTP. |
+| `catalog`   | Implemented | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier` | Catalog CRUD, variant relations, category hierarchies, product/variant merges, refresh lease claiming, spec snapshots. |
 | `admin`     | Implemented | `adminAuditLog`                                                                         | Editor/admin audit logging (`AdminAuditLogService`) and `GET /v1/admin/audit`.                                       |
 | `ai`        | Implemented | `embedding`                                                                             | `LlmPort` (`GeminiProvider`, `OpenAiCompatibleProvider`), 5 prompt files, `EvidenceGateService`, `LlmRouterService`. |
-| `ingestion` | Implemented | `source`, `ingestionRun` _(30d TTL)_                                                    | `SearchPort` (`TavilySearchProvider`), `SourcesDomain` (≥3-failure `DEGRADED` + `ACTIVE` recovery), admin CRUD.     |
+| `ingestion` | Implemented | `source`, `ingestionRun` _(30d TTL)_, `job` _(30d TTL)_                                  | `SearchPort` (`TavilySearchProvider`), `parseJsonLdProductPage`, `JobRepository` (Mongo lease queue), `SourcesDomain`, public & admin routes. |
 | `evidence`  | Implemented | `evidence`                                                                              | `EvidenceDomain` (`dedupeKey` upsert + supersession/reactivation, retraction + audit, `spec-resolver.ts`).           |
 | `prices`    | Implemented | `priceObservation` _(12m TTL)_, `priceDaily`, `variantPriceSummary`                     | `PricesDomain` (write-on-change observations, daily rollups, summary stats) & pure `price-analytics.ts`.             |
-| `listings`  | Implemented | `seller`, `listing`                                                                     | `ListingsDomain` (product offers, `/v1/out/:listingId` 302 redirect, admin review queue, daily price rollup trigger). |
-| `system`    | Implemented | _None_                                                                                  | `SystemModule` + `InternalJobsController` (`POST /internal/jobs/daily` guarded by `InternalSecretGuard`).           |
-| `matching`  | Planned     | Writes `listing.match`, `productIdentifier`                                             | Automated entity resolution (PRD §3.3).                                                                              |
+| `listings`  | Implemented | `seller`, `listing`                                                                     | `ListingsDomain` (product offers, `/v1/out/:listingId` 302 redirect, admin review queue, daily price rollup trigger, seller/listing ingestion upsert). |
+| `matching`  | Implemented | _None (writes via `catalog`/`listings`/`prices`/`evidence`)_                            | `MatchingModule`: `matching.rules.ts`, `MatchingDomain` (`resolveProduct`, `refreshProduct`, `executeQueuedJob`), `ProductResolveController`. |
+| `system`    | Implemented | _None_                                                                                  | `SystemModule`: `HealthController` (`/health`, `/ready`) & `InternalJobsController` (`/internal/jobs/tick`, `/internal/jobs/daily`). |
 | `reviews`   | Planned     | `review`, `reviewTheme`                                                                 | Review excerpts, theme tagging.                                                                                      |
 | `community` | Planned     | `communityPost`                                                                         | Phase 2 community posts.                                                                                             |
 | `insights`  | Planned     | `productInsight`, `issueCluster`, `productRelationship`, `ownershipCostItem`, `warrantyTerm` | Derived insights, issues, alternatives, warranty & TCO.                                                         |
@@ -201,12 +203,13 @@ buy-wise/
 #### Implemented Module Dependency DAG
 
 ```text
-SystemModule ──▶ ListingsModule ──▶ PricesModule ──▶ CatalogModule ──▶ AdminModule ──▶ InfraModule
-                      │     │                                               ▲                ▲
-                      │     └──────────▶ IngestionModule ───────────────────┴────────────────┤
-                      └─────────────────────────────────────────────────────┘                │
-EvidenceModule ────────────────────────▶ CatalogModule ──────────────────────────────────────┘
-AiModule ────────────────────────────────────────────────────────────────────────────────────┘
+SystemModule ──┬──▶ MatchingModule ──┬──▶ ListingsModule ──▶ PricesModule ──▶ CatalogModule ──▶ AdminModule ──▶ InfraModule
+               │                     │         │                                  ▲                ▲                ▲
+               │                     │         └──────────▶ IngestionModule ──────┴────────────────┴────────────────┤
+               │                     ├──▶ EvidenceModule ─────────────────────────┴─────────────────────────────────┤
+               │                     └──▶ IngestionModule ──────────────────────────────────────────────────────────┤
+               └──▶ IngestionModule                                                                                 │
+AiModule ───────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 All cross-module edges flow strictly downward (acyclic DAG). Circular imports between feature modules are forbidden.

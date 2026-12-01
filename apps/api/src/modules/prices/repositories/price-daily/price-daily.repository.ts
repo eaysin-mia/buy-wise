@@ -60,7 +60,7 @@ export class PriceDailyRepository {
             computedAt: new Date(input.computedAt),
           },
         },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       .exec();
 

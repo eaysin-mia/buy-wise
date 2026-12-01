@@ -1,7 +1,8 @@
 import { Module } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MongooseModule } from '@nestjs/mongoose';
 import { createObserveModule } from '@nestjs/observe';
-import type { ApiEnv } from '#infra/env.js';
+import { type ApiEnv, validateEnv } from '#infra/env.js';
 import { InfraModule } from '#infra/infra.module.js';
 import { AdminModule } from '#modules/admin/admin.module.js';
 import { AiModule } from '#modules/ai/ai.module.js';
@@ -9,6 +10,7 @@ import { CatalogModule } from '#modules/catalog/catalog.module.js';
 import { EvidenceModule } from '#modules/evidence/evidence.module.js';
 import { IngestionModule } from '#modules/ingestion/ingestion.module.js';
 import { ListingsModule } from '#modules/listings/listings.module.js';
+import { MatchingModule } from '#modules/matching/matching.module.js';
 import { PricesModule } from '#modules/prices/prices.module.js';
 import { SystemModule } from './system/system.module.js';
 
@@ -16,6 +18,17 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
 @Module({
   imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      validate: validateEnv,
+    }),
+    MongooseModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<ApiEnv, true>) => ({
+        uri: config.get('MONGODB_URI', { infer: true }),
+        maxPoolSize: 5,
+      }),
+    }),
     ObserveModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<ApiEnv, true>) => {
@@ -41,6 +54,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     EvidenceModule,
     PricesModule,
     ListingsModule,
+    MatchingModule,
     SystemModule,
   ],
 })

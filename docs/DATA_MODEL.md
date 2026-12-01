@@ -33,47 +33,44 @@ Everything here comes from the PRD, re-checked against it. Where the design dive
 - Set `advanced.database.joins: true`. The adapter supports it and it speeds up `get-session` and similar endpoints.
 
 ```ts
-// auth.ts — zero-cost Mongo-only Better Auth config
+// apps/api/src/infra/auth/auth.instance.ts — zero-cost Mongo-only Better Auth config
 import { betterAuth } from "better-auth";
-import { admin, anonymous } from "better-auth/plugins";
-import { MongoClient } from "mongodb";
-import { mongodbAdapter } from "@better-auth/mongo-adapter";
-
-const client = new MongoClient(process.env.MONGODB_URI!);
-const db = client.db();
+import { mongodbAdapter } from "better-auth/adapters/mongodb";
+import { admin } from "better-auth/plugins/admin";
+import { adminAc, userAc } from "better-auth/plugins/admin/access";
+import { anonymous } from "better-auth/plugins/anonymous";
 
 export const auth = betterAuth({
   database: mongodbAdapter(db, { client }),
-  advanced: { database: { joins: true } },
-  emailAndPassword: { enabled: true, requireEmailVerification: true },
+  emailAndPassword: { enabled: true, requireEmailVerification: isProduction, revokeSessionsOnPasswordReset: true },
+  emailVerification: { sendOnSignUp: true, sendOnSignIn: true, autoSignInAfterVerification: true },
   session: {
-    cookieCache: { enabled: true, maxAge: 5 * 60 },
+    cookieCache: { enabled: true, maxAge: 60, strategy: "compact" },
   },
-  rateLimit: { enabled: true, storage: "database" }, // creates `rateLimit` collection
-  user: {
-    deleteUser: {
-      enabled: true /* + sendDeleteAccountVerification, afterDelete → purge job */,
+  account: { encryptOAuthTokens: true },
+  rateLimit: {
+    enabled: env.NODE_ENV !== "test",
+    storage: "database", // creates `rateLimit` collection
+    customRules: {
+      "/sign-in/email": { window: 60, max: 5 },
+      "/sign-up/email": { window: 60, max: 3 },
+      "/request-password-reset": { window: 60, max: 3 },
     },
   },
+  user: { deleteUser: { enabled: true } },
   plugins: [
-    anonymous({
-      onLinkAccount: async ({ anonymousUser, newUser }) => {
-        /* see 1.5 */
-      },
-    }),
-    admin({
-      /* ac + roles from 1.4 */
-    }),
+    anonymous({ emailDomainName: "anonymous.buywise.invalid" }), // `onLinkAccount` hook planned for Phase 2/3 user data migration
+    admin({ defaultRole: "user", adminRoles: ["admin"], roles: { user: userAc, editor: userAc, admin: adminAc } }),
   ],
 });
 ```
 
 Notes on the choices:
 
-- Sessions stay in MongoDB (Better Auth's default); `cookieCache` avoids DB reads on most `getSession` calls.
-- `cookieCache` means a revoked session can stay valid on other devices for up to `maxAge` (5 min here). Ban and revoke use the admin plugin; for sensitive actions pass `disableCookieCache`.
-- Rate limiting reads the client IP from `X-Forwarded-For` by default and clients can fake it. Set `advanced.ipAddress.ipAddressHeaders` or `trustedProxies` to match your proxy.
-- Better Auth does not encrypt `account.accessToken`, `refreshToken` or `idToken`. If you add OAuth providers, encrypt them in `databaseHooks.account.create.before`.
+- Sessions stay in MongoDB (Better Auth's default); `cookieCache` (`maxAge: 60s`) avoids DB reads on routine `getSession` calls.
+- Because `cookieCache` can cache a session briefly across devices, `AuthGuard` passes `query: { disableCookieCache: true }` on all `@Roles(...)` routes and explicitly rejects active `banned` accounts with `403` so role changes, bans, and revocations take effect immediately.
+- Rate limiting reads proxy headers via `advanced.ipAddress.ipAddressHeaders` (`["x-forwarded-for", "x-real-ip"]`, `ipv6Subnet: 64`).
+- `account.encryptOAuthTokens: true` encrypts stored OAuth tokens when OAuth providers are enabled.
 
 ### 1.2 Collections Better Auth owns
 
@@ -83,7 +80,9 @@ Notes on the choices:
 | `session`      | `id`, `userId`, `token` (unique), `expiresAt`, `ipAddress?`, `userAgent?`, `createdAt`, `updatedAt`. Admin plugin adds `impersonatedBy?`.                                                                                                        |
 | `account`      | `id`, `userId`, `accountId`, `providerId`, `accessToken?`, `refreshToken?`, `accessTokenExpiresAt?`, `refreshTokenExpiresAt?`, `scope?`, `idToken?`, `password?`, `createdAt`, `updatedAt`. Credential accounts use `providerId = "credential"`. |
 | `verification` | `id`, `identifier`, `value`, `expiresAt`, `createdAt`, `updatedAt`.                                                                                                                                                                              |
-| `rateLimit`    | `id`, `key` (unique string, e.g. `${ip}\|${path}`), `count` (integer), `lastRequest` (bigint epoch ms / timestamp). Cleaned up by the `daily` job (rows > 1 day old).                                                                            |
+| `rateLimit`    | `id`, `key` (unique string, e.g. `${ip}\|${path}`), `count` (integer), `lastRequest` (bigint epoch ms / timestamp). Owned by Better Auth. Cleaned up by the `daily` job (rows > 1 day old).                                                    |
+
+> **Application rate limiting (`apiRateLimit`):** API-level throttling (`RateLimitGuard` / `@RateLimit()`) writes to a separate `apiRateLimit` collection (`{ _id, bucketKey, count, expiresAt }`, unique `bucketKey`, TTL `expiresAt` with `expireAfterSeconds: 0`) so Better Auth's own `rateLimit` collection schema and indexes stay completely untouched.
 
 Don't add BuyWise fields to `user`. Profile and preferences go in `userPreference` (section 4.20). That keeps auth upgrades and exports clean.
 
@@ -1266,7 +1265,8 @@ Retention:
 | `priceDaily`, `variantPriceSummary` | Forever (small)                                          |
 | `notification`                      | 90 days (TTL on `expiresAt`)                             |
 | `ingestionRun`                      | 30 days (TTL on `expiresAt`)                             |
-| `job`                               | 30 days (TTL on `expiresAt`)                             |
+| `job`                               | 30 days (TTL on `expiresAt`) — implemented                 |
+| `apiRateLimit`                      | TTL on `expiresAt` (per-window epoch bucket) — implemented |
 | `session`, `verification`           | TTL on `expiresAt` (1.2)                                 |
 | `rateLimit`                         | 1 day (cleaned by `daily` job)                           |
 | `evidence`                          | Kept; `SUPERSEDED` rows stay while any report cites them |

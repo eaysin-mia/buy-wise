@@ -1,4 +1,6 @@
-export type AppRole = "user" | "admin"
+import type { UserRole } from "@buywise/dtos"
+
+export type AppRole = UserRole
 
 export function hasRole(
   roleString: string | null | undefined,
@@ -10,4 +12,8 @@ export function hasRole(
 
 export function isAdminRole(role?: string | null): boolean {
   return hasRole(role, "admin")
+}
+
+export function isEditorOrAdminRole(role?: string | null): boolean {
+  return hasRole(role, "admin") || hasRole(role, "editor")
 }

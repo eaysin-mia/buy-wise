@@ -2,16 +2,23 @@ import { z } from "zod"
 
 import {
   CountryCodeSchema,
+  CurrencyCodeSchema,
   EvidenceSubjectSchema,
   ImageRightsSchema,
   IngestionErrorCodeSchema,
   IngestionMethodSchema,
+  JobStatusSchema,
+  JobTypeSchema,
   RunKindSchema,
   RunStatusSchema,
   RunTriggerSchema,
   SourceCapabilitySchema,
   SourceStatusSchema,
   SourceTypeSchema,
+  AvailabilitySchema,
+  ConditionSchema,
+  IdentifierFormatSchema,
+  IdentifierTypeSchema,
 } from "../enums.js"
 import { createCursorPaginatedSchema, CursorPaginationQuerySchema } from "../pagination.dto.js"
 import { IsoDateTimeSchema, ObjectIdStringSchema, SlugSchema } from "../primitives.js"
@@ -149,3 +156,116 @@ export type IngestionRunQueryDto = z.infer<typeof IngestionRunQuerySchema>
 
 export const PaginatedIngestionRunsSchema = createCursorPaginatedSchema(IngestionRunSchema)
 export type PaginatedIngestionRunsDto = z.infer<typeof PaginatedIngestionRunsSchema>
+
+export const PublicSourceSchema = z.object({
+  id: ObjectIdStringSchema,
+  key: SlugSchema,
+  name: z.string().min(1).max(120),
+  type: SourceTypeSchema,
+  domain: z.string().min(1).max(200),
+  baseUrl: z.string().url(),
+  countries: z.array(CountryCodeSchema).max(50),
+  capabilities: z.array(SourceCapabilitySchema).max(10),
+  status: SourceStatusSchema,
+})
+export type PublicSourceDto = z.infer<typeof PublicSourceSchema>
+
+export const PaginatedPublicSourcesSchema =
+  createCursorPaginatedSchema(PublicSourceSchema)
+export type PaginatedPublicSourcesDto = z.infer<typeof PaginatedPublicSourcesSchema>
+
+export const TriggerSourceRunSchema = z.object({
+  kind: RunKindSchema.default("SEARCH"),
+  productId: ObjectIdStringSchema.optional(),
+  listingId: ObjectIdStringSchema.optional(),
+  query: z.string().trim().min(1).max(300).optional(),
+  url: z.string().url().optional(),
+})
+export type TriggerSourceRunDto = z.infer<typeof TriggerSourceRunSchema>
+
+export const TriggerSourceRunResponseSchema = z.object({
+  jobId: ObjectIdStringSchema,
+  sourceId: ObjectIdStringSchema,
+  status: JobStatusSchema,
+})
+export type TriggerSourceRunResponseDto = z.infer<
+  typeof TriggerSourceRunResponseSchema
+>
+
+export const JobPayloadSchema = z.object({
+  sourceId: ObjectIdStringSchema.optional(),
+  productId: ObjectIdStringSchema.optional(),
+  variantId: ObjectIdStringSchema.optional(),
+  listingId: ObjectIdStringSchema.optional(),
+  url: z.string().url().optional(),
+  query: z.string().max(300).optional(),
+  trigger: RunTriggerSchema.optional(),
+  kind: RunKindSchema.optional(),
+})
+export type JobPayloadDto = z.infer<typeof JobPayloadSchema>
+
+export const JobSchema = z.object({
+  id: ObjectIdStringSchema,
+  type: JobTypeSchema,
+  payload: JobPayloadSchema,
+  status: JobStatusSchema,
+  isLive: z.boolean(),
+  runAt: IsoDateTimeSchema,
+  attempts: z.number().int().min(0),
+  maxAttempts: z.number().int().min(1),
+  lockedBy: z.string().max(120).optional(),
+  lockedUntil: IsoDateTimeSchema.optional(),
+  dedupeKey: z.string().max(300).optional(),
+  lastError: z.string().max(1000).optional(),
+  createdAt: IsoDateTimeSchema,
+  updatedAt: IsoDateTimeSchema,
+  expiresAt: IsoDateTimeSchema,
+})
+export type JobDto = z.infer<typeof JobSchema>
+
+export const PageSnapshotSchema = z.object({
+  contentHash: z.string().length(64),
+  fetchedAt: IsoDateTimeSchema,
+  finalUrl: z.string().url(),
+})
+export type PageSnapshotDto = z.infer<typeof PageSnapshotSchema>
+
+export const ParsedIdentifierSchema = z.object({
+  type: IdentifierTypeSchema,
+  value: z.string().trim().min(1).max(120),
+  originalFormat: IdentifierFormatSchema.optional(),
+})
+export type ParsedIdentifierDto = z.infer<typeof ParsedIdentifierSchema>
+
+export const ParsedPageOfferSchema = z.object({
+  sourceId: ObjectIdStringSchema,
+  url: z.string().url(),
+  canonicalUrl: z.string().url(),
+  title: z.string().trim().min(1).max(400),
+  brandName: z.string().trim().min(1).max(120).optional(),
+  modelNumber: z.string().trim().min(1).max(80).optional(),
+  sku: z.string().trim().min(1).max(120).optional(),
+  identifiers: z.array(ParsedIdentifierSchema).max(10).default([]),
+  attributes: z.record(z.string().max(60), z.string().max(200)).default({}),
+  sellerName: z.string().trim().min(1).max(160),
+  sellerUrl: z.string().url().optional(),
+  condition: ConditionSchema.default("NEW"),
+  country: CountryCodeSchema,
+  currency: CurrencyCodeSchema,
+  priceMinor: z.number().int().nonnegative().optional(),
+  listPriceMinor: z.number().int().nonnegative().optional(),
+  shippingMinor: z.number().int().nonnegative().optional(),
+  availability: AvailabilitySchema.default("UNKNOWN"),
+  imageUrls: z.array(z.string().url()).max(12).default([]),
+  specs: z
+    .array(
+      z.object({
+        key: z.string().trim().min(1).max(80),
+        rawText: z.string().trim().min(1).max(300),
+      }),
+    )
+    .max(50)
+    .default([]),
+  snapshot: PageSnapshotSchema,
+})
+export type ParsedPageOfferDto = z.infer<typeof ParsedPageOfferSchema>

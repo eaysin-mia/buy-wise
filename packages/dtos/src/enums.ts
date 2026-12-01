@@ -386,3 +386,26 @@ export const IngestionErrorCodeSchema = z.enum([
   "AI_FAILED",
 ])
 export type IngestionErrorCode = z.infer<typeof IngestionErrorCodeSchema>
+
+export const JobTypeSchema = z.enum([
+  "REFRESH_LISTING",
+  "INGEST_REVIEWS",
+  "RESEARCH_STAGE",
+  "EVALUATE_ALERTS",
+  "SEND_NOTIFICATION",
+  "ROLLUP_PRICES",
+  "RECOMPUTE_SUMMARY",
+  "PURGE_USER",
+  "CLEANUP",
+  "REANALYZE",
+])
+export type JobType = z.infer<typeof JobTypeSchema>
+
+export const JobStatusSchema = z.enum([
+  "QUEUED",
+  "RUNNING",
+  "SUCCEEDED",
+  "FAILED",
+  "DEAD",
+])
+export type JobStatus = z.infer<typeof JobStatusSchema>

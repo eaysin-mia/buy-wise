@@ -11,7 +11,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 - [x] Initialize Turborepo with `pnpm` workspaces (`apps/web`, `apps/api`, `packages/dtos`, `packages/ui`, `packages/typescript-config`).
 - [x] Configure `packages/dtos` (`@buywise/dtos`) with root primitives (`error-codes.ts`, `money.dto.ts`, `pagination.dto.ts`, `enums.ts`) and 1-to-1 domain subpath exports (`<module>/`), Zod schemas, and `z.infer` DTO types.
 - [x] Scaffold `apps/api` with NestJS 12 (`modules/`, `infra/`, `system/`, `seed/`).
-- [ ] Configure `infra/` (`[x]` `ConfigModule` Zod validation + `MongooseModule.forRootAsync`, `withTransaction()`, `AuthGuard`, `RolesGuard`, `InternalSecretGuard`, `StandardSchemaValidationPipe`, `HttpExceptionFilter` via `APP_*` + `useExisting`, shared `configureApp(app)`, `ConsoleLogger({ json, redact })`, `enableShutdownHooks()`; `[ ]` Mongo-backed `RateLimitGuard` on `/v1/*`).
+- [x] Configure `AppModule` + `infra/` (`ConfigModule.forRoot` Zod validation + `MongooseModule.forRootAsync` in `AppModule`; `infra/rate-limit/` + `infra/auth/` providing `withTransaction()`, `AuthGuard` with `@Roles()` `disableCookieCache` + ban enforcement, `RolesGuard`, `RateLimitGuard`, `InternalSecretGuard`, `StandardSchemaValidationPipe`, `HttpExceptionFilter` via `APP_*` + `useExisting`, shared `configureApp(app)`, `ConsoleLogger({ json, redact })`, `enableShutdownHooks()`).
 - [x] Configure CORS in `main.ts` / `configureApp()`: `app.enableCors({ origin, credentials: true })`.
 - [x] **Better Auth Native Mount:** Follow ARCHITECTURE.md §3 — mount `toNodeHandler(auth)` from `better-auth/node` on the raw Express instance in `main.ts` (`bodyParser: false` + re-enable `express.json()` after), `@Session()`, `@Public()`, `@OptionalAuth()`, `@Roles()` in `infra/auth/`, `admin` + `anonymous` plugins.
 - [x] Configure dev-mode email verification logger (logs verification/reset links to console; Brevo/Resend in production).
@@ -32,18 +32,18 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [x] **Smartphones**
   - [x] **Laptops**
   - [x] **TWS & Headphones (Audio)**
-- [ ] Complete `SafeFetcher` in `apps/api/src/infra/safe-fetcher.service.ts`:
+- [x] Complete `SafeFetcher` in `apps/api/src/infra/safe-fetcher.service.ts`:
   - [x] Host domain allowlist check (`allowedHosts`), protocol guard, SSRF private/loopback IP blocking, response-size cap (2 MB), and `AbortController` timeout.
-  - [ ] `robots.txt` compliance check against `source.policy.respectsRobotsTxt`.
-  - [ ] Per-domain rate-limiting (`source.policy.rateLimitPerMinute`).
-- [ ] Implement `ingestion` pipeline:
+  - [x] `robots.txt` compliance check against `source.policy.respectsRobotsTxt`.
+  - [x] Per-domain rate-limiting (`source.policy.rateLimitPerMinute`).
+- [x] Implement `ingestion` pipeline & `matching` module:
   - [x] `SearchPort` + normalized search domain errors (`modules/ingestion/search/`).
   - [x] `TavilySearchProvider` (via `SafeFetcher` + Zod boundary validation) and `SEARCH_PROVIDER` exhaustive factory wired in `IngestionModule`.
-  - [ ] Raw snapshot hashing (no raw HTML stored; `contentHash` only).
-  - [ ] Schema.org `Product` JSON-LD parser for user-pasted URLs.
-  - [ ] Zod schema normalization (currencies → minor units, units, option sets).
-  - [ ] Deduplication by `dedupeKey` / `contentHash`.
-  - [ ] Entity matching logic (`matching` module) for product & variant resolution.
+  - [x] Raw snapshot hashing (no raw HTML stored; `contentHash` only).
+  - [x] Schema.org `Product` JSON-LD parser for user-pasted URLs (`parseJsonLdProductPage`).
+  - [x] Zod schema normalization (currencies → minor units, units, option sets).
+  - [x] Deduplication by `dedupeKey` / `contentHash` & Mongo lease-based `job` queue (`POST /internal/jobs/tick`, `/health`, `/ready`).
+  - [x] Entity matching logic (`matching` module: `MatchingDomain`, `POST /v1/products/resolve`, `POST /v1/products/:id/refresh`).
 
 ---
 

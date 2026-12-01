@@ -132,7 +132,7 @@ export class VariantPriceSummaryRepository {
           },
           ...(input.currentLowest ? {} : { $unset: { currentLowest: 1 } }),
         },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       )
       .exec();
 

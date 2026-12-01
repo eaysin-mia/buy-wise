@@ -1,5 +1,7 @@
 import { z } from "zod"
 import {
+  CountryCodeSchema,
+  CurrencyCodeSchema,
   DatePrecisionSchema,
   IdentifierFormatSchema,
   IdentifierTypeSchema,
@@ -429,3 +431,37 @@ export const ProductVariantListResponseSchema =
 export type ProductVariantListResponseDto = z.infer<
   typeof ProductVariantListResponseSchema
 >
+
+export const ResolveInputTypeSchema = z.enum([
+  "PRODUCT_NAME",
+  "MODEL_NUMBER",
+  "URL",
+  "CATEGORY",
+])
+export type ResolveInputType = z.infer<typeof ResolveInputTypeSchema>
+
+export const ResolveProductSchema = z.object({
+  input: z.string().trim().min(1).max(2000),
+  inputType: ResolveInputTypeSchema,
+  country: CountryCodeSchema.default("BD"),
+  currency: CurrencyCodeSchema.default("BDT"),
+})
+export type ResolveProductDto = z.infer<typeof ResolveProductSchema>
+
+export const ResolveProductResponseSchema = z.object({
+  status: z.enum(["MATCHED", "QUEUED", "UNMATCHED"]),
+  productId: ObjectIdStringSchema.optional(),
+  variantId: ObjectIdStringSchema.optional(),
+  listingId: ObjectIdStringSchema.optional(),
+  jobId: ObjectIdStringSchema.optional(),
+  candidates: z.array(ObjectIdStringSchema).max(10).default([]),
+})
+export type ResolveProductResponseDto = z.infer<typeof ResolveProductResponseSchema>
+
+export const ProductRefreshResponseSchema = z.object({
+  productId: ObjectIdStringSchema,
+  state: RefreshStateSchema,
+  lockedUntil: IsoDateTimeSchema,
+  jobId: ObjectIdStringSchema.optional(),
+})
+export type ProductRefreshResponseDto = z.infer<typeof ProductRefreshResponseSchema>

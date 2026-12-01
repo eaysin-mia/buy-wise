@@ -6,6 +6,7 @@ import type {
   PriceSummaryQueryDto,
   VariantPriceSummaryDto,
 } from '@buywise/dtos/prices';
+import type { ClientSession } from 'mongoose';
 import { CatalogEntityNotFoundError } from '#modules/catalog/catalog.errors.js';
 import { ProductRepository } from '#modules/catalog/repositories/product/product.repository.js';
 import { PriceDailyRepository } from '../repositories/price-daily/price-daily.repository.js';
@@ -56,26 +57,29 @@ export class PricesDomain {
     private readonly products: ProductRepository,
   ) {}
 
-  async recordObservationIfChanged(input: {
-    listingId: string;
-    previous: {
-      priceMinor?: number;
-      listPriceMinor?: number;
-      shippingMinor?: number;
-      availability: Availability;
-    } | null;
-    next: {
-      priceMinor?: number;
-      listPriceMinor?: number;
-      shippingMinor?: number;
-      availability: Availability;
-      taxIncluded?: boolean;
-      currency: string;
-    };
-    baselineMinor?: number;
-    observedAt?: string;
-    runId?: string;
-  }): Promise<{ recorded: boolean; check: AnomalyCheckResult }> {
+  async recordObservationIfChanged(
+    input: {
+      listingId: string;
+      previous: {
+        priceMinor?: number;
+        listPriceMinor?: number;
+        shippingMinor?: number;
+        availability: Availability;
+      } | null;
+      next: {
+        priceMinor?: number;
+        listPriceMinor?: number;
+        shippingMinor?: number;
+        availability: Availability;
+        taxIncluded?: boolean;
+        currency: string;
+      };
+      baselineMinor?: number;
+      observedAt?: string;
+      runId?: string;
+    },
+    session?: ClientSession,
+  ): Promise<{ recorded: boolean; check: AnomalyCheckResult }> {
     const changed =
       !input.previous ||
       input.previous.priceMinor !== input.next.priceMinor ||
@@ -85,6 +89,7 @@ export class PricesDomain {
 
     const latest = await this.observations.findLatestForListing(
       input.listingId,
+      session,
     );
     const check = evaluatePriceAnomaly({
       priceMinor: input.next.priceMinor,
@@ -96,19 +101,22 @@ export class PricesDomain {
       return { recorded: false, check };
     }
 
-    await this.observations.create({
-      listingId: input.listingId,
-      observedAt: input.observedAt ?? new Date().toISOString(),
-      priceMinor: input.next.priceMinor,
-      listPriceMinor: input.next.listPriceMinor,
-      shippingMinor: input.next.shippingMinor,
-      availability: input.next.availability,
-      taxIncluded: input.next.taxIncluded,
-      currency: input.next.currency,
-      isOutlier: check.isOutlier,
-      outlierReason: check.outlierReason,
-      runId: input.runId,
-    });
+    await this.observations.create(
+      {
+        listingId: input.listingId,
+        observedAt: input.observedAt ?? new Date().toISOString(),
+        priceMinor: input.next.priceMinor,
+        listPriceMinor: input.next.listPriceMinor,
+        shippingMinor: input.next.shippingMinor,
+        availability: input.next.availability,
+        taxIncluded: input.next.taxIncluded,
+        currency: input.next.currency,
+        isOutlier: check.isOutlier,
+        outlierReason: check.outlierReason,
+        runId: input.runId,
+      },
+      session,
+    );
 
     return { recorded: true, check };
   }

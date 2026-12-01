@@ -301,6 +301,28 @@ export class CatalogDomain {
     return this.variants.findByProduct(productId);
   }
 
+  async claimProductRefreshLease(
+    productIdOrSlug: string,
+    lockDurationMs = 15 * 60 * 1000,
+  ): Promise<{ acquired: boolean; product: ProductDto }> {
+    const result = await this.products.claimRefreshLease(
+      productIdOrSlug,
+      lockDurationMs,
+    );
+    if (!result) {
+      throw new CatalogEntityNotFoundError('Product', productIdOrSlug);
+    }
+    return result;
+  }
+
+  async releaseProductRefreshState(
+    productId: string,
+    state: 'IDLE' | 'FAILED',
+    lastError?: string,
+  ): Promise<void> {
+    await this.products.releaseRefreshState(productId, state, lastError);
+  }
+
   createProduct(dto: CreateProductDto): Promise<ProductDto> {
     return this.transactions.withTransaction(async (session) => {
       const brand = await this.brands.findById(dto.brandId, session);

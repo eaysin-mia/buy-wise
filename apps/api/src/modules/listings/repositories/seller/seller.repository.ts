@@ -88,4 +88,23 @@ export class SellerRepository {
       throw err;
     }
   }
+
+  async findOrCreateForSource(
+    dto: CreateSellerDto,
+    session?: ClientSession,
+  ): Promise<SellerDto> {
+    const existing = await this.findBySlug(dto.slug, session);
+    if (existing) {
+      return existing;
+    }
+    try {
+      return await this.create(dto, session);
+    } catch (err) {
+      if (err instanceof SellerSlugConflictError) {
+        const raced = await this.findBySlug(dto.slug, session);
+        if (raced) return raced;
+      }
+      throw err;
+    }
+  }
 }

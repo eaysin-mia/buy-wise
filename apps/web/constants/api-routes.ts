@@ -8,6 +8,7 @@ export const API_ROUTES = {
   CATEGORY_BY_SLUG: (slug: string) =>
     `/v1/categories/${encodeURIComponent(slug)}`,
   SPEC_DEFINITIONS: "/v1/spec-definitions",
+  SOURCES: "/v1/sources",
   PRODUCTS: "/v1/products",
   PRODUCTS_RESOLVE: "/v1/products/resolve",
   PRODUCT_BY_SLUG: (slug: string) => `/v1/products/${encodeURIComponent(slug)}`,
@@ -63,6 +64,8 @@ export const API_ROUTES = {
     `/v1/admin/sources/${encodeURIComponent(id)}`,
   ADMIN_SOURCE_DISABLE: (id: string) =>
     `/v1/admin/sources/${encodeURIComponent(id)}/disable`,
+  ADMIN_SOURCE_RUN: (id: string) =>
+    `/v1/admin/sources/${encodeURIComponent(id)}/run`,
   ADMIN_INGESTION_RUNS: "/v1/admin/ingestion-runs",
   ADMIN_AUDIT: "/v1/admin/audit",
   COMPARE: "/v1/compare",

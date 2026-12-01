@@ -8,6 +8,7 @@ import type {
   PublicListingItemDto,
 } from '@buywise/dtos/listings';
 import { TransactionService } from '#infra/database/transaction.service.js';
+import { stripTrackingParams } from '#infra/http/url-utils.js';
 import { AdminAuditLogService } from '#modules/admin/domain/admin-audit-log.service.js';
 import { CatalogEntityNotFoundError } from '#modules/catalog/catalog.errors.js';
 import { ProductVariantRepository } from '#modules/catalog/repositories/product-variant/product-variant.repository.js';
@@ -25,26 +26,7 @@ import { VariantPriceSummaryRepository } from '#modules/prices/repositories/vari
 import { ListingRepository } from '../repositories/listing/listing.repository.js';
 import { SellerRepository } from '../repositories/seller/seller.repository.js';
 
-const TRACKING_PARAMS = new Set([
-  'utm_source',
-  'utm_medium',
-  'utm_campaign',
-  'utm_term',
-  'utm_content',
-  'fbclid',
-  'gclid',
-  'ref',
-]);
-
-export function stripTrackingParams(rawUrl: string): string {
-  const url = new URL(rawUrl);
-  for (const key of Array.from(url.searchParams.keys())) {
-    if (TRACKING_PARAMS.has(key.toLowerCase())) {
-      url.searchParams.delete(key);
-    }
-  }
-  return url.toString();
-}
+export { stripTrackingParams };
 
 export function assertSafeHttpUrl(rawUrl: string): string {
   let parsed: URL;

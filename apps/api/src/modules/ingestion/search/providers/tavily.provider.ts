@@ -45,6 +45,7 @@ export class TavilySearchProvider implements SearchPort {
       response = await this.safeFetcher.fetch(TAVILY_SEARCH_URL, {
         method: 'POST',
         allowedHosts: TAVILY_ALLOWED_HOSTS,
+        respectsRobotsTxt: false,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,

@@ -1,3 +1,4 @@
+import type { ConfigService } from '@nestjs/config';
 import { SearchProviderSchema } from '@buywise/dtos';
 import { z } from 'zod';
 
@@ -57,4 +58,26 @@ export function loadProcessEnv(): ApiEnv {
 
 export function isProductionProcessEnv(): boolean {
   return process.env.NODE_ENV === 'production';
+}
+
+export function apiEnvFromConfig(config: ConfigService<ApiEnv, true>): ApiEnv {
+  return {
+    NODE_ENV: config.get('NODE_ENV', { infer: true }),
+    PORT: config.get('PORT', { infer: true }),
+    MONGODB_URI: config.get('MONGODB_URI', { infer: true }),
+    BETTER_AUTH_SECRET: config.get('BETTER_AUTH_SECRET', { infer: true }),
+    BETTER_AUTH_URL: config.get('BETTER_AUTH_URL', { infer: true }),
+    WEB_ORIGIN: config.get('WEB_ORIGIN', { infer: true }),
+    INTERNAL_JOB_SECRET: config.get('INTERNAL_JOB_SECRET', { infer: true }),
+    GEMINI_API_KEY: config.get('GEMINI_API_KEY', { infer: true }),
+    FALLBACK_LLM_API_KEY: config.get('FALLBACK_LLM_API_KEY', { infer: true }),
+    FALLBACK_LLM_BASE_URL: config.get('FALLBACK_LLM_BASE_URL', { infer: true }),
+    FALLBACK_LLM_MODEL: config.get('FALLBACK_LLM_MODEL', { infer: true }),
+    SEARCH_PROVIDER: config.get('SEARCH_PROVIDER', { infer: true }),
+    TAVILY_API_KEY: config.get('TAVILY_API_KEY', { infer: true }),
+    BREVO_API_KEY: config.get('BREVO_API_KEY', { infer: true }),
+    SENTRY_DSN: config.get('SENTRY_DSN', { infer: true }),
+    OBSERVE_APP_KEY: config.get('OBSERVE_APP_KEY', { infer: true }),
+    OBSERVE_APP_SECRET: config.get('OBSERVE_APP_SECRET', { infer: true }),
+  };
 }

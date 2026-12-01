@@ -133,7 +133,7 @@ export class EvidenceRepository {
               $set: { observedAt, status: 'ACTIVE' },
               $unset: { supersededById: 1 },
             },
-            { new: true, session },
+            { returnDocument: 'after', session },
           )
           .exec();
         if (!reactivated) {
@@ -147,7 +147,7 @@ export class EvidenceRepository {
         .findByIdAndUpdate(
           existing._id,
           { $set: { observedAt } },
-          { new: true, session },
+          { returnDocument: 'after', session },
         )
         .exec();
       if (!updated) throw new Error('Evidence update returned no document');
@@ -210,7 +210,7 @@ export class EvidenceRepository {
           .findOneAndUpdate(
             { dedupeKey },
             { $set: { observedAt } },
-            { new: true, session },
+            { returnDocument: 'after', session },
           )
           .exec();
         if (raced) return { evidence: mapEvidenceToDto(raced), changed: false };
@@ -268,7 +268,7 @@ export class EvidenceRepository {
       .findByIdAndUpdate(
         new Types.ObjectId(id),
         { $set: { status: 'RETRACTED' } },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .exec();
     return doc ? mapEvidenceToDto(doc) : null;

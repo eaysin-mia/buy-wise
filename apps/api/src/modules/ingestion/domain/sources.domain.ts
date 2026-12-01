@@ -1,27 +1,73 @@
-import { Injectable } from '@nestjs/common';
+import { HttpStatus, Injectable } from '@nestjs/common';
+import { ErrorCode } from '@buywise/dtos';
 import type {
   CreateSourceDto,
   IngestionRunQueryDto,
   PaginatedIngestionRunsDto,
+  PaginatedPublicSourcesDto,
   PaginatedSourcesDto,
   SourceDto,
   SourceQueryDto,
+  TriggerSourceRunDto,
+  TriggerSourceRunResponseDto,
   UpdateSourceDto,
 } from '@buywise/dtos/sources';
+import { DomainError } from '#infra/http/http-exception.filter.js';
 import { AdminAuditLogService } from '#modules/admin/domain/admin-audit-log.service.js';
 import { SourceNotFoundError } from '#modules/ingestion/ingestion.errors.js';
 import { IngestionRunRepository } from '../repositories/ingestion-run/ingestion-run.repository.js';
+import { JobRepository } from '../repositories/job/job.repository.js';
 import { SourceRepository } from '../repositories/source/source.repository.js';
 
 const DEGRADED_FAILURE_THRESHOLD = 3;
+
+function hostnameMatchesDomain(
+  hostname: string,
+  sourceDomain: string,
+): boolean {
+  const host = hostname
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
+  const domain = sourceDomain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
+  return host === domain || host.endsWith(`.${domain}`);
+}
 
 @Injectable()
 export class SourcesDomain {
   constructor(
     private readonly sources: SourceRepository,
     private readonly runs: IngestionRunRepository,
+    private readonly jobs: JobRepository,
     private readonly auditLog: AdminAuditLogService,
   ) {}
+
+  async listPublicSources(
+    query: SourceQueryDto,
+  ): Promise<PaginatedPublicSourcesDto> {
+    const sanitizedQuery: SourceQueryDto =
+      query.status === 'DISABLED' ? { ...query, status: undefined } : query;
+    const page = await this.sources.list(sanitizedQuery, {
+      excludeDisabled: true,
+    });
+    return {
+      items: page.items.map((src) => ({
+        id: src.id,
+        key: src.key,
+        name: src.name,
+        type: src.type,
+        domain: src.domain,
+        baseUrl: src.baseUrl,
+        countries: src.countries,
+        capabilities: src.capabilities,
+        status: src.status,
+      })),
+      nextCursor: page.nextCursor,
+    };
+  }
 
   async listSources(query: SourceQueryDto): Promise<PaginatedSourcesDto> {
     return this.sources.list(query);
@@ -95,6 +141,61 @@ export class SourcesDomain {
       });
     }
     return updated;
+  }
+
+  async triggerManualRun(
+    id: string,
+    dto: TriggerSourceRunDto,
+  ): Promise<TriggerSourceRunResponseDto> {
+    const source = await this.getSourceById(id);
+    if (source.status === 'DISABLED') {
+      throw new DomainError(
+        ErrorCode.VALIDATION_ERROR,
+        `Cannot enqueue manual run for disabled source "${source.key}"`,
+        HttpStatus.UNPROCESSABLE_ENTITY,
+      );
+    }
+
+    if (dto.url) {
+      let parsed: URL;
+      try {
+        parsed = new URL(dto.url);
+      } catch {
+        throw new DomainError(
+          ErrorCode.VALIDATION_ERROR,
+          `Invalid manual run URL "${dto.url}"`,
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+      if (!hostnameMatchesDomain(parsed.hostname, source.domain)) {
+        throw new DomainError(
+          ErrorCode.VALIDATION_ERROR,
+          `URL hostname "${parsed.hostname}" does not match source domain "${source.domain}"`,
+          HttpStatus.UNPROCESSABLE_ENTITY,
+        );
+      }
+    }
+
+    const dedupeKey = `manual-source:${source.id}:${dto.kind}:${dto.listingId ?? dto.productId ?? dto.url ?? dto.query ?? 'all'}`;
+    const job = await this.jobs.enqueue({
+      type: 'REFRESH_LISTING',
+      payload: {
+        sourceId: source.id,
+        kind: dto.kind,
+        trigger: 'MANUAL',
+        ...(dto.productId ? { productId: dto.productId } : {}),
+        ...(dto.listingId ? { listingId: dto.listingId } : {}),
+        ...(dto.url ? { url: dto.url } : {}),
+        ...(dto.query ? { query: dto.query } : {}),
+      },
+      dedupeKey,
+    });
+
+    return {
+      jobId: job.id,
+      sourceId: source.id,
+      status: job.status,
+    };
   }
 
   async recordRunOutcome(

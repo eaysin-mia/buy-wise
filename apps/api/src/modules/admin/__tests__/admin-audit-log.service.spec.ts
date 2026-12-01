@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { Test } from '@nestjs/testing';
 import type { AdminAuditLogDto } from '@buywise/dtos/admin';
 import type { ClientSession } from 'mongoose';
+import { describe, expect, it, vi } from 'vitest';
 import { AdminAuditLogService } from '../domain/admin-audit-log.service.js';
-import type { AdminAuditLogRepository } from '../repositories/admin-audit-log.repository.js';
+import { AdminAuditLogRepository } from '../repositories/admin-audit-log.repository.js';
 
 describe('AdminAuditLogService', () => {
   const sampleEntry: AdminAuditLogDto = {
@@ -20,12 +21,18 @@ describe('AdminAuditLogService', () => {
       async () => sampleEntry,
     );
     const findManyMock = vi.fn<AdminAuditLogRepository['findMany']>();
-    const repo = {
-      create: createMock,
-      findMany: findManyMock,
-    } as unknown as AdminAuditLogRepository;
 
-    const service = new AdminAuditLogService(repo);
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        AdminAuditLogService,
+        {
+          provide: AdminAuditLogRepository,
+          useValue: { create: createMock, findMany: findManyMock },
+        },
+      ],
+    }).compile();
+
+    const service = moduleRef.get(AdminAuditLogService);
     const fakeSession = {} as ClientSession;
 
     const result = await service.record(
@@ -54,12 +61,18 @@ describe('AdminAuditLogService', () => {
         nextCursor: null,
       }),
     );
-    const repo = {
-      create: createMock,
-      findMany: findManyMock,
-    } as unknown as AdminAuditLogRepository;
 
-    const service = new AdminAuditLogService(repo);
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        AdminAuditLogService,
+        {
+          provide: AdminAuditLogRepository,
+          useValue: { create: createMock, findMany: findManyMock },
+        },
+      ],
+    }).compile();
+
+    const service = moduleRef.get(AdminAuditLogService);
     const res = await service.list({ limit: 20, actorUserId: 'user-admin-1' });
 
     expect(res.items).toHaveLength(1);

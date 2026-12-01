@@ -21,6 +21,9 @@ import {
   type SourceDto,
   SourceQuerySchema,
   type SourceQueryDto,
+  type TriggerSourceRunDto,
+  type TriggerSourceRunResponseDto,
+  TriggerSourceRunSchema,
   UpdateSourceSchema,
   type UpdateSourceDto,
 } from '@buywise/dtos/sources';
@@ -63,6 +66,15 @@ export class SourcesAdminController {
     @Session() session: AuthSessionDto,
   ): Promise<SourceDto> {
     return this.sourcesDomain.disableSource(id, session.user.id);
+  }
+
+  @Post('sources/:id/run')
+  @HttpCode(HttpStatus.ACCEPTED)
+  triggerManualRun(
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @Body({ schema: TriggerSourceRunSchema }) body: TriggerSourceRunDto,
+  ): Promise<TriggerSourceRunResponseDto> {
+    return this.sourcesDomain.triggerManualRun(id, body);
   }
 
   @Get('ingestion-runs')

@@ -36,6 +36,10 @@
       "types": "./dist/sources/index.d.ts",
       "default": "./dist/sources/index.js"
     },
+    "./matching": {
+      "types": "./dist/matching/index.d.ts",
+      "default": "./dist/matching/index.js"
+    },
     "./listings": {
       "types": "./dist/listings/index.d.ts",
       "default": "./dist/listings/index.js"

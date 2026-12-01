@@ -20,6 +20,7 @@ export function configureApp(
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.use(helmet());
   app.set('trust proxy', 1);
+  app.set('query parser', 'extended');
 
   const server: unknown = app.getHttpServer();
   if (server instanceof Server) {

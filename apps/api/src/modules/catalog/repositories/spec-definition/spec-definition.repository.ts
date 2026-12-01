@@ -124,7 +124,7 @@ export class SpecDefinitionRepository {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $set: patch },
-        { new: true, session: session ?? null },
+        { returnDocument: 'after', session: session ?? null },
       )
       .exec();
     return doc ? mapSpecDefinitionToDto(doc) : null;

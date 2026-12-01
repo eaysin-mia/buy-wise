@@ -1,6 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { ListingStatus } from '@buywise/dtos';
+import type {
+  Availability,
+  Condition,
+  FlagSeverity,
+  ListingFlag,
+  ListingStatus,
+  MatchMethod,
+  MatchResult,
+  MatchState,
+} from '@buywise/dtos';
 import type {
   AdminListingQueryDto,
   ListingDto,
@@ -29,6 +38,10 @@ export class ListingRepository {
     @InjectModel(ListingDocument.name)
     private readonly model: Model<ListingHydratedDocument>,
   ) {}
+
+  nextId(): string {
+    return new Types.ObjectId().toHexString();
+  }
 
   async findById(
     id: string,
@@ -131,7 +144,7 @@ export class ListingRepository {
             'match.decidedAt': new Date(),
           },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .exec();
     return doc ? mapListingToDto(doc) : null;
@@ -155,10 +168,168 @@ export class ListingRepository {
           },
           $unset: { productId: 1, variantId: 1 },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .exec();
     return doc ? mapListingToDto(doc) : null;
+  }
+
+  async findByListingKey(
+    listingKey: string,
+    session?: ClientSession,
+  ): Promise<ListingDto | null> {
+    const doc = await this.model
+      .findOne({ listingKey })
+      .session(session ?? null)
+      .exec();
+    return doc ? mapListingToDto(doc) : null;
+  }
+
+  async upsertIngested(
+    input: {
+      id?: string;
+      listingKey: string;
+      sourceId: string;
+      sellerId: string;
+      externalId?: string;
+      url: string;
+      canonicalUrl: string;
+      isAffiliate: boolean;
+      title: string;
+      rawAttributes?: Record<string, string>;
+      productId?: string;
+      variantId?: string;
+      match: {
+        result: MatchResult;
+        state: MatchState;
+        method: MatchMethod;
+        confidence: number;
+        reasons: string[];
+        candidateVariantIds?: string[];
+      };
+      condition: Condition;
+      country: string;
+      currency: string;
+      current: {
+        priceMinor?: number;
+        listPriceMinor?: number;
+        shippingMinor?: number;
+        estimatedTotalMinor?: number;
+        taxIncluded?: boolean;
+        availability: Availability;
+      };
+      shouldUpdatePriceFields: boolean;
+      priceOrAvailabilityChanged: boolean;
+      previousCurrent?: {
+        priceMinor?: number;
+        lastChangedAt: string;
+      };
+      existingStatus?: ListingStatus;
+      flags: Array<{
+        code: ListingFlag;
+        severity: FlagSeverity;
+        detail?: string;
+      }>;
+      observedAtIso: string;
+    },
+    session?: ClientSession,
+  ): Promise<ListingDto> {
+    const now = new Date(input.observedAtIso);
+    const nextCheckAt = new Date(now.getTime() + 6 * 60 * 60 * 1000);
+    const flags = input.flags.slice(0, 10).map((f) => ({
+      code: f.code,
+      severity: f.severity,
+      ...(f.detail ? { detail: f.detail } : {}),
+      detectedAt: now,
+    }));
+
+    const currentPriceMinor = input.shouldUpdatePriceFields
+      ? input.current.priceMinor
+      : input.previousCurrent?.priceMinor;
+    const lastChangedAt =
+      input.priceOrAvailabilityChanged || !input.previousCurrent?.lastChangedAt
+        ? now
+        : new Date(input.previousCurrent.lastChangedAt);
+
+    const doc = await this.model
+      .findOneAndUpdate(
+        { listingKey: input.listingKey },
+        {
+          $set: {
+            sourceId: new Types.ObjectId(input.sourceId),
+            sellerId: new Types.ObjectId(input.sellerId),
+            ...(input.externalId ? { externalId: input.externalId } : {}),
+            url: input.url,
+            canonicalUrl: input.canonicalUrl,
+            isAffiliate: input.isAffiliate,
+            title: input.title,
+            ...(input.rawAttributes
+              ? { rawAttributes: input.rawAttributes }
+              : {}),
+            ...(input.productId
+              ? { productId: new Types.ObjectId(input.productId) }
+              : {}),
+            ...(input.variantId
+              ? { variantId: new Types.ObjectId(input.variantId) }
+              : {}),
+            match: {
+              result: input.match.result,
+              state: input.match.state,
+              method: input.match.method,
+              confidence: input.match.confidence,
+              reasons: input.match.reasons,
+              ...(input.match.candidateVariantIds
+                ? {
+                    candidateVariantIds: input.match.candidateVariantIds
+                      .filter((id) => Types.ObjectId.isValid(id))
+                      .map((id) => new Types.ObjectId(id)),
+                  }
+                : {}),
+              decidedBy: 'SYSTEM',
+              decidedAt: now,
+            },
+            condition: input.condition,
+            country: input.country,
+            currency: input.currency,
+            current: {
+              ...(currentPriceMinor !== undefined
+                ? { priceMinor: currentPriceMinor }
+                : {}),
+              ...(input.current.listPriceMinor !== undefined
+                ? { listPriceMinor: input.current.listPriceMinor }
+                : {}),
+              ...(input.current.shippingMinor !== undefined
+                ? { shippingMinor: input.current.shippingMinor }
+                : {}),
+              ...(input.current.estimatedTotalMinor !== undefined
+                ? { estimatedTotalMinor: input.current.estimatedTotalMinor }
+                : {}),
+              ...(input.current.taxIncluded !== undefined
+                ? { taxIncluded: input.current.taxIncluded }
+                : {}),
+              availability: input.current.availability,
+              lastChangedAt,
+            },
+            flags,
+            status: input.existingStatus === 'BLOCKED' ? 'BLOCKED' : 'ACTIVE',
+            lastCheckedAt: now,
+            lastSeenAt: now,
+            nextCheckAt,
+            failCount: 0,
+          },
+          $setOnInsert: {
+            ...(input.id ? { _id: new Types.ObjectId(input.id) } : {}),
+            firstSeenAt: now,
+          },
+        },
+        { upsert: true, returnDocument: 'after', session },
+      )
+      .exec();
+
+    if (!doc) {
+      throw new Error('Listing upsert returned no document');
+    }
+    return mapListingToDto(doc);
   }
 
   async setStatus(
@@ -171,7 +342,7 @@ export class ListingRepository {
       .findByIdAndUpdate(
         new Types.ObjectId(id),
         { $set: { status } },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .exec();
     return doc ? mapListingToDto(doc) : null;

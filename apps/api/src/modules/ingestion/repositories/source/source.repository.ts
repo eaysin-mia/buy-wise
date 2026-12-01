@@ -58,10 +58,38 @@ export class SourceRepository {
     return doc ? mapSourceToDto(doc) : null;
   }
 
-  async list(query: SourceQueryDto): Promise<PaginatedSourcesDto> {
+  async findActiveByHostname(hostname: string): Promise<SourceDto | null> {
+    const normalizedHost = hostname
+      .trim()
+      .toLowerCase()
+      .replace(/^www\./, '');
+    const activeSources = await this.model
+      .find({ status: { $in: ['ACTIVE', 'DEGRADED'] } })
+      .exec();
+
+    for (const doc of activeSources) {
+      const domain = doc.domain
+        .trim()
+        .toLowerCase()
+        .replace(/^www\./, '');
+      if (normalizedHost === domain || normalizedHost.endsWith(`.${domain}`)) {
+        return mapSourceToDto(doc);
+      }
+    }
+    return null;
+  }
+
+  async list(
+    query: SourceQueryDto,
+    opts?: { excludeDisabled?: boolean },
+  ): Promise<PaginatedSourcesDto> {
     const filter: FilterQuery<SourceHydratedDocument> = {};
     if (query.type) filter.type = query.type;
-    if (query.status) filter.status = query.status;
+    if (query.status) {
+      filter.status = query.status;
+    } else if (opts?.excludeDisabled) {
+      filter.status = { $ne: 'DISABLED' };
+    }
     if (query.country) filter.countries = query.country;
 
     if (query.cursor) {
@@ -144,7 +172,7 @@ export class SourceRepository {
       .findByIdAndUpdate(
         new Types.ObjectId(id),
         { $set: update },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .exec();
     return doc ? mapSourceToDto(doc) : null;
@@ -184,7 +212,7 @@ export class SourceRepository {
       .findByIdAndUpdate(
         new Types.ObjectId(id),
         { $set: setFields },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .exec();
     return doc ? mapSourceToDto(doc) : null;

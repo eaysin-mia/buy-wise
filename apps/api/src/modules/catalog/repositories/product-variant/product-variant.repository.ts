@@ -157,7 +157,7 @@ export class ProductVariantRepository {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $set },
-        { new: true, session: session ?? null },
+        { returnDocument: 'after', session: session ?? null },
       )
       .exec();
     return doc ? mapProductVariantToDto(doc) : null;
@@ -199,7 +199,7 @@ export class ProductVariantRepository {
             specOverrides: specOverrides.map(toResolvedSpecPersistence),
           },
         },
-        { new: true, session: session ?? null },
+        { returnDocument: 'after', session: session ?? null },
       )
       .exec();
     return doc ? mapProductVariantToDto(doc) : null;
@@ -220,7 +220,7 @@ export class ProductVariantRepository {
             isDefault: false,
           },
         },
-        { new: true, session },
+        { returnDocument: 'after', session },
       )
       .exec();
     return doc ? mapProductVariantToDto(doc) : null;

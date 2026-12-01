@@ -1,7 +1,8 @@
-import type { ConfigService } from '@nestjs/config';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { ApiEnv } from '#infra/env.js';
-import type { SafeFetcher } from '#infra/safe-fetcher.service.js';
+import { SafeFetcher } from '#infra/safe-fetcher.service.js';
 import { TavilySearchProvider } from '../search/providers/tavily.provider.js';
 import {
   SearchAuthError,
@@ -10,39 +11,45 @@ import {
 } from '../search/search.errors.js';
 import { createSearchPort } from '../search/search.factory.js';
 
-function createMockConfig(
-  values: Partial<Record<keyof ApiEnv, unknown>>,
-): ConfigService<ApiEnv, true> {
-  return {
-    get: (key: keyof ApiEnv) => values[key],
-  } as unknown as ConfigService<ApiEnv, true>;
-}
-
-function createMockSafeFetcher(impl: SafeFetcher['fetch']): SafeFetcher {
-  return {
-    fetch: vi.fn(impl),
-  } as unknown as SafeFetcher;
+async function createProvider(
+  envValues: Partial<Record<keyof ApiEnv, unknown>>,
+  fetchImpl: SafeFetcher['fetch'],
+): Promise<TavilySearchProvider> {
+  const moduleRef = await Test.createTestingModule({
+    providers: [
+      TavilySearchProvider,
+      {
+        provide: ConfigService,
+        useValue: new ConfigService<ApiEnv, true>(envValues),
+      },
+      {
+        provide: SafeFetcher,
+        useValue: { fetch: vi.fn(fetchImpl) },
+      },
+    ],
+  }).compile();
+  return moduleRef.get(TavilySearchProvider);
 }
 
 describe('TavilySearchProvider', () => {
-  it('reports configured state from TAVILY_API_KEY', () => {
-    const unconfigured = new TavilySearchProvider(
-      createMockConfig({ TAVILY_API_KEY: undefined }),
-      createMockSafeFetcher(vi.fn()),
+  it('reports configured state from TAVILY_API_KEY', async () => {
+    const unconfigured = await createProvider(
+      { TAVILY_API_KEY: undefined },
+      vi.fn(),
     );
     expect(unconfigured.isConfigured()).toBe(false);
 
-    const configured = new TavilySearchProvider(
-      createMockConfig({ TAVILY_API_KEY: 'tvly-test-key' }),
-      createMockSafeFetcher(vi.fn()),
+    const configured = await createProvider(
+      { TAVILY_API_KEY: 'tvly-test-key' },
+      vi.fn(),
     );
     expect(configured.isConfigured()).toBe(true);
   });
 
   it('throws SearchAuthError when TAVILY_API_KEY is missing', async () => {
-    const provider = new TavilySearchProvider(
-      createMockConfig({ TAVILY_API_KEY: undefined }),
-      createMockSafeFetcher(vi.fn()),
+    const provider = await createProvider(
+      { TAVILY_API_KEY: undefined },
+      vi.fn(),
     );
 
     await expect(provider.search('best budget earbuds')).rejects.toThrow(
@@ -66,11 +73,10 @@ describe('TavilySearchProvider', () => {
         ],
       }),
     }));
-    const fetcher = { fetch: fetchMock } as unknown as SafeFetcher;
 
-    const provider = new TavilySearchProvider(
-      createMockConfig({ TAVILY_API_KEY: 'tvly-test-key' }),
-      fetcher,
+    const provider = await createProvider(
+      { TAVILY_API_KEY: 'tvly-test-key' },
+      fetchMock,
     );
 
     const results = await provider.search('soundcore liberty 4', { limit: 3 });
@@ -80,6 +86,7 @@ describe('TavilySearchProvider', () => {
       expect.objectContaining({
         method: 'POST',
         allowedHosts: ['api.tavily.com'],
+        respectsRobotsTxt: false,
       }),
     );
     expect(results).toEqual([
@@ -94,15 +101,13 @@ describe('TavilySearchProvider', () => {
   });
 
   it('translates 429 with Retry-After into SearchRateLimitError', async () => {
-    const fetcher = createMockSafeFetcher(async () => ({
-      status: 429,
-      headers: new Headers({ 'retry-after': '12' }),
-      text: 'rate limited',
-    }));
-
-    const provider = new TavilySearchProvider(
-      createMockConfig({ TAVILY_API_KEY: 'tvly-test-key' }),
-      fetcher,
+    const provider = await createProvider(
+      { TAVILY_API_KEY: 'tvly-test-key' },
+      async () => ({
+        status: 429,
+        headers: new Headers({ 'retry-after': '12' }),
+        text: 'rate limited',
+      }),
     );
 
     await expect(provider.search('query')).rejects.toMatchObject({
@@ -112,38 +117,35 @@ describe('TavilySearchProvider', () => {
   });
 
   it('translates 401/403 into SearchAuthError and 5xx/invalid JSON/schema mismatch into SearchUnavailableError', async () => {
-    const authFetcher = createMockSafeFetcher(async () => ({
-      status: 401,
-      headers: new Headers(),
-      text: 'unauthorized',
-    }));
-    const authProvider = new TavilySearchProvider(
-      createMockConfig({ TAVILY_API_KEY: 'tvly-bad' }),
-      authFetcher,
+    const authProvider = await createProvider(
+      { TAVILY_API_KEY: 'tvly-bad' },
+      async () => ({
+        status: 401,
+        headers: new Headers(),
+        text: 'unauthorized',
+      }),
     );
     await expect(authProvider.search('query')).rejects.toThrow(SearchAuthError);
 
-    const serverFetcher = createMockSafeFetcher(async () => ({
-      status: 502,
-      headers: new Headers(),
-      text: 'bad gateway',
-    }));
-    const serverProvider = new TavilySearchProvider(
-      createMockConfig({ TAVILY_API_KEY: 'tvly-key' }),
-      serverFetcher,
+    const serverProvider = await createProvider(
+      { TAVILY_API_KEY: 'tvly-key' },
+      async () => ({
+        status: 502,
+        headers: new Headers(),
+        text: 'bad gateway',
+      }),
     );
     await expect(serverProvider.search('query')).rejects.toThrow(
       SearchUnavailableError,
     );
 
-    const invalidSchemaFetcher = createMockSafeFetcher(async () => ({
-      status: 200,
-      headers: new Headers(),
-      text: JSON.stringify({ results: [{ title: '' }] }),
-    }));
-    const invalidSchemaProvider = new TavilySearchProvider(
-      createMockConfig({ TAVILY_API_KEY: 'tvly-key' }),
-      invalidSchemaFetcher,
+    const invalidSchemaProvider = await createProvider(
+      { TAVILY_API_KEY: 'tvly-key' },
+      async () => ({
+        status: 200,
+        headers: new Headers(),
+        text: JSON.stringify({ results: [{ title: '' }] }),
+      }),
     );
     await expect(invalidSchemaProvider.search('query')).rejects.toThrow(
       SearchUnavailableError,
@@ -152,13 +154,13 @@ describe('TavilySearchProvider', () => {
 });
 
 describe('createSearchPort', () => {
-  it('returns TavilySearchProvider when SEARCH_PROVIDER is TAVILY', () => {
-    const tavily = new TavilySearchProvider(
-      createMockConfig({ TAVILY_API_KEY: 'tvly-key' }),
-      createMockSafeFetcher(vi.fn()),
+  it('returns TavilySearchProvider when SEARCH_PROVIDER is TAVILY', async () => {
+    const tavily = await createProvider(
+      { TAVILY_API_KEY: 'tvly-key' },
+      vi.fn(),
     );
     const port = createSearchPort(
-      createMockConfig({ SEARCH_PROVIDER: 'TAVILY' }),
+      new ConfigService<ApiEnv, true>({ SEARCH_PROVIDER: 'TAVILY' }),
       tavily,
     );
     expect(port).toBe(tavily);

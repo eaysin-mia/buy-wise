@@ -193,7 +193,7 @@ export class CategoryRepository {
       .findOneAndUpdate(
         { _id: new Types.ObjectId(id) },
         { $set },
-        { new: true, session: session ?? null },
+        { returnDocument: 'after', session: session ?? null },
       )
       .exec();
     return doc ? mapCategoryToDto(doc) : null;

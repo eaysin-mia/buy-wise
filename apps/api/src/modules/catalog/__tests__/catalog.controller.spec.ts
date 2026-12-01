@@ -10,7 +10,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthGuard } from '#infra/auth/auth.guard.js';
-import { AUTH_INSTANCE, type AuthInstance } from '#infra/auth/auth.instance.js';
+import { AUTH_INSTANCE } from '#infra/auth/auth.instance.js';
 import { RolesGuard } from '#infra/auth/roles.guard.js';
 import { HttpExceptionFilter } from '#infra/http/http-exception.filter.js';
 import { CatalogController } from '../catalog.controller.js';
@@ -82,7 +82,7 @@ describe('CatalogController', () => {
       api: {
         getSession: vi.fn(async () => session),
       },
-    } as unknown as AuthInstance;
+    };
 
     const moduleRef = await Test.createTestingModule({
       controllers: [CatalogController],

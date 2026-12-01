@@ -55,6 +55,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       status = exception.getStatus();
       code = exception.code;
       message = exception.message;
+      if (
+        'retryAfterSeconds' in exception &&
+        typeof exception.retryAfterSeconds === 'number'
+      ) {
+        response.setHeader('Retry-After', String(exception.retryAfterSeconds));
+      }
     } else if (exception instanceof HttpException) {
       status = exception.getStatus();
       const mappedStatusCode = STATUS_TO_ERROR_CODE[status];
