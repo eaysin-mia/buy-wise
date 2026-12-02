@@ -6,6 +6,7 @@ import {
   Optional,
   type OnModuleDestroy,
 } from '@nestjs/common';
+import type { ClaimKind } from '@buywise/dtos';
 import type { IngestionErrorCode } from '@buywise/dtos';
 import type {
   AlternativeCandidateInputDto,
@@ -40,6 +41,7 @@ import {
 import { ListingsService } from '#modules/listings/application/listings.service.js';
 import { RefreshProductUseCase } from '#modules/matching/application/refresh-product.use-case.js';
 import { ResolveProductUseCase } from '#modules/matching/application/resolve-product.use-case.js';
+import { IngestUrlUseCase } from '#modules/matching/application/ingest-url.use-case.js';
 import { PricesService } from '#modules/prices/application/prices.service.js';
 import {
   buildVerifiedNumbersMap,
@@ -105,6 +107,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     @Inject(SEARCH_PORT)
     private readonly searchPort?: SearchPort,
     @Optional() private readonly sourcesService?: SourcesService,
+    @Optional() private readonly ingestUrlUseCase?: IngestUrlUseCase,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -214,14 +217,26 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       return;
     }
 
-    const communityCount = [...ctx.evidenceById.values()].filter(
-      (ev) => ev.claimKind === 'COMMUNITY_OPINION',
-    ).length;
     if (
-      !(await this.runStage(ctx, 'COLLECT_COMMUNITY', async () => ({
-        skipped: communityCount === 0,
-        counts: { posts: communityCount },
-      })))
+      !(await this.runStage(ctx, 'COLLECT_COMMUNITY', async () => {
+        let communityCount = [...ctx.evidenceById.values()].filter(
+          (ev) => ev.claimKind === 'COMMUNITY_OPINION',
+        ).length;
+        if (communityCount === 0 && this.searchPort?.isConfigured()) {
+          await this.collectLiveWebEvidence(ctx, {
+            query: `${ctx.session.rawInput} reddit review`,
+            limit: 4,
+            forcedClaimKind: 'COMMUNITY_OPINION',
+          });
+          communityCount = [...ctx.evidenceById.values()].filter(
+            (ev) => ev.claimKind === 'COMMUNITY_OPINION',
+          ).length;
+        }
+        return {
+          skipped: communityCount === 0,
+          counts: { posts: communityCount },
+        };
+      }))
     ) {
       return;
     }
@@ -502,32 +517,77 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
 
   private async collectLiveWebEvidence(
     ctx: ResearchPipelineContext,
+    options?: {
+      readonly query?: string;
+      readonly limit?: number;
+      readonly forcedClaimKind?: ClaimKind;
+    },
   ): Promise<void> {
     if (!this.searchPort || !this.sourcesService) return;
     try {
-      const results = await this.searchPort.search(ctx.session.rawInput, {
-        limit: 6,
-      });
+      const results = await this.searchPort.search(
+        options?.query ?? ctx.session.rawInput,
+        { limit: options?.limit ?? 6 },
+      );
       const nowIso = new Date().toISOString();
-      let fallbackSource: Awaited<
-        ReturnType<SourcesService['ensureWebDiscoverySource']>
-      > | null = null;
 
       for (const item of results) {
         if (!item.snippet.trim()) continue;
-        let hostname = '';
+        let parsedUrl: URL;
         try {
-          hostname = new URL(item.url).hostname;
+          parsedUrl = new URL(item.url);
         } catch {
           continue;
         }
 
-        const matchedSource =
-          await this.sourcesService.findActiveByHostname(hostname);
-        const source =
-          matchedSource ??
-          (fallbackSource ??=
-            await this.sourcesService.ensureWebDiscoverySource());
+        const source = this.sourcesService.ensureDiscoveredSource
+          ? await this.sourcesService.ensureDiscoveredSource({
+              hostname: parsedUrl.hostname,
+              baseUrl: parsedUrl.origin,
+            })
+          : ((await this.sourcesService.findActiveByHostname(
+              parsedUrl.hostname,
+            )) ?? (await this.sourcesService.ensureWebDiscoverySource()));
+
+        if (
+          !options?.forcedClaimKind &&
+          this.ingestUrlUseCase &&
+          (source.type === 'RETAILER' || source.type === 'OFFICIAL_RETAILER')
+        ) {
+          try {
+            const ingested = await this.ingestUrlUseCase.ingestUrl({
+              url: item.url,
+              country: ctx.session.intent.country,
+              currency: ctx.currency,
+            });
+            if (
+              ingested.decision?.productId &&
+              !ctx.products.some((p) => p.id === ingested.decision?.productId)
+            ) {
+              const product = await this.catalog.findProductById(
+                ingested.decision.productId,
+              );
+              if (product && product.status === 'ACTIVE') {
+                ctx.products.push(product);
+                if (product.defaultVariantId) {
+                  ctx.targetVariantIds.add(product.defaultVariantId);
+                }
+              }
+            }
+          } catch {
+            // Non-fatal: web pages without JSON-LD fall back to Tavily snippet evidence below
+          }
+        }
+
+        const claimKind: ClaimKind =
+          options?.forcedClaimKind ??
+          (source.type === 'COMMUNITY'
+            ? 'COMMUNITY_OPINION'
+            : source.type === 'RETAILER' ||
+                source.type === 'OFFICIAL_RETAILER' ||
+                source.type === 'MARKETPLACE'
+              ? 'SOURCE_CLAIM'
+              : 'INDEPENDENT_MEASUREMENT');
 
         const contentHash = createHash('sha256')
           .update(`${item.url}\n${item.snippet}`)
@@ -535,12 +595,12 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
 
         const recorded = await this.evidence.recordEvidence({
           subject: 'FEATURE',
-          subjectKey: hostname.slice(0, 60) || 'web-search',
+          subjectKey: source.domain.slice(0, 60) || 'web-search',
           sourceId: source.id,
           sourceType: source.type,
           url: item.url,
           title: item.title.slice(0, 200),
-          claimKind: 'INDEPENDENT_MEASUREMENT',
+          claimKind,
           claim: `${item.title}: ${item.snippet}`.slice(0, 500),
           value: {
             type: 'TEXT',

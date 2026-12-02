@@ -18,7 +18,9 @@ export function createPrimaryLlmPort(
       return openrouter;
     default: {
       const exhaustive: never = provider;
-      throw new Error(`Unsupported LLM_PRIMARY_PROVIDER: ${String(exhaustive)}`);
+      throw new Error(
+        `Unsupported LLM_PRIMARY_PROVIDER: ${String(exhaustive)}`,
+      );
     }
   }
 }

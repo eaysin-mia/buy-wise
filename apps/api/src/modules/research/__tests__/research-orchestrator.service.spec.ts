@@ -375,7 +375,7 @@ describe('ResearchOrchestratorService', () => {
 
     await orchestrator.runPipeline(session.id);
 
-    expect(recordEvidence).toHaveBeenCalledTimes(1);
+    expect(recordEvidence).toHaveBeenCalledTimes(2);
     expect(synthesizeReport).toHaveBeenCalledWith(
       expect.objectContaining({
         evidence: expect.arrayContaining([

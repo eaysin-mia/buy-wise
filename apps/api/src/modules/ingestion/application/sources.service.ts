@@ -24,6 +24,7 @@ import {
   SourceNotFoundError,
 } from '../domain/ingestion.errors.js';
 import {
+  classifyDiscoveredSource,
   DEGRADED_FAILURE_THRESHOLD,
   hostnameMatchesDomain,
 } from '../domain/source.rules.js';
@@ -81,6 +82,62 @@ export class SourcesService {
 
   async findActiveByHostname(hostname: string): Promise<SourceDto | null> {
     return this.sources.findActiveByHostname(hostname);
+  }
+
+  async ensureDiscoveredSource(input: {
+    readonly hostname: string;
+    readonly baseUrl: string;
+  }): Promise<SourceDto> {
+    const existingByHost = await this.sources.findActiveByHostname(
+      input.hostname,
+    );
+    if (existingByHost) {
+      return existingByHost;
+    }
+
+    const classified = classifyDiscoveredSource(input.hostname);
+    const existingByKey = await this.sources.findByKey(classified.key);
+    if (existingByKey) {
+      return existingByKey;
+    }
+
+    try {
+      return await this.sources.create({
+        key: classified.key,
+        name: classified.name,
+        type: classified.type,
+        domain: classified.domain,
+        baseUrl: input.baseUrl,
+        countries: ['BD', 'US'],
+        ingestion: 'OFFICIAL_API',
+        adapterKey: 'tavily',
+        capabilities: ['SEARCH', 'REVIEWS', 'AVAILABILITY'],
+        status: 'ACTIVE',
+        policy: {
+          respectsRobotsTxt: false,
+          rateLimitPerMinute: 60,
+          storeFullText: false,
+          maxExcerptChars: 500,
+          imageRights: 'LINK_ONLY',
+        },
+        trust: {
+          SPECIFICATION: 0.75,
+          PRICE: 0.7,
+          REVIEW_THEME: 0.75,
+        },
+        affiliate: {
+          enabled: false,
+        },
+      });
+    } catch (err) {
+      if (err instanceof SourceKeyConflictError) {
+        const concurrent = await this.sources.findByKey(classified.key);
+        if (concurrent) {
+          return concurrent;
+        }
+      }
+      throw err;
+    }
   }
 
   async ensureWebDiscoverySource(): Promise<SourceDto> {

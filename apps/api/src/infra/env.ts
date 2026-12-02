@@ -19,9 +19,7 @@ export const apiEnvSchema = z
       .default('OPENROUTER'),
     GEMINI_API_KEY: z.string().optional(),
     OPENROUTER_API_KEY: z.string().optional(),
-    OPENROUTER_MODEL: z
-      .string()
-      .default('nvidia/nemotron-3.5-super-vl:free'),
+    OPENROUTER_MODEL: z.string().default('nvidia/nemotron-3.5-super-vl:free'),
     FALLBACK_LLM_API_KEY: z.string().optional(),
     FALLBACK_LLM_BASE_URL: z
       .string()
