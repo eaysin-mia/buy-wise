@@ -6,8 +6,10 @@ import { queryOptions, useQuery } from "@tanstack/react-query"
 
 import {
   getUnreadNotificationsCount,
+  getVapidPublicKey,
   listNotifications,
   listPriceAlerts,
+  listPushSubscriptions,
 } from "@/features/alerts/lib/api"
 
 export const alertsKeys = {
@@ -17,6 +19,8 @@ export const alertsKeys = {
   notifications: (query?: Partial<ListNotificationsQueryDto>) =>
     [...alertsKeys.all, "notifications", query ?? {}] as const,
   unreadCount: () => [...alertsKeys.all, "unreadCount"] as const,
+  pushSubscriptions: () => [...alertsKeys.all, "pushSubscriptions"] as const,
+  vapidPublicKey: () => [...alertsKeys.all, "vapidPublicKey"] as const,
 }
 
 export const priceAlertsQueryOptions = (
@@ -51,4 +55,24 @@ export function useNotifications(query?: Partial<ListNotificationsQueryDto>) {
 
 export function useUnreadNotificationsCount() {
   return useQuery(unreadCountQueryOptions())
+}
+
+export const vapidPublicKeyQueryOptions = () =>
+  queryOptions({
+    queryKey: alertsKeys.vapidPublicKey(),
+    queryFn: () => getVapidPublicKey(),
+  })
+
+export const pushSubscriptionsQueryOptions = () =>
+  queryOptions({
+    queryKey: alertsKeys.pushSubscriptions(),
+    queryFn: () => listPushSubscriptions(),
+  })
+
+export function useVapidPublicKey() {
+  return useQuery(vapidPublicKeyQueryOptions())
+}
+
+export function usePushSubscriptions() {
+  return useQuery(pushSubscriptionsQueryOptions())
 }

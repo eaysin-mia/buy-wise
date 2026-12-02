@@ -1,6 +1,12 @@
-import type { NotificationDto, PriceAlertDto } from '@buywise/dtos/alerts';
+import type {
+  NotificationDto,
+  PriceAlertDto,
+  PushSubscriptionDto,
+} from '@buywise/dtos/alerts';
+import type { PushTargetSubscription } from '../push/alert-push.port.js';
 import type { NotificationDocument } from './notification.schema.js';
 import type { PriceAlertDocument } from './price-alert.schema.js';
+import type { PushSubscriptionDocument } from './push-subscription.schema.js';
 
 export function toPriceAlertDto(doc: PriceAlertDocument): PriceAlertDto {
   return {
@@ -63,5 +69,29 @@ export function toNotificationDto(doc: NotificationDocument): NotificationDto {
     readAt: doc.readAt?.toISOString(),
     createdAt: doc.createdAt.toISOString(),
     expiresAt: doc.expiresAt.toISOString(),
+  };
+}
+
+export function toPushSubscriptionDto(
+  doc: PushSubscriptionDocument,
+): PushSubscriptionDto {
+  return {
+    id: doc._id.toString(),
+    userId: doc.userId,
+    endpoint: doc.endpoint,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+export function toPushTargetSubscription(
+  doc: PushSubscriptionDocument,
+): PushTargetSubscription {
+  return {
+    id: doc._id.toString(),
+    endpoint: doc.endpoint,
+    keys: {
+      p256dh: doc.keys.p256dh,
+      auth: doc.keys.auth,
+    },
   };
 }

@@ -44,25 +44,20 @@ export const UserPreferenceSchema = z.object({
 })
 export type UserPreferenceDto = z.infer<typeof UserPreferenceSchema>
 
-export const UpsertUserPreferenceSchema = z
-  .object({
-    country: CountryCodeSchema.nullable().optional(),
-    currency: CurrencyCodeSchema.nullable().optional(),
-    locale: z.string().min(2).max(20).nullable().optional(),
-    budgetSensitivity: ImportanceLevelSchema.nullable().optional(),
-    longevityPreference: ImportanceLevelSchema.nullable().optional(),
-    repairabilityImportance: ImportanceLevelSchema.nullable().optional(),
-    warrantyImportance: ImportanceLevelSchema.nullable().optional(),
-    localSellerPreference: ImportanceLevelSchema.nullable().optional(),
-    premiumPreference: PremiumPreferenceSchema.nullable().optional(),
-    preferredBrandIds: z.array(ObjectIdStringSchema).max(50).optional(),
-    avoidedBrandIds: z.array(ObjectIdStringSchema).max(50).optional(),
-    notifications: NotificationPreferencesSchema.optional(),
-  })
-  .refine((val) => val.notifications?.webPush !== true, {
-    message: "Web push notifications are not supported in Phase 2",
-    path: ["notifications", "webPush"],
-  })
+export const UpsertUserPreferenceSchema = z.object({
+  country: CountryCodeSchema.nullable().optional(),
+  currency: CurrencyCodeSchema.nullable().optional(),
+  locale: z.string().min(2).max(20).nullable().optional(),
+  budgetSensitivity: ImportanceLevelSchema.nullable().optional(),
+  longevityPreference: ImportanceLevelSchema.nullable().optional(),
+  repairabilityImportance: ImportanceLevelSchema.nullable().optional(),
+  warrantyImportance: ImportanceLevelSchema.nullable().optional(),
+  localSellerPreference: ImportanceLevelSchema.nullable().optional(),
+  premiumPreference: PremiumPreferenceSchema.nullable().optional(),
+  preferredBrandIds: z.array(ObjectIdStringSchema).max(50).optional(),
+  avoidedBrandIds: z.array(ObjectIdStringSchema).max(50).optional(),
+  notifications: NotificationPreferencesSchema.optional(),
+})
 export type UpsertUserPreferenceDto = z.infer<typeof UpsertUserPreferenceSchema>
 
 export const SavedProductTrackingSchema = z.object({

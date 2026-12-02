@@ -19,6 +19,7 @@ const securityHeaders = [
       "img-src 'self' data: https:",
       "font-src 'self' data:",
       "connect-src 'self' https:",
+      "worker-src 'self'",
       "frame-ancestors 'none'",
     ].join("; "),
   },

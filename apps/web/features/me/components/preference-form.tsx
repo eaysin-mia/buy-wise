@@ -36,6 +36,7 @@ import {
 
 import { EmptyState, ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
+import { WebPushStatusBanner } from "@/features/alerts/components/web-push-status-banner"
 import { useUpsertPreferences } from "@/features/me/hooks/mutations"
 import { usePreferences } from "@/features/me/hooks/queries"
 import { ApiError } from "@/lib/api-errors"
@@ -73,6 +74,7 @@ export function PreferenceForm() {
   const [premiumPreference, setPremiumPreference] =
     useState<PremiumPreference | null>(null)
   const [emailEnabled, setEmailEnabled] = useState(true)
+  const [webPushEnabled, setWebPushEnabled] = useState(false)
   const [inAppEnabled, setInAppEnabled] = useState(true)
 
   useEffect(() => {
@@ -85,6 +87,7 @@ export function PreferenceForm() {
     setWarrantyImportance(d.warrantyImportance)
     setPremiumPreference(d.premiumPreference)
     setEmailEnabled(d.notifications.email)
+    setWebPushEnabled(d.notifications.webPush)
     setInAppEnabled(d.notifications.inApp)
   }, [prefsQuery.data])
 
@@ -138,7 +141,7 @@ export function PreferenceForm() {
           premiumPreference,
           notifications: {
             email: emailEnabled,
-            webPush: false,
+            webPush: webPushEnabled,
             inApp: inAppEnabled,
           },
         })
@@ -305,15 +308,20 @@ export function PreferenceForm() {
                 onCheckedChange={setEmailEnabled}
               />
             </Field>
-            <Field orientation="horizontal" data-disabled>
+            <Field orientation="horizontal">
               <div className="flex flex-1 flex-col gap-0.5">
                 <FieldLabel htmlFor="notif-push">Web push</FieldLabel>
                 <FieldDescription>
-                  Browser push notifications (coming in Phase 3).
+                  Send browser push notifications on subscribed devices.
                 </FieldDescription>
               </div>
-              <Switch id="notif-push" checked={false} disabled />
+              <Switch
+                id="notif-push"
+                checked={webPushEnabled}
+                onCheckedChange={setWebPushEnabled}
+              />
             </Field>
+            {webPushEnabled ? <WebPushStatusBanner compact /> : null}
           </FieldGroup>
         </CardContent>
         <CardFooter className="justify-between gap-2">

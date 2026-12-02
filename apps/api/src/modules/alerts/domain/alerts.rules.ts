@@ -126,7 +126,11 @@ export function intersectNotificationChannels(
 
   for (const channel of requested) {
     if (channel === 'WEB_PUSH') {
-      skippedChannels.push(channel);
+      if (preferences.webPush) {
+        sendChannels.push(channel);
+      } else {
+        skippedChannels.push(channel);
+      }
       continue;
     }
     if (channel === 'EMAIL') {

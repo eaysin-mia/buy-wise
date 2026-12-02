@@ -53,3 +53,13 @@ export class NotificationNotFoundError extends AppDomainError {
     );
   }
 }
+
+export class PushSubscriptionNotFoundError extends AppDomainError {
+  constructor(id: string) {
+    super(
+      ErrorCode.NOT_FOUND,
+      `Push subscription ${id} not found`,
+      AppErrorKind.NOT_FOUND,
+    );
+  }
+}

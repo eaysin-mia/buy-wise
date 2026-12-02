@@ -1,5 +1,6 @@
 import type {
   CreatePriceAlertDto,
+  PushSubscriptionCreateDto,
   UpdatePriceAlertDto,
 } from "@buywise/dtos/alerts"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
@@ -8,11 +9,13 @@ import { alertsKeys } from "@/features/alerts/hooks/queries"
 import {
   createPriceAlert,
   deletePriceAlert,
+  deletePushSubscription,
   markAllNotificationsRead,
   markNotificationRead,
   pausePriceAlert,
   resumePriceAlert,
   updatePriceAlert,
+  upsertPushSubscription,
 } from "@/features/alerts/lib/api"
 import { meKeys } from "@/features/me/hooks/queries"
 
@@ -92,6 +95,27 @@ export function useMarkAllNotificationsRead() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: alertsKeys.notifications() })
       void qc.invalidateQueries({ queryKey: alertsKeys.unreadCount() })
+    },
+  })
+}
+
+export function useUpsertPushSubscription() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: PushSubscriptionCreateDto) =>
+      upsertPushSubscription(input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: alertsKeys.pushSubscriptions() })
+    },
+  })
+}
+
+export function useDeletePushSubscription() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => deletePushSubscription(id),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: alertsKeys.pushSubscriptions() })
     },
   })
 }

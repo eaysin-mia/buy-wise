@@ -10,19 +10,13 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@workspace/ui/components/empty"
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle,
-} from "@workspace/ui/components/item"
+import { NotificationAlert } from "@workspace/ui/components/notification-alert"
 import { Skeleton } from "@workspace/ui/components/skeleton"
 import { BellIcon, CheckCheckIcon, CheckIcon } from "lucide-react"
 
 import { EmptyState, ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
+import { WebPushStatusBanner } from "@/features/alerts/components/web-push-status-banner"
 import {
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
@@ -74,18 +68,21 @@ export function NotificationsClient() {
 
   if (items.length === 0) {
     return (
-      <div className="flex flex-1 items-center justify-center py-12">
-        <Empty className="max-w-md border-0">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <BellIcon aria-hidden="true" />
-            </EmptyMedia>
-            <EmptyTitle>No notifications yet</EmptyTitle>
-            <EmptyDescription>
-              Price drops, target hits, and back-in-stock alerts appear here.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+        <WebPushStatusBanner />
+        <div className="flex flex-1 items-center justify-center py-12">
+          <Empty className="max-w-md border-0">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <BellIcon aria-hidden="true" />
+              </EmptyMedia>
+              <EmptyTitle>No notifications yet</EmptyTitle>
+              <EmptyDescription>
+                Price drops, target hits, and back-in-stock alerts appear here.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        </div>
       </div>
     )
   }
@@ -94,6 +91,8 @@ export function NotificationsClient() {
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <WebPushStatusBanner />
+
       {hasUnread ? (
         <div className="flex justify-end">
           <Button
@@ -109,34 +108,31 @@ export function NotificationsClient() {
         </div>
       ) : null}
 
-      <ItemGroup>
+      <div className="flex flex-col gap-3">
         {items.map((item) => (
-          <Item key={item.id} variant="outline">
-            <ItemContent>
-              <ItemTitle>
-                <span>{item.title}</span>
-                {!item.readAt ? <Badge variant="default">New</Badge> : null}
-              </ItemTitle>
-              <ItemDescription>
-                {item.body} · {new Date(item.createdAt).toLocaleString()}
-              </ItemDescription>
-            </ItemContent>
-            {!item.readAt ? (
-              <ItemActions>
+          <NotificationAlert
+            key={item.id}
+            variant={!item.readAt ? "info" : "default"}
+            icon={<BellIcon aria-hidden="true" />}
+            title={item.title}
+            badge={!item.readAt ? <Badge variant="default">New</Badge> : null}
+            description={`${item.body} · ${new Date(item.createdAt).toLocaleString()}`}
+            action={
+              !item.readAt ? (
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon-sm"
-                  aria-label="Mark as read"
+                  size="sm"
                   onClick={() => markRead.mutate(item.id)}
                 >
-                  <CheckIcon />
+                  <CheckIcon data-icon="inline-start" aria-hidden="true" />
+                  <span>Mark read</span>
                 </Button>
-              </ItemActions>
-            ) : null}
-          </Item>
+              ) : undefined
+            }
+          />
         ))}
-      </ItemGroup>
+      </div>
     </div>
   )
 }

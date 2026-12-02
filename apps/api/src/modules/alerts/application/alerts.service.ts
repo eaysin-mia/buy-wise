@@ -18,8 +18,12 @@ import type {
   NotificationListResponseDto,
   PriceAlertDto,
   PriceAlertListResponseDto,
+  PushSubscriptionCreateDto,
+  PushSubscriptionDto,
+  PushSubscriptionListResponseDto,
   UnreadCountResponseDto,
   UpdatePriceAlertDto,
+  VapidPublicKeyResponseDto,
 } from '@buywise/dtos/alerts';
 import type { AuthSessionDto } from '@buywise/dtos/auth';
 import { CatalogService } from '#modules/catalog/application/catalog.service.js';
@@ -31,6 +35,7 @@ import {
   AlertNotFoundError,
   AlertVariantNotFoundError,
   NotificationNotFoundError,
+  PushSubscriptionNotFoundError,
 } from '../domain/alerts.errors.js';
 import {
   buildAlertRuleKey,
@@ -41,7 +46,12 @@ import {
   ALERT_EMAIL_PORT,
   type AlertEmailPort,
 } from '../email/alert-email.port.js';
+import {
+  ALERT_PUSH_PORT,
+  type AlertPushPort,
+} from '../push/alert-push.port.js';
 import { AlertsRepository } from '../repositories/alerts.repository.js';
+import { PushSubscriptionsRepository } from '../repositories/push-subscription.repository.js';
 
 const ACTIVE_ALERTS_CAP = 50;
 const IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -62,11 +72,48 @@ const EvaluateAlertJobPayloadSchema = z.object({
 export class AlertsService {
   constructor(
     private readonly repo: AlertsRepository,
+    private readonly pushRepo: PushSubscriptionsRepository,
     private readonly meService: MeService,
     private readonly catalog: CatalogService,
     private readonly prices: PricesService,
     @Inject(ALERT_EMAIL_PORT) private readonly emailPort: AlertEmailPort,
+    @Inject(ALERT_PUSH_PORT) private readonly pushPort: AlertPushPort,
   ) {}
+
+  getVapidPublicKey(): VapidPublicKeyResponseDto {
+    return {
+      configured: this.pushPort.isConfigured(),
+      publicKey: this.pushPort.getPublicKey(),
+    };
+  }
+
+  async listPushSubscriptions(
+    session: AuthSessionDto | null,
+  ): Promise<PushSubscriptionListResponseDto> {
+    const userId = this.meService.assertAccount(session);
+    const items = await this.pushRepo.listByUser(userId);
+    return { items };
+  }
+
+  async upsertPushSubscription(
+    session: AuthSessionDto | null,
+    dto: PushSubscriptionCreateDto,
+  ): Promise<PushSubscriptionDto> {
+    const userId = this.meService.assertAccount(session);
+    return this.pushRepo.upsertForUser(userId, dto);
+  }
+
+  async deletePushSubscription(
+    session: AuthSessionDto | null,
+    id: string,
+  ): Promise<{ deleted: true }> {
+    const userId = this.meService.assertAccount(session);
+    const deleted = await this.pushRepo.deleteOwnedById(userId, id);
+    if (!deleted) {
+      throw new PushSubscriptionNotFoundError(id);
+    }
+    return { deleted: true };
+  }
 
   async listAlerts(
     session: AuthSessionDto | null,
@@ -386,6 +433,96 @@ export class AlertsService {
             error: sendResult.error,
           });
           await this.repo.recordDeliveryOutcome(alert.id, sendResult.sent);
+          continue;
+        }
+
+        if (ch === 'WEB_PUSH') {
+          if (!this.pushPort.isConfigured()) {
+            await this.repo.createNotificationIfNew({
+              userId: alert.userId,
+              type: notifType,
+              channel: 'WEB_PUSH',
+              dedupeKey,
+              title,
+              body,
+              data: {
+                alertId: alert.id,
+                productId: alert.productId,
+                variantId: alert.variantId,
+                listingId: input.listingId,
+                sellerId: input.sellerId,
+                priceMinor: evaluation.evaluatedPriceMinor,
+                currency: input.currency,
+              },
+              deliveryStatus: 'SKIPPED',
+              error: 'Web push VAPID keys not configured',
+            });
+            continue;
+          }
+
+          const targets = await this.pushRepo.listTargetsByUser(alert.userId);
+          if (targets.length === 0) {
+            await this.repo.createNotificationIfNew({
+              userId: alert.userId,
+              type: notifType,
+              channel: 'WEB_PUSH',
+              dedupeKey,
+              title,
+              body,
+              data: {
+                alertId: alert.id,
+                productId: alert.productId,
+                variantId: alert.variantId,
+                listingId: input.listingId,
+                sellerId: input.sellerId,
+                priceMinor: evaluation.evaluatedPriceMinor,
+                currency: input.currency,
+              },
+              deliveryStatus: 'SKIPPED',
+              error: 'No active push subscriptions',
+            });
+            continue;
+          }
+
+          let anySent = false;
+          let lastError: string | undefined;
+          for (const target of targets) {
+            const pushResult = await this.pushPort.send(target, {
+              title,
+              body,
+              url: '/settings/notifications',
+              tag: `alert-${alert.id}`,
+            });
+            if (pushResult.outcome === 'SENT') {
+              anySent = true;
+            } else {
+              if (pushResult.outcome === 'EXPIRED_410') {
+                await this.pushRepo.deleteById(target.id);
+              }
+              lastError = pushResult.error;
+            }
+          }
+
+          await this.repo.createNotificationIfNew({
+            userId: alert.userId,
+            type: notifType,
+            channel: 'WEB_PUSH',
+            dedupeKey,
+            title,
+            body,
+            data: {
+              alertId: alert.id,
+              productId: alert.productId,
+              variantId: alert.variantId,
+              listingId: input.listingId,
+              sellerId: input.sellerId,
+              priceMinor: evaluation.evaluatedPriceMinor,
+              currency: input.currency,
+            },
+            deliveryStatus: anySent ? 'SENT' : 'FAILED',
+            error: anySent ? undefined : lastError,
+          });
+          await this.repo.recordDeliveryOutcome(alert.id, anySent);
         }
       }
 

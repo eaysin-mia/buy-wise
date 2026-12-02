@@ -108,12 +108,26 @@ describe('alerts.rules', () => {
   });
 
   it('intersects requested channels with user notification preferences', () => {
-    const res = intersectNotificationChannels(['EMAIL', 'IN_APP', 'WEB_PUSH'], {
-      email: false,
-      webPush: false,
-      inApp: true,
-    });
-    expect(res.sendChannels).toEqual(['IN_APP']);
-    expect(res.skippedChannels).toEqual(['EMAIL', 'WEB_PUSH']);
+    const resDisabled = intersectNotificationChannels(
+      ['EMAIL', 'IN_APP', 'WEB_PUSH'],
+      {
+        email: false,
+        webPush: false,
+        inApp: true,
+      },
+    );
+    expect(resDisabled.sendChannels).toEqual(['IN_APP']);
+    expect(resDisabled.skippedChannels).toEqual(['EMAIL', 'WEB_PUSH']);
+
+    const resEnabled = intersectNotificationChannels(
+      ['EMAIL', 'IN_APP', 'WEB_PUSH'],
+      {
+        email: false,
+        webPush: true,
+        inApp: true,
+      },
+    );
+    expect(resEnabled.sendChannels).toEqual(['IN_APP', 'WEB_PUSH']);
+    expect(resEnabled.skippedChannels).toEqual(['EMAIL']);
   });
 });

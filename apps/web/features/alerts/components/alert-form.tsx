@@ -68,12 +68,14 @@ export function AlertForm({
   const [cooldownHours, setCooldownHours] = useState("24")
   const [useInApp, setUseInApp] = useState(true)
   const [useEmail, setUseEmail] = useState(true)
+  const [useWebPush, setUseWebPush] = useState(false)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     const channels: NotificationChannel[] = []
     if (useInApp) channels.push("IN_APP")
     if (useEmail) channels.push("EMAIL")
+    if (useWebPush) channels.push("WEB_PUSH")
     if (channels.length === 0) channels.push("IN_APP")
 
     const exponent = currency.toUpperCase() === "BDT" ? 2 : 2
@@ -238,6 +240,13 @@ export function AlertForm({
                 onCheckedChange={(v) => setUseEmail(Boolean(v))}
               />
               <span>Email</span>
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox
+                checked={useWebPush}
+                onCheckedChange={(v) => setUseWebPush(Boolean(v))}
+              />
+              <span>Web push</span>
             </label>
           </div>
         </Field>

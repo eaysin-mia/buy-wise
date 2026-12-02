@@ -9,9 +9,16 @@ import {
   type PriceAlertDto,
   PriceAlertListResponseSchema,
   PriceAlertSchema,
+  type PushSubscriptionCreateDto,
+  type PushSubscriptionDto,
+  type PushSubscriptionListResponseDto,
+  PushSubscriptionListResponseSchema,
+  PushSubscriptionSchema,
   type UnreadCountResponseDto,
   UnreadCountResponseSchema,
   type UpdatePriceAlertDto,
+  type VapidPublicKeyResponseDto,
+  VapidPublicKeyResponseSchema,
 } from "@buywise/dtos/alerts"
 
 import { API_ROUTES } from "@/constants/api-routes"
@@ -105,6 +112,35 @@ export function markNotificationRead(id: string): Promise<NotificationDto> {
 export function markAllNotificationsRead(): Promise<undefined> {
   return apiClient(API_ROUTES.ME_NOTIFICATIONS_READ_ALL, {
     method: "POST",
+    schema: EmptyVoidSchema,
+  })
+}
+
+export function getVapidPublicKey(): Promise<VapidPublicKeyResponseDto> {
+  return apiClient(API_ROUTES.ME_PUSH_SUBSCRIPTIONS_VAPID_KEY, {
+    schema: VapidPublicKeyResponseSchema,
+  })
+}
+
+export function listPushSubscriptions(): Promise<PushSubscriptionListResponseDto> {
+  return apiClient(API_ROUTES.ME_PUSH_SUBSCRIPTIONS, {
+    schema: PushSubscriptionListResponseSchema,
+  })
+}
+
+export function upsertPushSubscription(
+  input: PushSubscriptionCreateDto
+): Promise<PushSubscriptionDto> {
+  return apiClient(API_ROUTES.ME_PUSH_SUBSCRIPTIONS, {
+    method: "POST",
+    body: input,
+    schema: PushSubscriptionSchema,
+  })
+}
+
+export function deletePushSubscription(id: string): Promise<undefined> {
+  return apiClient(API_ROUTES.ME_PUSH_SUBSCRIPTION_BY_ID(id), {
+    method: "DELETE",
     schema: EmptyVoidSchema,
   })
 }

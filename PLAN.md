@@ -110,7 +110,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [x] Alert evaluation on each `tick` job: intersect `priceAlert.channels` with `userPreference.notifications`.
   - [x] `EMAIL` delivery via Brevo (create Brevo templates for price alert, back-in-stock, research complete, system).
   - [x] `IN_APP` delivery: write `notification` row; mark read via `POST /v1/me/notifications/:id/read`.
-  - [ ] `WEB_PUSH` gated to Phase 6 (requires `pushSubscription` collection + VAPID keys).
+  - [x] `WEB_PUSH` gated to Phase 6 (requires `pushSubscription` collection + VAPID keys).
   - [x] Email bounce handling: set `DELIVERY_FAILING` on alert after repeated failures.
 - [x] Build Phase 2 UI: Watchlist page (`/watchlist`), Alert form, Preferences page (`/settings/preferences`), Notification inbox (`/settings/notifications`).
 

@@ -71,10 +71,6 @@ export const CreatePriceAlertSchema = z
       .default(["IN_APP", "EMAIL"]),
     expiresAt: IsoDateTimeSchema.optional(),
   })
-  .refine((val) => !val.channels.includes("WEB_PUSH"), {
-    message: "WEB_PUSH is not supported in Phase 2",
-    path: ["channels"],
-  })
   .refine(
     (val) =>
       val.type !== "TARGET_PRICE" || val.targetPriceMinor !== undefined,
@@ -92,21 +88,16 @@ export const CreatePriceAlertSchema = z
   )
 export type CreatePriceAlertDto = z.infer<typeof CreatePriceAlertSchema>
 
-export const UpdatePriceAlertSchema = z
-  .object({
-    targetPriceMinor: z.number().int().positive().optional(),
-    percentDrop: z.number().positive().max(95).optional(),
-    sellerIds: z.array(ObjectIdStringSchema).max(20).optional(),
-    conditions: z.array(ConditionSchema).min(1).max(4).optional(),
-    mode: AlertModeSchema.optional(),
-    cooldownHours: z.number().int().min(1).max(720).optional(),
-    channels: z.array(NotificationChannelSchema).min(1).max(3).optional(),
-    expiresAt: IsoDateTimeSchema.nullable().optional(),
-  })
-  .refine((val) => !val.channels || !val.channels.includes("WEB_PUSH"), {
-    message: "WEB_PUSH is not supported in Phase 2",
-    path: ["channels"],
-  })
+export const UpdatePriceAlertSchema = z.object({
+  targetPriceMinor: z.number().int().positive().optional(),
+  percentDrop: z.number().positive().max(95).optional(),
+  sellerIds: z.array(ObjectIdStringSchema).max(20).optional(),
+  conditions: z.array(ConditionSchema).min(1).max(4).optional(),
+  mode: AlertModeSchema.optional(),
+  cooldownHours: z.number().int().min(1).max(720).optional(),
+  channels: z.array(NotificationChannelSchema).min(1).max(3).optional(),
+  expiresAt: IsoDateTimeSchema.nullable().optional(),
+})
 export type UpdatePriceAlertDto = z.infer<typeof UpdatePriceAlertSchema>
 
 export const ListPriceAlertsQuerySchema = CursorPaginationQuerySchema.extend({
@@ -177,3 +168,42 @@ export const UnreadCountResponseSchema = z.object({
   unreadCount: z.number().int().min(0),
 })
 export type UnreadCountResponseDto = z.infer<typeof UnreadCountResponseSchema>
+
+export const PushSubscriptionKeysSchema = z.object({
+  p256dh: z.string().min(1).max(512),
+  auth: z.string().min(1).max(256),
+})
+export type PushSubscriptionKeysDto = z.infer<
+  typeof PushSubscriptionKeysSchema
+>
+
+export const PushSubscriptionCreateSchema = z.object({
+  endpoint: z.string().url().max(2048),
+  keys: PushSubscriptionKeysSchema,
+})
+export type PushSubscriptionCreateDto = z.infer<
+  typeof PushSubscriptionCreateSchema
+>
+
+export const PushSubscriptionSchema = z.object({
+  id: ObjectIdStringSchema,
+  userId: z.string().min(1),
+  endpoint: z.string().url().max(2048),
+  createdAt: IsoDateTimeSchema,
+})
+export type PushSubscriptionDto = z.infer<typeof PushSubscriptionSchema>
+
+export const PushSubscriptionListResponseSchema = z.object({
+  items: z.array(PushSubscriptionSchema).max(50),
+})
+export type PushSubscriptionListResponseDto = z.infer<
+  typeof PushSubscriptionListResponseSchema
+>
+
+export const VapidPublicKeyResponseSchema = z.object({
+  configured: z.boolean(),
+  publicKey: z.string().min(1).nullable(),
+})
+export type VapidPublicKeyResponseDto = z.infer<
+  typeof VapidPublicKeyResponseSchema
+>

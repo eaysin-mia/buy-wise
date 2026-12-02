@@ -105,4 +105,8 @@ export const API_ROUTES = {
   ME_NOTIFICATIONS_READ_ALL: "/v1/me/notifications/read-all",
   ME_NOTIFICATION_READ: (id: string) =>
     `/v1/me/notifications/${encodeURIComponent(id)}/read`,
+  ME_PUSH_SUBSCRIPTIONS: "/v1/me/push-subscriptions",
+  ME_PUSH_SUBSCRIPTIONS_VAPID_KEY: "/v1/me/push-subscriptions/vapid-key",
+  ME_PUSH_SUBSCRIPTION_BY_ID: (id: string) =>
+    `/v1/me/push-subscriptions/${encodeURIComponent(id)}`,
 } as const
