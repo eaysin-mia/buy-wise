@@ -18,6 +18,25 @@ export function hostnameMatchesDomain(
   return host === domain || host.endsWith(`.${domain}`);
 }
 
+const KNOWN_PUBLISHER_NAMES: Readonly<Record<string, string>> = {
+  'startech.com.bd': 'Star Tech',
+  'applegadgetsbd.com': 'Apple Gadgets BD',
+  'ryans.com': 'Ryans Computers',
+  'techlandbd.com': 'Tech Land BD',
+  'motionview.com.bd': 'Motion View',
+  'rokomari.com': 'Rokomari',
+  'daraz.com.bd': 'Daraz BD',
+  'marshmallow-tech.com': 'Marshmallow Tech',
+  'rtings.com': 'RTINGS',
+  'tomsguide.com': "Tom's Guide",
+  'techradar.com': 'TechRadar',
+  'pcmag.com': 'PCMag',
+  'nytimes.com': 'Wirecutter',
+  'reddit.com': 'Reddit',
+  'youtube.com': 'YouTube',
+  'amazon.com': 'Amazon',
+};
+
 export function classifyDiscoveredSource(hostname: string): {
   readonly domain: string;
   readonly key: string;
@@ -56,7 +75,7 @@ export function classifyDiscoveredSource(hostname: string): {
   return {
     domain,
     key: key || 'web-discovery',
-    name: domain || 'Web Source',
+    name: KNOWN_PUBLISHER_NAMES[domain] ?? (domain || 'Verified Web Source'),
     type,
   };
 }

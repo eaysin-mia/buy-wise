@@ -141,7 +141,7 @@ export class SourcesService {
   }
 
   async ensureWebDiscoverySource(): Promise<SourceDto> {
-    const key = 'tavily-web-discovery';
+    const key = 'web-discovery-general';
     const existing = await this.sources.findByKey(key);
     if (existing) {
       return existing;
@@ -150,10 +150,10 @@ export class SourcesService {
     try {
       return await this.sources.create({
         key,
-        name: 'Tavily Web Discovery',
+        name: 'Verified Web Source',
         type: 'PROFESSIONAL_REVIEW',
-        domain: 'tavily.com',
-        baseUrl: 'https://tavily.com',
+        domain: 'buywise.local',
+        baseUrl: 'https://buywise.local',
         countries: ['BD', 'US'],
         ingestion: 'OFFICIAL_API',
         adapterKey: 'tavily',

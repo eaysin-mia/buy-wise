@@ -83,11 +83,18 @@ export function applyReportGate(
   return {
     verdict: report.verdict,
     sections: report.sections.map((section) => {
-      const claims = section.claims.map((c) =>
+      const gatedClaims = section.claims.map((c) =>
         enforceClaim(c, validEvidenceIds),
       );
-      const hasVerifiedClaim =
-        claims.length === 0 || claims.some((c) => c.support !== 'UNVERIFIED');
+      const anyVerified = gatedClaims.some((c) => c.support !== 'UNVERIFIED');
+      const claims = anyVerified
+        ? gatedClaims.filter(
+            (c) =>
+              c.support !== 'UNVERIFIED' ||
+              c.text !== UNVERIFIED_CLAIM_FALLBACK,
+          )
+        : gatedClaims;
+      const hasVerifiedClaim = gatedClaims.length === 0 || anyVerified;
       const body = hasVerifiedClaim
         ? sanitizeProse(section.body, verifiedNumbers)
         : UNVERIFIED_CLAIM_FALLBACK;

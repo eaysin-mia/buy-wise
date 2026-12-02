@@ -382,12 +382,11 @@ describe('Ingestion -> Evidence -> Research Report (E2E)', () => {
     expect(res.body.sections[0]?.body).toBe(
       'Lowest verified price is 3499000.',
     );
+    expect(res.body.sections[0]?.claims).toHaveLength(1);
     expect(res.body.sections[0]?.claims[0]?.support).toBe('SUPPORTED');
     expect(res.body.sections[0]?.claims[0]?.evidenceIds).toEqual([
       evidenceStore[0]?.id,
     ]);
-    expect(res.body.sections[0]?.claims[1]?.support).toBe('UNVERIFIED');
-    expect(res.body.sections[0]?.claims[1]?.evidenceIds).toEqual([]);
   });
 
   it('rejects malformed session ObjectId on GET /v1/research/:id/report with 400 VALIDATION_ERROR', async () => {

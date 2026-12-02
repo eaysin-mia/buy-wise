@@ -45,18 +45,14 @@ describe('evidence-gate.rules', () => {
       validIds,
     );
 
-    expect(report.sections[0]?.claims[0]).toEqual({
-      text: '120Hz OLED panel',
-      evidenceIds: ['ev-1'],
-      support: 'SUPPORTED',
-      claimKind: 'INDEPENDENT_MEASUREMENT',
-    });
-    expect(report.sections[0]?.claims[1]).toEqual({
-      text: UNVERIFIED_CLAIM_FALLBACK,
-      evidenceIds: [],
-      support: 'UNVERIFIED',
-      claimKind: 'AI_DERIVED',
-    });
+    expect(report.sections[0]?.claims).toEqual([
+      {
+        text: '120Hz OLED panel',
+        evidenceIds: ['ev-1'],
+        support: 'SUPPORTED',
+        claimKind: 'INDEPENDENT_MEASUREMENT',
+      },
+    ]);
     expect(report.fit[0]?.tradeoffs[0]).toEqual({
       label: UNVERIFIED_CLAIM_FALLBACK,
       evidenceIds: [],

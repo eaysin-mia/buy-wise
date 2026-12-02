@@ -29,6 +29,7 @@ import type {
   ResearchStageStateDto,
 } from '@buywise/dtos/research';
 import type { JobDto } from '@buywise/dtos/sources';
+import { SafeFetcher } from '#infra/safe-fetcher.service.js';
 import { AiService } from '#modules/ai/application/ai.service.js';
 import { CatalogService } from '#modules/catalog/application/catalog.service.js';
 import { EvidenceService } from '#modules/evidence/application/evidence.service.js';
@@ -108,6 +109,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     private readonly searchPort?: SearchPort,
     @Optional() private readonly sourcesService?: SourcesService,
     @Optional() private readonly ingestUrlUseCase?: IngestUrlUseCase,
+    @Optional() private readonly safeFetcher?: SafeFetcher,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -515,6 +517,25 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     };
   }
 
+  private async isUrlReachable(
+    url: string,
+    hostname: string,
+  ): Promise<boolean> {
+    if (!this.safeFetcher) return true;
+    try {
+      const res = await this.safeFetcher.fetch(url, {
+        method: 'GET',
+        allowedHosts: [hostname],
+        respectsRobotsTxt: false,
+        timeoutMs: 4_000,
+        maxBytes: 16_384,
+      });
+      return res.status >= 200 && res.status < 400;
+    } catch {
+      return false;
+    }
+  }
+
   private async collectLiveWebEvidence(
     ctx: ResearchPipelineContext,
     options?: {
@@ -537,6 +558,14 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         try {
           parsedUrl = new URL(item.url);
         } catch {
+          continue;
+        }
+
+        const reachable = await this.isUrlReachable(
+          item.url,
+          parsedUrl.hostname,
+        );
+        if (!reachable) {
           continue;
         }
 
@@ -792,13 +821,20 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       return { skipped: true };
     }
 
+    const effectiveVerdict =
+      ctx.products.length === 0 &&
+      ctx.listings.length === 0 &&
+      synthesized.data.verdict === 'BUY_NOW'
+        ? 'CONSIDER_ALTERNATIVES'
+        : synthesized.data.verdict;
+
     const now = new Date();
     const staleAfter = new Date(now.getTime() + REPORT_STALE_WINDOW_MS);
     const savedReport = await this.reports.upsertBySessionId({
       sessionId: ctx.sessionId,
       userId: ctx.session.userId,
       schemaVersion: REPORT_SCHEMA_VERSION,
-      verdict: synthesized.data.verdict,
+      verdict: effectiveVerdict,
       sections: synthesized.data.sections,
       fit: synthesized.data.fit,
       priceSnapshot: toPriceSnapshotItems(ctx.listings),
