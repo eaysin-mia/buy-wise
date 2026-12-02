@@ -394,7 +394,7 @@ AlertStatusReason =
   DELIVERY_FAILING;
 
 // ── Research ───────────────────────────────────────
-ResearchMode = PRODUCT | COMPARE | REQUIREMENTS | ALTERNATIVES | DEEP;
+ResearchMode = QUICK | PRODUCT | COMPARE | REQUIREMENTS | ALTERNATIVES | DEEP;
 QueryInputType =
   PRODUCT_NAME | MODEL_NUMBER | URL | NATURAL_LANGUAGE | CATEGORY | IMAGE; // IMAGE: Phase 3 only — do not implement in MVP or Phase 2
 ResearchStatus =
@@ -420,6 +420,16 @@ RequirementType = HARD_CONSTRAINT | SOFT_PREFERENCE | EXCLUSION;
 MessageRole = USER | ASSISTANT;
 ClaimSupport = SUPPORTED | PARTIAL | UNVERIFIED;
 ReportVerdict = BUY_NOW | WAIT | CONSIDER_ALTERNATIVES | INSUFFICIENT_DATA;
+NoticeCode =
+  PRICES_UNDATED |
+  NO_LOCAL_LISTINGS |
+  HARD_CONSTRAINT_UNVERIFIED |
+  PRICE_RISE |
+  STALE_DATA |
+  SOURCE_SKIPPED |
+  LISTING_NEEDS_REVIEW |
+  THIN_EVIDENCE;
+FeedbackAction = NOT_INTERESTED | MORE_LIKE_THIS;
 ReportSectionKey =
   EXECUTIVE_SUMMARY |
   PRODUCT_OVERVIEW |
@@ -703,7 +713,7 @@ One seller's offer for one variant on one source. Holds the current snapshot. Hi
            reasons: string[]; candidateVariantIds?: ObjectId[]; decidedBy?: "SYSTEM" | string; decidedAt?: Date },
   condition: Condition, country: string, currency: string,
   current: { priceMinor?: Minor; listPriceMinor?: Minor; shippingMinor?: Minor; estimatedTotalMinor?: Minor;
-             taxIncluded?: boolean; availability: Availability; lastChangedAt: Date },
+             taxIncluded?: boolean; availability: Availability; lastChangedAt: Date; capturedAtKnown?: boolean },
   warranty?: { provider: WarrantyProvider; months?: number; notes?: string },
   returnPolicy?: { returnable?: boolean; windowDays?: number; notes?: string },
   flags: { code: ListingFlag; severity: FlagSeverity; detail?: string; detectedAt: Date; evidenceId?: ObjectId }[],
@@ -1096,6 +1106,7 @@ Don't copy the user's email here. Read it from Better Auth at send time. Stop se
   stages: { key: ResearchStage; status: StageStatus; startedAt?: Date; finishedAt?: Date;
             counts?: Record<string, number>; error?: { code: IngestionErrorCode; message: string } }[],
   productIds: ObjectId[],                                  // products actually researched, max 20
+  feedback?: { productId: ObjectId; action: FeedbackAction; createdAt: Date }[],
   reportId?: ObjectId,
   failure?: { code: string; message: string },
   startedAt?: Date, completedAt?: Date, createdAt, updatedAt }
@@ -1121,10 +1132,12 @@ Indexes: `{sessionId:1, createdAt:1}` · `{userId:1}`
 
 ```ts
 { _id, sessionId, userId: string,                                       // sessionId unique
-  schemaVersion: number,
+  schemaVersion: number,                                                  // v1 = sections[], v2 = blocks[]
   verdict?: ReportVerdict,
-  sections: { key: ReportSectionKey; title: string; body: string /*markdown, our words*/;
-              claims: { text: string; support: ClaimSupport; claimKind: ClaimKind; evidenceIds: ObjectId[] }[] }[],
+  blocks?: ReportBlock[],                                                 // v2 canonical typed response blocks (IDs only for sources/listings; hydrated at read time)
+  notices?: { code: NoticeCode; message?: string }[],                     // pipeline-time deterministic warnings (STALE_DATA derived at read time)
+  sections?: { key: ReportSectionKey; title: string; body: string /*markdown, our words*/;
+               claims: { text: string; support: ClaimSupport; claimKind: ClaimKind; evidenceIds: ObjectId[] }[] }[], // v1 legacy only
   fit: { productId: ObjectId; variantId: ObjectId; rank: number;
          passed:   { label: string; evidenceIds: ObjectId[] }[],       // "✓ within budget"
          tradeoffs:{ label: string; evidenceIds: ObjectId[] }[] }[],   // "✗ heavier than B"
@@ -1257,6 +1270,8 @@ Embedded array caps (enforce in code, one constant each):
 | `issueCluster.representative`                  | 5       |
 | `ingestionRun.errors`                          | 20      |
 | `researchSession.productIds`                   | 20      |
+| `researchSession.feedback`                     | 50      |
+| `researchReport.notices`                       | 10      |
 | `userPreference` brand lists                   | 50 each |
 
 Retention:

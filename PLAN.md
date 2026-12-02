@@ -128,3 +128,23 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 - [x] Security headers audit: CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` in `next.config.ts`.
 - [x] Production build verification: `pnpm build` across all packages with zero errors.
 - [ ] Move `apps/web` to Vercel Pro / Netlify before enabling affiliate links or paid tiers.
+
+---
+
+## Phase 7: Typed Answer Blocks, Notices & Quick Research
+
+- [x] **DTOs & Schemas (`packages/dtos` + `apps/api`):**
+  - [x] Add `QUICK` to `ResearchModeSchema`, `NoticeCodeSchema`, `FeedbackActionSchema`, and `ResearchFeedbackSchema`.
+  - [x] Add `capturedAtKnown?: boolean` to `ListingCurrentPriceSchema` and Mongoose `listing` schema/mapper.
+  - [x] Add `feedback` array to `researchSession` and `blocks` + `notices` (`schemaVersion: 2`) to `ResearchReportSchema` / Mongoose `researchReport` schema (preserving `schemaVersion: 1` `sections` compatibility).
+- [x] **AI Pipeline, Evidence Gate & Endpoints (`apps/api`):**
+  - [x] Upgrade `injectVerifiedNumbers` in `evidence-gate.rules.ts` to support typed value tokens (`{{money:...}}`, `{{count:...}}`, `{{spec:...}}`) alongside legacy `{{key}}` tokens.
+  - [x] Emit deterministic `NoticeCode`s (`PRICES_UNDATED`, `NO_LOCAL_LISTINGS`, `HARD_CONSTRAINT_UNVERIFIED`, etc.) in `ResearchOrchestratorService`.
+  - [x] Add language-matching instructions (`English`, `Bangla`, `Banglish`) to `query-parser` and `research-synthesizer` prompts.
+  - [x] Support `QUICK` mode synchronous `200` fast-path on `POST /v1/research` when fresh cached data satisfies the query.
+  - [x] Add `POST /v1/research/:id/feedback` (`NOT_INTERESTED` | `MORE_LIKE_THIS`) to steer candidate ranking/alternatives.
+- [x] **Frontend UI (`apps/web`):**
+  - [x] Build `NoticeBar`, `PriceTokenText`, and `NeedsCheckList` components; update `FreshnessStamp` to show `unknown` when `capturedAtKnown === false`.
+  - [x] Update `ReportView` to render typed `blocks` (`schemaVersion: 2`) with `sections` fallback (`schemaVersion: 1`).
+  - [x] Wire `Not interested` / `More like this` feedback buttons on candidate/alternative cards and `/quick` mode in `ResearchComposer`.
+  - [x] Add unit/integration tests and verify `pnpm build && pnpm typecheck && pnpm lint && pnpm test`.

@@ -85,6 +85,7 @@ export const ListingCurrentPriceSchema = z.object({
   taxIncluded: z.boolean().optional(),
   availability: AvailabilitySchema,
   lastChangedAt: IsoDateTimeSchema,
+  capturedAtKnown: z.boolean().optional(),
 })
 export type ListingCurrentPriceDto = z.infer<typeof ListingCurrentPriceSchema>
 

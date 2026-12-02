@@ -165,6 +165,18 @@ export class ResearchService {
     );
 
     if (!replayed && session.status === 'QUEUED') {
+      if (dto.mode === 'QUICK' && attachedProductIds.length > 0) {
+        await this.orchestrator.runPipeline(session.id);
+        const quickReport = await this.reports.findBySessionId(session.id);
+        if (quickReport) {
+          const hydrated = await this.hydrateReportSources(quickReport);
+          return {
+            id: session.id,
+            status: 'COMPLETED',
+            report: hydrated,
+          };
+        }
+      }
       await this.orchestrator.enqueueAndTrigger(session.id);
     }
 
@@ -316,6 +328,25 @@ export class ResearchService {
       throw new ResearchReportNotFoundError(session.id);
     }
     return this.hydrateReportSources(report);
+  }
+
+  async submitFeedback(
+    authSession: AuthSessionDto | null,
+    sessionId: string,
+    dto: { productId: string; action: 'NOT_INTERESTED' | 'MORE_LIKE_THIS' },
+  ): Promise<ResearchSessionDto> {
+    const actor = this.requireActor(authSession);
+    await this.getOwnedSession(actor.userId, sessionId);
+    const updated = await this.sessions.upsertFeedback(
+      sessionId,
+      actor.userId,
+      dto.productId,
+      dto.action,
+    );
+    if (!updated) {
+      throw new ResearchSessionNotFoundError(sessionId);
+    }
+    return updated;
   }
 
   async shareSession(
@@ -590,10 +621,27 @@ export class ResearchService {
 
   private async hydrateReportSources(
     report: ResearchReportDto,
+    nowMs = Date.now(),
   ): Promise<ResearchReportDto> {
+    const staleAtMs = Date.parse(report.staleAfter);
+    const isStale = Number.isFinite(staleAtMs) && nowMs > staleAtMs;
+    const existingNotices = report.notices ?? [];
+    const hasStaleNotice = existingNotices.some((n) => n.code === 'STALE_DATA');
+    const notices =
+      isStale && !hasStaleNotice
+        ? [
+            ...existingNotices,
+            {
+              code: 'STALE_DATA' as const,
+              message:
+                'This report has passed its freshness window. Refresh to check latest prices and stock.',
+            },
+          ]
+        : existingNotices;
+
     const evidenceIds = collectReportEvidenceIds(report);
     if (evidenceIds.length === 0) {
-      return report;
+      return { ...report, notices };
     }
     const evidenceList = await this.evidence.findEvidenceByIds(evidenceIds);
     const sourceIds = evidenceList.map((ev) => ev.sourceId);
@@ -602,6 +650,7 @@ export class ResearchService {
 
     return {
       ...report,
+      notices,
       sources: buildReportSourceCitations(evidenceList, sourcesById),
     };
   }

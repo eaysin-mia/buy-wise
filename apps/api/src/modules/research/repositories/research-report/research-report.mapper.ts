@@ -11,7 +11,12 @@ export function mapResearchReportToDto(
     userId: doc.userId,
     schemaVersion: doc.schemaVersion,
     verdict: doc.verdict,
-    sections: doc.sections.map((section) => ({
+    blocks: doc.blocks ?? [],
+    notices: (doc.notices ?? []).map((n) => ({
+      code: n.code,
+      ...(n.message ? { message: n.message } : {}),
+    })),
+    sections: (doc.sections ?? []).map((section) => ({
       key: section.key,
       title: section.title,
       body: section.body,

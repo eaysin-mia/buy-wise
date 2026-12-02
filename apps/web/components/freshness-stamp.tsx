@@ -6,6 +6,7 @@ import { cn } from "@/utils"
 
 export interface FreshnessStampProps {
   readonly lastCheckedAt?: string | null
+  readonly capturedAtKnown?: boolean
   readonly className?: string
 }
 
@@ -47,8 +48,28 @@ const TIER_CLASS: Record<"fresh" | "aging" | "stale", string> = {
 
 export function FreshnessStamp({
   lastCheckedAt,
+  capturedAtKnown,
   className,
 }: FreshnessStampProps) {
+  if (capturedAtKnown === false) {
+    return (
+      <Badge
+        variant="outline"
+        className={cn(
+          "gap-1 border-aging/40 font-normal text-aging",
+          className
+        )}
+        title={
+          lastCheckedAt
+            ? `Retailer date unknown · Checked ${new Date(lastCheckedAt).toLocaleString()}`
+            : "Retailer date unknown"
+        }
+      >
+        <ClockIcon data-icon="inline-start" aria-hidden="true" />
+        <span>unknown</span>
+      </Badge>
+    )
+  }
   if (!lastCheckedAt) {
     return null
   }

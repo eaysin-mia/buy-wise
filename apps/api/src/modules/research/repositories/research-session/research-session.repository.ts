@@ -539,6 +539,45 @@ export class ResearchSessionRepository {
     return doc ? mapResearchSessionToDto(doc) : null;
   }
 
+  async upsertFeedback(
+    sessionId: string,
+    userId: string,
+    productId: string,
+    action: 'NOT_INTERESTED' | 'MORE_LIKE_THIS',
+    now = new Date(),
+  ): Promise<ResearchSessionDto | null> {
+    if (
+      !Types.ObjectId.isValid(sessionId) ||
+      !Types.ObjectId.isValid(productId)
+    ) {
+      return null;
+    }
+    const sessionOid = new Types.ObjectId(sessionId);
+    const productOid = new Types.ObjectId(productId);
+    await this.model
+      .updateOne(
+        { _id: sessionOid, userId },
+        { $pull: { feedback: { productId: productOid } } },
+      )
+      .exec();
+    const doc = await this.model
+      .findOneAndUpdate(
+        { _id: sessionOid, userId },
+        {
+          $push: {
+            feedback: {
+              $each: [{ productId: productOid, action, createdAt: now }],
+              $slice: -50,
+            },
+          },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean()
+      .exec();
+    return doc ? mapResearchSessionToDto(doc) : null;
+  }
+
   async deleteOwnedById(
     sessionId: string,
     userId: string,

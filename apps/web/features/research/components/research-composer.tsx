@@ -47,12 +47,14 @@ import {
   SquareIcon,
   TagIcon,
   XIcon,
+  ZapIcon,
 } from "lucide-react"
 
 import { MESSAGES } from "@/constants/messages"
 import { useSearchProducts } from "@/features/catalog/hooks/queries"
 
 export type ResearchSlashCommand =
+  | "/quick"
   | "/compare"
   | "/alternatives"
   | "/prices"
@@ -67,6 +69,12 @@ const SLASH_ACTIONS: ReadonlyArray<{
   readonly description: string
   readonly icon: LucideIcon
 }> = [
+  {
+    command: "/quick",
+    label: "Quick answer",
+    description: "Instant answer from cached data when available",
+    icon: ZapIcon,
+  },
   {
     command: "/compare",
     label: "Compare variants",

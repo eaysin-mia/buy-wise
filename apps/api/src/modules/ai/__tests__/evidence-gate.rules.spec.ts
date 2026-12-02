@@ -112,4 +112,13 @@ describe('evidence-gate.rules', () => {
 
     expect(result).toBe('Lowest price is BDT 45,000 across 4 offers.');
   });
+
+  it('injects typed value tokens ({{money:...}}, {{count:...}})', () => {
+    const result = injectVerifiedNumbers(
+      'Offer {{money:listing_9f2}} across {{count:offers}} sellers.',
+      { 'money:listing_9f2': 'BDT 5200.00', 'count:offers': 3 },
+    );
+
+    expect(result).toBe('Offer BDT 5200.00 across 3 sellers.');
+  });
 });

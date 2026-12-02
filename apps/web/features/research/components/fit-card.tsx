@@ -1,13 +1,16 @@
 import type { ProductFitDto } from "@buywise/dtos/ai"
+import type { FeedbackAction } from "@buywise/dtos/research"
 import { Badge } from "@workspace/ui/components/badge"
+import { Button } from "@workspace/ui/components/button"
 import {
   Card,
   CardContent,
   CardDescription,
+  CardFooter,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
-import { CheckIcon, XIcon } from "lucide-react"
+import { CheckIcon, ThumbsDownIcon, ThumbsUpIcon, XIcon } from "lucide-react"
 
 import {
   EvidenceChip,
@@ -18,9 +21,19 @@ export interface FitCardProps {
   readonly fit: ProductFitDto
   readonly productName?: string
   readonly evidenceById: ReadonlyMap<string, EvidenceChipData>
+  readonly currentFeedback?: FeedbackAction
+  readonly onFeedback?: (productId: string, action: FeedbackAction) => void
+  readonly isSubmittingFeedback?: boolean
 }
 
-export function FitCard({ fit, productName, evidenceById }: FitCardProps) {
+export function FitCard({
+  fit,
+  productName,
+  evidenceById,
+  currentFeedback,
+  onFeedback,
+  isSubmittingFeedback = false,
+}: FitCardProps) {
   return (
     <Card>
       <CardHeader>
@@ -81,6 +94,34 @@ export function FitCard({ fit, productName, evidenceById }: FitCardProps) {
           </div>
         ) : null}
       </CardContent>
+      {onFeedback ? (
+        <CardFooter className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant={
+              currentFeedback === "MORE_LIKE_THIS" ? "secondary" : "outline"
+            }
+            disabled={isSubmittingFeedback}
+            onClick={() => onFeedback(fit.productId, "MORE_LIKE_THIS")}
+          >
+            <ThumbsUpIcon data-icon="inline-start" aria-hidden="true" />
+            <span>More like this</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant={
+              currentFeedback === "NOT_INTERESTED" ? "secondary" : "outline"
+            }
+            disabled={isSubmittingFeedback}
+            onClick={() => onFeedback(fit.productId, "NOT_INTERESTED")}
+          >
+            <ThumbsDownIcon data-icon="inline-start" aria-hidden="true" />
+            <span>Not interested</span>
+          </Button>
+        </CardFooter>
+      ) : null}
     </Card>
   )
 }

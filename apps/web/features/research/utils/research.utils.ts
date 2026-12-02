@@ -1,6 +1,6 @@
 import type { ResearchReportDto, ResearchStatus } from "@buywise/dtos/research"
 
-export const CURRENT_REPORT_SCHEMA_VERSION = 1
+export const CURRENT_REPORT_SCHEMA_VERSION = 2
 
 export function createResearchIdempotencyKey(): string {
   return crypto.randomUUID()

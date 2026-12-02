@@ -6,9 +6,11 @@ import { describe, expect, it } from 'vitest';
 import {
   applyClarificationAnswers,
   buildClarificationsForQuery,
+  buildReportBlocks,
   buildReportSourceCitations,
   buildVerifiedNumbersMap,
   collectReportEvidenceIds,
+  computeReportNotices,
   extractUrlHostname,
   isWithinFreshness,
   PRICE_FRESHNESS_MS,
@@ -174,6 +176,9 @@ describe('research.rules (pure domain)', () => {
       offer_count: 0,
       evidence_count: 1,
       spec_count: 1,
+      'count:offers': 0,
+      'count:evidence': 1,
+      'count:specs': 1,
     });
 
     const sourceMap = new Map<string, SourceDto>([
@@ -230,5 +235,64 @@ describe('research.rules (pure domain)', () => {
       fit: [],
     });
     expect(refIds).toEqual([ev.id]);
+  });
+
+  it('computes deterministic notices and builds typed report blocks', () => {
+    const notices = computeReportNotices({
+      listings: [],
+      priceSummaries: [],
+      evidence: [],
+      requirements: [
+        {
+          key: 'anc',
+          label: 'Active noise cancellation',
+          type: 'HARD_CONSTRAINT',
+          value: true,
+        },
+      ],
+      fit: [],
+    });
+
+    expect(notices.map((n) => n.code)).toEqual([
+      'NO_LOCAL_LISTINGS',
+      'THIN_EVIDENCE',
+      'HARD_CONSTRAINT_UNVERIFIED',
+    ]);
+
+    const blocks = buildReportBlocks({
+      verdict: 'CONSIDER_ALTERNATIVES',
+      sections: [
+        {
+          key: 'EXECUTIVE_SUMMARY',
+          title: 'Executive Summary',
+          body: 'Summary body',
+          claims: [
+            {
+              text: 'Claim 1',
+              support: 'SUPPORTED',
+              claimKind: 'SOURCE_CLAIM',
+              evidenceIds: ['507f1f77bcf86cd799439099'],
+            },
+          ],
+        },
+      ],
+      fit: [],
+      notices,
+      needsCheck: ['Confirm local warranty coverage'],
+      followups: ['Which alternative has the best mic quality?'],
+    });
+
+    expect(blocks.some((b) => b.type === 'notice')).toBe(true);
+    expect(blocks.some((b) => b.type === 'verdict')).toBe(true);
+    expect(blocks.some((b) => b.type === 'summary')).toBe(true);
+    expect(blocks.some((b) => b.type === 'needs_check')).toBe(true);
+    expect(blocks.some((b) => b.type === 'followups')).toBe(true);
+    expect(
+      collectReportEvidenceIds({
+        sections: [],
+        blocks,
+        fit: [],
+      }),
+    ).toEqual(['507f1f77bcf86cd799439099']);
   });
 });

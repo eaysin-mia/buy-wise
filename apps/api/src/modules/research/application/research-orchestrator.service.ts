@@ -45,7 +45,9 @@ import { ResolveProductUseCase } from '#modules/matching/application/resolve-pro
 import { IngestUrlUseCase } from '#modules/matching/application/ingest-url.use-case.js';
 import { PricesService } from '#modules/prices/application/prices.service.js';
 import {
+  buildReportBlocks,
   buildVerifiedNumbersMap,
+  computeReportNotices,
   isWithinFreshness,
   PRICE_FRESHNESS_MS,
   REPORT_SCHEMA_VERSION,
@@ -528,10 +530,16 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         allowedHosts: [hostname],
         respectsRobotsTxt: false,
         timeoutMs: 4_000,
-        maxBytes: 16_384,
+        maxBytes: 2 * 1024 * 1024,
       });
       return res.status >= 200 && res.status < 400;
-    } catch {
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        err.message.includes('exceeded max size limit')
+      ) {
+        return true;
+      }
       return false;
     }
   }
@@ -830,12 +838,29 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
 
     const now = new Date();
     const staleAfter = new Date(now.getTime() + REPORT_STALE_WINDOW_MS);
+    const notices = computeReportNotices({
+      listings: ctx.listings,
+      priceSummaries: ctx.priceSummaries,
+      evidence: allEvidence,
+      requirements: ctx.session.intent.requirements,
+      fit: synthesized.data.fit,
+    });
+    const blocks = buildReportBlocks({
+      verdict: effectiveVerdict,
+      sections: synthesized.data.sections,
+      fit: synthesized.data.fit,
+      notices,
+      needsCheck: synthesized.data.needsCheck,
+      followups: synthesized.data.followups,
+    });
     const savedReport = await this.reports.upsertBySessionId({
       sessionId: ctx.sessionId,
       userId: ctx.session.userId,
       schemaVersion: REPORT_SCHEMA_VERSION,
       verdict: effectiveVerdict,
-      sections: synthesized.data.sections,
+      blocks,
+      notices,
+      sections: [],
       fit: synthesized.data.fit,
       priceSnapshot: toPriceSnapshotItems(ctx.listings),
       dataSnapshotAt: now,
@@ -844,10 +869,11 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     });
 
     const buildStage = ctx.stages.find((s) => s.key === 'BUILD_REPORT');
+    const blockCount = savedReport.blocks?.length ?? 0;
     if (buildStage) {
       buildStage.status = 'DONE';
       buildStage.finishedAt = now.toISOString();
-      buildStage.counts = { sections: savedReport.sections.length };
+      buildStage.counts = { blocks: blockCount };
     }
 
     await this.sessions.finalizeSuccess({
@@ -859,6 +885,6 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       completedAt: now,
     });
 
-    return { counts: { sections: savedReport.sections.length } };
+    return { counts: { blocks: blockCount } };
   }
 }

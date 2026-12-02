@@ -17,6 +17,7 @@ import {
   type ShareResearchResponseDto,
   ShareResearchResponseSchema,
   type SubmitClarificationDto,
+  type SubmitResearchFeedbackDto,
 } from "@buywise/dtos/research"
 import { z } from "zod"
 
@@ -154,5 +155,16 @@ export function askResearchFollowUp(
     method: "POST",
     body: input,
     schema: PostResearchMessageResponseSchema,
+  })
+}
+
+export function submitResearchFeedback(
+  sessionId: string,
+  input: SubmitResearchFeedbackDto
+): Promise<ResearchSessionDto> {
+  return apiClient(API_ROUTES.RESEARCH_FEEDBACK(sessionId), {
+    method: "POST",
+    body: input,
+    schema: ResearchSessionSchema,
   })
 }

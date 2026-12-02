@@ -58,6 +58,9 @@ export function mapListingToDto(
         : {}),
       availability: doc.current.availability,
       lastChangedAt: doc.current.lastChangedAt.toISOString(),
+      ...(doc.current.capturedAtKnown !== undefined
+        ? { capturedAtKnown: doc.current.capturedAtKnown }
+        : {}),
     },
     ...(doc.warranty
       ? {

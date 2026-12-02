@@ -6,6 +6,8 @@ import {
   IngestionErrorCodeSchema,
 } from '@buywise/dtos';
 import {
+  type FeedbackAction,
+  FeedbackActionSchema,
   type QueryInputType,
   QueryInputTypeSchema,
   type RequirementType,
@@ -171,6 +173,18 @@ export class ResearchStageSubdocument {
 }
 
 @Schema({ _id: false })
+export class ResearchFeedbackSubdocument {
+  @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
+  productId: Types.ObjectId;
+
+  @Prop({ required: true, type: String, enum: FeedbackActionSchema.options })
+  action: FeedbackAction;
+
+  @Prop({ type: Date, required: true })
+  createdAt: Date;
+}
+
+@Schema({ _id: false })
 export class ResearchFailureSubdocument {
   @Prop({ required: true })
   code: string;
@@ -223,6 +237,9 @@ export class ResearchSessionDocument {
 
   @Prop({ type: [MongooseSchema.Types.ObjectId], default: [] })
   productIds: Types.ObjectId[];
+
+  @Prop({ type: [ResearchFeedbackSubdocument], default: [] })
+  feedback: ResearchFeedbackSubdocument[];
 
   @Prop({ type: MongooseSchema.Types.ObjectId, required: false })
   reportId?: Types.ObjectId;

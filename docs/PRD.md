@@ -33,6 +33,7 @@ BuyWise consolidates fragmented product research (manufacturer specs, retailer p
 | Persona / Mode                  | Input                                                               | System Output                                                                                                                          |
 | :------------------------------ | :------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------- |
 | **Casual / Product Research**   | Product name/model/URL (`"Sony WH-1000XM5"`)                        | Canonical product, variant listings, specs, price history, review sentiment, alternatives, sourced report.                             |
+| **Quick Answer (`QUICK`)**      | Short factual/price lookup (`"XM5 price in BD"`)                    | Fast synchronous (`200`) response from fresh cached data or lightweight lookup without full 9-stage pipeline.                         |
 | **Compare Products**            | 2–3 products/variants                                               | Side-by-side normalized specs, prices, sentiment, recurring issues, warranty, TCO, trade-offs (no winner banner).                      |
 | **Requirements Search**         | Natural language (`"Laptop for Docker under $1,000, good battery"`) | Query AI extracts category, budget, hard constraints, soft preferences, and priorities; returns matching products with fit/trade-offs. |
 | **Alternative Explorer**        | Target product (`"Dyson V15"`)                                      | Cheaper, similar, premium, successor, and competitor models with price delta, similarities, differences, and trade-offs.               |
@@ -90,9 +91,10 @@ BuyWise consolidates fragmented product research (manufacturer specs, retailer p
 ### 3.8 Evidence, Reliability, Freshness & Localization
 
 - Every factual claim links to an `evidence` record with `source`, `url`, `observedAt`, `claim`, `claimKind` (`SOURCE_CLAIM`, `INDEPENDENT_MEASUREMENT`, `USER_OPINION`, `COMMUNITY_OPINION`, `SYSTEM_OBSERVATION`, `AI_DERIVED`), and `confidence`.
-- Display `lastCheckedAt` timestamps and warn users when data is stale.
+- Display `lastCheckedAt` timestamps and warn users when data is stale. Distinguish whether the retailer/source page itself reported a date (`capturedAtKnown: boolean` — show `unknown` when undated) from when BuyWise last checked it (`lastCheckedAt`).
+- Emit deterministic, code-generated `NoticeCode` warnings (`PRICES_UNDATED`, `NO_LOCAL_LISTINGS`, `HARD_CONSTRAINT_UNVERIFIED`, `PRICE_RISE`, `STALE_DATA`, `SOURCE_SKIPPED`, `LISTING_NEEDS_REVIEW`, `THIN_EVIDENCE`) whenever data gaps or anomalies occur.
 - **Freshness-gated reuse & delta-only refresh:** When another user already researched a product within its freshness window, reuse constant/slow-changing DB records (canonical specs, identity, existing analyzed reviews) and only re-research volatile data (prices, availability, shipping, new reviews) that is past its freshness threshold (e.g. `6h` for prices/stock, `7d` for reviews, `30d` for specs).
-- Multi-country and multi-currency by design (MVP default: `BD` / `BDT`, stored in integer minor units).
+- **Localization & Language Matching:** Multi-country and multi-currency by design (MVP default: `BD` / `BDT`, stored in integer minor units). Detect user input language (`English`, `Bangla`, or `Banglish`) and respond in the matching language while keeping schema keys and enums in English.
 
 ### 3.9 Total Cost of Ownership, Warranty & Lifecycle _(Phase 2)_
 
@@ -110,9 +112,11 @@ BuyWise consolidates fragmented product research (manufacturer specs, retailer p
   3. `alternative-engine`: Explains trade-offs and deltas between candidate alternatives.
   4. `research-synthesizer`: Generates the structured buying report from verified records.
   5. `conversational-agent`: Answers follow-up questions grounded strictly in stored session evidence.
-- **Evidence Gate (mandatory, enforced in code):**
-  - The AI must never invent prices, specs, counts, availability, or warranty terms—code injects all numbers from verified DB records.
+- **Typed Block Contract & Evidence Gate (mandatory, enforced in code):**
+  - The AI never returns raw unformatted prose paragraphs; it populates typed response **blocks** (`clarify`, `verdict`, `summary`, `price`, `sellers`, `specs`, `conflict`, `issues`, `alternatives`, `fit`, `notice`, `sources`, `followups`).
+  - The AI must never invent prices, specs, counts, availability, or warranty terms—code injects all numbers via typed value tokens (`{{money:...}}`, `{{count:...}}`, `{{spec:...}}`) from verified DB records.
   - Any AI statement without a supporting `evidenceId` is marked `support: UNVERIFIED` and rendered as `"Information not verified"`.
+  - Users can steer recommendations on candidate/alternative cards with `NOT_INTERESTED` and `MORE_LIKE_THIS` feedback actions.
 - **Recommendation Logic:** Filter by hard constraints (budget, compatibility, required features) → normalize attributes → weight soft preferences → validate evidence → compute trade-offs → generate explanation.
 
 ---

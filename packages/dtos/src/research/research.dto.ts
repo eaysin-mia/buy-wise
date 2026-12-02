@@ -19,7 +19,9 @@ import {
   ObjectIdStringSchema,
 } from "../primitives.js"
 import {
+  FeedbackActionSchema,
   MessageRoleSchema,
+  NoticeCodeSchema,
   QueryInputTypeSchema,
   ReportVerdictSchema,
   ResearchModeSchema,
@@ -65,14 +67,97 @@ export type ClarificationQuestionDto = z.infer<
   typeof ClarificationQuestionSchema
 >
 
-export const CreateResearchResponseSchema = z.object({
-  id: ObjectIdStringSchema,
-  status: ResearchStatusSchema.optional(),
-  clarifications: z.array(ClarificationQuestionSchema).max(3).optional(),
+export const ResearchFeedbackSchema = z.object({
+  productId: ObjectIdStringSchema,
+  action: FeedbackActionSchema,
+  createdAt: IsoDateTimeSchema,
 })
-export type CreateResearchResponseDto = z.infer<
-  typeof CreateResearchResponseSchema
+export type ResearchFeedbackDto = z.infer<typeof ResearchFeedbackSchema>
+
+export const SubmitResearchFeedbackSchema = z.object({
+  productId: ObjectIdStringSchema,
+  action: FeedbackActionSchema,
+})
+export type SubmitResearchFeedbackDto = z.infer<
+  typeof SubmitResearchFeedbackSchema
 >
+
+export const ReportNoticeSchema = z.object({
+  code: NoticeCodeSchema,
+  message: z.string().min(1).max(400).optional(),
+})
+export type ReportNoticeDto = z.infer<typeof ReportNoticeSchema>
+
+export const ReportBlockSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("verdict"),
+    verdict: ReportVerdictSchema,
+    headline: SynthesizedClaimSchema,
+    reasons: z.array(SynthesizedClaimSchema).max(10).default([]),
+    tradeoffs: z.array(SynthesizedClaimSchema).max(10).default([]),
+  }),
+  z.object({
+    type: z.literal("notice"),
+    code: NoticeCodeSchema,
+    message: z.string().min(1).max(400).optional(),
+  }),
+  z.object({
+    type: z.literal("summary"),
+    title: z.string().min(1).max(120).optional(),
+    body: z.string().max(2000).optional(),
+    claims: z.array(SynthesizedClaimSchema).max(20).default([]),
+  }),
+  z.object({
+    type: z.literal("price"),
+    title: z.string().min(1).max(120).optional(),
+    body: z.string().max(2000).optional(),
+    claims: z.array(SynthesizedClaimSchema).max(20).default([]),
+  }),
+  z.object({
+    type: z.literal("sellers"),
+    title: z.string().min(1).max(120).optional(),
+    body: z.string().max(2000).optional(),
+    claims: z.array(SynthesizedClaimSchema).max(20).default([]),
+  }),
+  z.object({
+    type: z.literal("specs"),
+    title: z.string().min(1).max(120).optional(),
+    body: z.string().max(2000).optional(),
+    claims: z.array(SynthesizedClaimSchema).max(20).default([]),
+  }),
+  z.object({
+    type: z.literal("conflict"),
+    label: z.string().min(1).max(120),
+    claimed: z.string().min(1).max(200),
+    measured: z.string().min(1).max(200),
+    evidenceIds: z.array(z.string().min(1)).max(10).default([]),
+  }),
+  z.object({
+    type: z.literal("issues"),
+    title: z.string().min(1).max(120).optional(),
+    body: z.string().max(2000).optional(),
+    claims: z.array(SynthesizedClaimSchema).max(20).default([]),
+  }),
+  z.object({
+    type: z.literal("alternatives"),
+    title: z.string().min(1).max(120).optional(),
+    body: z.string().max(2000).optional(),
+    claims: z.array(SynthesizedClaimSchema).max(20).default([]),
+  }),
+  z.object({
+    type: z.literal("fit"),
+    items: z.array(ProductFitSchema).max(10).default([]),
+  }),
+  z.object({
+    type: z.literal("needs_check"),
+    items: z.array(z.string().min(1).max(240)).max(10).default([]),
+  }),
+  z.object({
+    type: z.literal("followups"),
+    suggestions: z.array(z.string().min(1).max(200)).max(6).default([]),
+  }),
+])
+export type ReportBlockDto = z.infer<typeof ReportBlockSchema>
 
 export const ClarificationAnswersSchema = z.record(
   z.string(),
@@ -154,6 +239,7 @@ export const ResearchSessionSchema = z.object({
   clarifications: z.array(ClarificationQuestionSchema).max(3).optional(),
   stages: z.array(ResearchStageStateSchema).max(15),
   productIds: z.array(ObjectIdStringSchema).max(20),
+  feedback: z.array(ResearchFeedbackSchema).max(50).optional(),
   reportId: ObjectIdStringSchema.optional(),
   failure: ResearchFailureSchema.optional(),
   startedAt: IsoDateTimeSchema.optional(),
@@ -200,7 +286,9 @@ export const ResearchReportSchema = z.object({
   userId: z.string().min(1),
   schemaVersion: z.number().int().min(1),
   verdict: ReportVerdictSchema,
-  sections: z.array(ReportSectionDraftSchema).max(20),
+  blocks: z.array(ReportBlockSchema).max(30).optional(),
+  notices: z.array(ReportNoticeSchema).max(10).optional(),
+  sections: z.array(ReportSectionDraftSchema).max(20).optional(),
   fit: z.array(ProductFitSchema).max(10).default([]),
   priceSnapshot: z.array(ReportPriceSnapshotItemSchema).max(50),
   sources: z.array(ReportSourceCitationSchema).max(200).default([]),
@@ -211,6 +299,16 @@ export const ResearchReportSchema = z.object({
   updatedAt: IsoDateTimeSchema,
 })
 export type ResearchReportDto = z.infer<typeof ResearchReportSchema>
+
+export const CreateResearchResponseSchema = z.object({
+  id: ObjectIdStringSchema,
+  status: ResearchStatusSchema.optional(),
+  clarifications: z.array(ClarificationQuestionSchema).max(3).optional(),
+  report: ResearchReportSchema.optional(),
+})
+export type CreateResearchResponseDto = z.infer<
+  typeof CreateResearchResponseSchema
+>
 
 export const ResearchMessageSchema = z.object({
   id: ObjectIdStringSchema,

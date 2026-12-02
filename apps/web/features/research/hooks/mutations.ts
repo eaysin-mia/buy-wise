@@ -2,6 +2,7 @@ import type {
   CreateResearchDto,
   CreateResearchMessageDto,
   SubmitClarificationDto,
+  SubmitResearchFeedbackDto,
 } from "@buywise/dtos/research"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
@@ -14,6 +15,7 @@ import {
   regenerateResearch,
   shareResearchSession,
   startResearch,
+  submitResearchFeedback,
   unshareResearchSession,
 } from "@/features/research/lib/api"
 
@@ -115,6 +117,19 @@ export function useResearchFollowUp(sessionId: string) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: researchKeys.messages(sessionId),
+      })
+    },
+  })
+}
+
+export function useSubmitResearchFeedback(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: SubmitResearchFeedbackDto) =>
+      submitResearchFeedback(sessionId, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.session(sessionId),
       })
     },
   })

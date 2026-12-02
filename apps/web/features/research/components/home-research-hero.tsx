@@ -60,6 +60,15 @@ export function HomeResearchHero() {
     mentions: readonly AttachedProductMention[]
   ) => {
     const first = mentions[0]
+    if (command === "/quick" && first) {
+      void startResearch({
+        rawInput: first.label,
+        productIds: [first.productId],
+        variantIds: first.variantId ? [first.variantId] : [],
+        mode: "QUICK",
+      })
+      return
+    }
     if (command === "/compare") {
       const variantIds = mentions
         .map((m) => m.variantId)
@@ -92,6 +101,7 @@ export function HomeResearchHero() {
     readonly rawInput: string
     readonly productIds?: string[]
     readonly variantIds?: string[]
+    readonly mode?: "QUICK" | "PRODUCT" | "REQUIREMENTS"
   }) => {
     setAuthError(null)
     try {
@@ -104,7 +114,9 @@ export function HomeResearchHero() {
         input: {
           rawInput: payload.rawInput,
           inputType,
-          mode: inputType === "NATURAL_LANGUAGE" ? "REQUIREMENTS" : "PRODUCT",
+          mode:
+            payload.mode ??
+            (inputType === "NATURAL_LANGUAGE" ? "REQUIREMENTS" : "PRODUCT"),
           country: "BD",
           currency: "BDT",
           productIds: payload.productIds ?? [],

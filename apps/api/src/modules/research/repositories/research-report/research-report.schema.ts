@@ -6,6 +6,9 @@ import {
   ClaimSupportSchema,
 } from '@buywise/dtos';
 import {
+  type NoticeCode,
+  NoticeCodeSchema,
+  type ReportBlockDto,
   type ReportSectionKey,
   ReportSectionKeySchema,
   type ReportVerdict,
@@ -99,6 +102,15 @@ export class PriceSnapshotSubdocument {
   observedAt: Date;
 }
 
+@Schema({ _id: false })
+export class ReportNoticeSubdocument {
+  @Prop({ required: true, type: String, enum: NoticeCodeSchema.options })
+  code: NoticeCode;
+
+  @Prop({ required: false })
+  message?: string;
+}
+
 @Schema({ collection: 'researchReport', timestamps: true })
 export class ResearchReportDocument {
   _id: Types.ObjectId;
@@ -116,6 +128,12 @@ export class ResearchReportDocument {
 
   @Prop({ required: true, type: String, enum: ReportVerdictSchema.options })
   verdict: ReportVerdict;
+
+  @Prop({ type: [MongooseSchema.Types.Mixed], default: [] })
+  blocks: ReportBlockDto[];
+
+  @Prop({ type: [ReportNoticeSubdocument], default: [] })
+  notices: ReportNoticeSubdocument[];
 
   @Prop({ type: [ReportSectionSubdocument], default: [] })
   sections: ReportSectionSubdocument[];

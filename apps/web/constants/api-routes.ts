@@ -77,6 +77,8 @@ export const API_ROUTES = {
   RESEARCH_BY_ID: (id: string) => `/v1/research/${encodeURIComponent(id)}`,
   RESEARCH_CLARIFY: (id: string) =>
     `/v1/research/${encodeURIComponent(id)}/clarify`,
+  RESEARCH_FEEDBACK: (id: string) =>
+    `/v1/research/${encodeURIComponent(id)}/feedback`,
   RESEARCH_CANCEL: (id: string) =>
     `/v1/research/${encodeURIComponent(id)}/cancel`,
   RESEARCH_REPORT: (id: string) =>

@@ -8,7 +8,9 @@ import {
   Param,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   type CursorPaginationQueryDto,
   CursorPaginationQuerySchema,
@@ -31,6 +33,8 @@ import {
   ShareTokenParamSchema,
   type SubmitClarificationDto,
   SubmitClarificationSchema,
+  type SubmitResearchFeedbackDto,
+  SubmitResearchFeedbackSchema,
 } from '@buywise/dtos/research';
 import { Public, Session } from '#infra/auth/auth.decorators.js';
 import { IdempotencyKey } from '#infra/http/idempotency-key.decorator.js';
@@ -49,14 +53,20 @@ export class ResearchController {
   }
 
   @Post()
-  @HttpCode(HttpStatus.ACCEPTED)
-  createResearch(
+  async createResearch(
     @Session() session: AuthSessionDto | null,
     @IdempotencyKey({ schema: IdempotencyKeyHeaderSchema })
     idempotencyKey: string,
     @Body({ schema: CreateResearchSchema }) body: CreateResearchDto,
+    @Res({ passthrough: true }) res: Response,
   ): Promise<CreateResearchResponseDto> {
-    return this.researchService.createResearch(session, idempotencyKey, body);
+    const result = await this.researchService.createResearch(
+      session,
+      idempotencyKey,
+      body,
+    );
+    res.status(result.report ? HttpStatus.OK : HttpStatus.ACCEPTED);
+    return result;
   }
 
   @Get()
@@ -84,6 +94,17 @@ export class ResearchController {
     @Body({ schema: SubmitClarificationSchema }) body: SubmitClarificationDto,
   ): Promise<CreateResearchResponseDto> {
     return this.researchService.clarifyResearch(session, id, body);
+  }
+
+  @Post(':id/feedback')
+  @HttpCode(HttpStatus.OK)
+  submitFeedback(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @Body({ schema: SubmitResearchFeedbackSchema })
+    body: SubmitResearchFeedbackDto,
+  ): Promise<ResearchSessionDto> {
+    return this.researchService.submitFeedback(session, id, body);
   }
 
   @Post(':id/cancel')

@@ -38,6 +38,7 @@ import {
   useRegenerateResearch,
   useResearchFollowUp,
   useShareResearch,
+  useSubmitResearchFeedback,
   useUnshareResearch,
 } from "@/features/research/hooks/mutations"
 import {
@@ -82,6 +83,7 @@ export function ResearchSessionClient({
   const unshareMutation = useUnshareResearch(sessionId)
   const deleteMutation = useDeleteResearch()
   const followUpMutation = useResearchFollowUp(sessionId)
+  const feedbackMutation = useSubmitResearchFeedback(sessionId)
 
   if (sessionQuery.isLoading) {
     return (
@@ -117,7 +119,14 @@ export function ResearchSessionClient({
   const reportCopyText = reportQuery.data
     ? [
         `Verdict: ${reportQuery.data.verdict}`,
-        ...reportQuery.data.sections.map((s) => `${s.title}\n${s.body}`),
+        ...(reportQuery.data.sections ?? []).map(
+          (s) => `${s.title}\n${s.body}`
+        ),
+        ...(reportQuery.data.blocks ?? []).flatMap((b) =>
+          "body" in b && b.body
+            ? [`${b.title ?? b.type.toUpperCase()}\n${b.body}`]
+            : []
+        ),
       ].join("\n\n")
     : ""
 
@@ -273,6 +282,11 @@ export function ResearchSessionClient({
                               report={reportQuery.data}
                               isShared={session.isShared}
                               shareUrl={shareUrl}
+                              feedback={session.feedback}
+                              isSubmittingFeedback={feedbackMutation.isPending}
+                              onFeedback={(productId, action) => {
+                                feedbackMutation.mutate({ productId, action })
+                              }}
                             />
                             <MessageActions
                               text={reportCopyText}

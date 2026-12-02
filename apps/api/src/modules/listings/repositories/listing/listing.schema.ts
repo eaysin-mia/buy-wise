@@ -70,6 +70,9 @@ export class ListingCurrentSubdocument {
 
   @Prop({ type: Date, required: true })
   lastChangedAt: Date;
+
+  @Prop({ required: false })
+  capturedAtKnown?: boolean;
 }
 
 @Schema({ _id: false })

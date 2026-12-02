@@ -6,6 +6,8 @@ import type {
   ReportSectionDraftDto,
 } from '@buywise/dtos/ai';
 import type {
+  ReportBlockDto,
+  ReportNoticeDto,
   ReportPriceSnapshotItemDto,
   ReportVerdict,
   ResearchReportDto,
@@ -28,6 +30,8 @@ export interface UpsertResearchReportInput {
   readonly userId: string;
   readonly schemaVersion: number;
   readonly verdict: ReportVerdict;
+  readonly blocks?: readonly ReportBlockDto[];
+  readonly notices?: readonly ReportNoticeDto[];
   readonly sections: readonly ReportSectionDraftDto[];
   readonly fit: readonly ProductFitDto[];
   readonly priceSnapshot: readonly ReportPriceSnapshotItemDto[];
@@ -122,6 +126,11 @@ export class ResearchReportRepository {
             userId: input.userId,
             schemaVersion: input.schemaVersion,
             verdict: input.verdict,
+            blocks: (input.blocks ?? []).slice(0, 30),
+            notices: (input.notices ?? []).slice(0, 10).map((n) => ({
+              code: n.code,
+              ...(n.message ? { message: n.message } : {}),
+            })),
             sections: input.sections.slice(0, 20).map(toSectionSubdoc),
             fit: input.fit
               .filter(

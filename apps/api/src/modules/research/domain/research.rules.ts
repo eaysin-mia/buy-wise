@@ -1,5 +1,11 @@
 import type { ImportanceLevel } from '@buywise/dtos';
-import type { ParsedRequirementDto, QueryIntentDto } from '@buywise/dtos/ai';
+import type {
+  ParsedRequirementDto,
+  ProductFitDto,
+  QueryIntentDto,
+  ReportSectionDraftDto,
+  SynthesizedClaimDto,
+} from '@buywise/dtos/ai';
 import type { EvidenceDto } from '@buywise/dtos/evidence';
 import type { PublicListingItemDto } from '@buywise/dtos/listings';
 import type { VariantPriceSummaryDto } from '@buywise/dtos/prices';
@@ -7,8 +13,11 @@ import type {
   ClarificationAnswersDto,
   ClarificationQuestionDto,
   QueryInputType,
+  ReportBlockDto,
+  ReportNoticeDto,
   ReportPriceSnapshotItemDto,
   ReportSourceCitationDto,
+  ReportVerdict,
   ResearchReportDto,
   ResearchSessionIntentDto,
   ResearchStage,
@@ -16,7 +25,7 @@ import type {
 } from '@buywise/dtos/research';
 import type { SourceDto } from '@buywise/dtos/sources';
 
-export const REPORT_SCHEMA_VERSION = 1;
+export const REPORT_SCHEMA_VERSION = 2;
 export const RESEARCH_STALE_TIMEOUT_MS = 10 * 60 * 1000;
 export const REPORT_STALE_WINDOW_MS = 6 * 60 * 60 * 1000;
 export const PRICE_FRESHNESS_MS = 6 * 60 * 60 * 1000;
@@ -226,7 +235,23 @@ export function buildVerifiedNumbersMap(
     evidence_count: input.evidence.length,
     spec_count: input.evidence.filter((e) => e.subject === 'SPECIFICATION')
       .length,
+    'count:offers': input.listings.length,
+    'count:evidence': input.evidence.length,
+    'count:specs': input.evidence.filter((e) => e.subject === 'SPECIFICATION')
+      .length,
   };
+
+  for (const listing of input.listings) {
+    if (
+      listing.status === 'ACTIVE' &&
+      listing.current.priceMinor !== undefined
+    ) {
+      numbers[`money:${listing.id}`] = formatMajorPrice(
+        listing.current.priceMinor,
+        listing.currency,
+      );
+    }
+  }
 
   const lowestListing = input.listings
     .filter((l) => l.status === 'ACTIVE' && l.current.priceMinor !== undefined)
@@ -268,13 +293,50 @@ export function buildVerifiedNumbersMap(
 }
 
 export function collectReportEvidenceIds(
-  report: Pick<ResearchReportDto, 'sections' | 'fit'>,
+  report: Pick<ResearchReportDto, 'sections' | 'fit' | 'blocks'>,
 ): string[] {
   const ids = new Set<string>();
-  for (const section of report.sections) {
+  for (const section of report.sections ?? []) {
     for (const claim of section.claims) {
       for (const id of claim.evidenceIds) {
         ids.add(id);
+      }
+    }
+  }
+  for (const block of report.blocks ?? []) {
+    if (block.type === 'verdict') {
+      for (const id of block.headline.evidenceIds) {
+        ids.add(id);
+      }
+      for (const c of [...block.reasons, ...block.tradeoffs]) {
+        for (const id of c.evidenceIds) {
+          ids.add(id);
+        }
+      }
+    } else if (
+      block.type === 'summary' ||
+      block.type === 'price' ||
+      block.type === 'sellers' ||
+      block.type === 'specs' ||
+      block.type === 'issues' ||
+      block.type === 'alternatives'
+    ) {
+      for (const c of block.claims) {
+        for (const id of c.evidenceIds) {
+          ids.add(id);
+        }
+      }
+    } else if (block.type === 'conflict') {
+      for (const id of block.evidenceIds) {
+        ids.add(id);
+      }
+    } else if (block.type === 'fit') {
+      for (const fitItem of block.items) {
+        for (const item of [...fitItem.passed, ...fitItem.tradeoffs]) {
+          for (const id of item.evidenceIds) {
+            ids.add(id);
+          }
+        }
       }
     }
   }
@@ -286,6 +348,175 @@ export function collectReportEvidenceIds(
     }
   }
   return [...ids];
+}
+
+export interface ComputeReportNoticesInput {
+  readonly listings: readonly PublicListingItemDto[];
+  readonly priceSummaries: readonly VariantPriceSummaryDto[];
+  readonly evidence: readonly EvidenceDto[];
+  readonly requirements: readonly ParsedRequirementDto[];
+  readonly fit: readonly ProductFitDto[];
+}
+
+export function computeReportNotices(
+  input: ComputeReportNoticesInput,
+): ReportNoticeDto[] {
+  const notices: ReportNoticeDto[] = [];
+
+  if (input.listings.length === 0) {
+    notices.push({
+      code: 'NO_LOCAL_LISTINGS',
+      message: 'No active local seller listings were found for this query.',
+    });
+  } else if (
+    input.listings.some((listing) => listing.current.capturedAtKnown === false)
+  ) {
+    notices.push({
+      code: 'PRICES_UNDATED',
+      message:
+        'Some retailer pages did not publish a price update date; check timestamps show when BuyWise last crawled them.',
+    });
+  }
+
+  if (
+    input.listings.some((listing) => listing.match.state === 'NEEDS_REVIEW')
+  ) {
+    notices.push({
+      code: 'LISTING_NEEDS_REVIEW',
+      message:
+        'One or more seller offers have uncertain variant matching and should be verified on the store page.',
+    });
+  }
+
+  const hasPriceSpike = input.priceSummaries.some((summary) => {
+    const current = summary.currentLowest?.priceMinor;
+    const avg30 = summary.windows.d30?.avgMinor;
+    return (
+      current !== undefined && avg30 !== undefined && current > avg30 * 1.15
+    );
+  });
+  if (hasPriceSpike) {
+    notices.push({
+      code: 'PRICE_RISE',
+      message:
+        'Current lowest price is more than 15% above the 30-day average.',
+    });
+  }
+
+  if (input.evidence.length < 3) {
+    notices.push({
+      code: 'THIN_EVIDENCE',
+      message:
+        'Limited verified evidence was available; treat conclusions cautiously.',
+    });
+  }
+
+  const hasHardConstraint = input.requirements.some(
+    (req) => req.type === 'HARD_CONSTRAINT',
+  );
+  if (hasHardConstraint && input.fit.length === 0) {
+    notices.push({
+      code: 'HARD_CONSTRAINT_UNVERIFIED',
+      message:
+        'One or more hard requirements could not be verified from available specifications.',
+    });
+  }
+
+  return notices.slice(0, 10);
+}
+
+export interface BuildReportBlocksInput {
+  readonly verdict: ReportVerdict;
+  readonly sections: readonly ReportSectionDraftDto[];
+  readonly fit: readonly ProductFitDto[];
+  readonly notices: readonly ReportNoticeDto[];
+  readonly needsCheck?: readonly string[];
+  readonly followups?: readonly string[];
+}
+
+export function buildReportBlocks(
+  input: BuildReportBlocksInput,
+): ReportBlockDto[] {
+  const blocks: ReportBlockDto[] = [];
+
+  for (const notice of input.notices) {
+    blocks.push({
+      type: 'notice',
+      code: notice.code,
+      ...(notice.message ? { message: notice.message } : {}),
+    });
+  }
+
+  const execSection = input.sections.find((s) => s.key === 'EXECUTIVE_SUMMARY');
+  const headlineClaim: SynthesizedClaimDto = execSection?.claims[0] ?? {
+    text: execSection?.body ?? `Verdict: ${input.verdict}`,
+    support: 'PARTIAL',
+    claimKind: 'AI_DERIVED',
+    evidenceIds: [],
+  };
+
+  blocks.push({
+    type: 'verdict',
+    verdict: input.verdict,
+    headline: headlineClaim,
+    reasons: execSection?.claims.slice(1, 5) ?? [],
+    tradeoffs: [],
+  });
+
+  const sectionBlockMap: Partial<
+    Record<
+      ReportSectionDraftDto['key'],
+      'summary' | 'price' | 'sellers' | 'specs' | 'issues' | 'alternatives'
+    >
+  > = {
+    EXECUTIVE_SUMMARY: 'summary',
+    PRODUCT_OVERVIEW: 'summary',
+    CURRENT_PRICES: 'price',
+    PRICE_HISTORY: 'price',
+    SELLERS: 'sellers',
+    SPECIFICATIONS: 'specs',
+    CUSTOMER_FEEDBACK: 'issues',
+    PROFESSIONAL_REVIEWS: 'issues',
+    COMMUNITY_FEEDBACK: 'issues',
+    RECURRING_ISSUES: 'issues',
+    ALTERNATIVES: 'alternatives',
+  };
+
+  for (const section of input.sections) {
+    const blockType = sectionBlockMap[section.key];
+    if (!blockType) {
+      continue;
+    }
+    blocks.push({
+      type: blockType,
+      title: section.title,
+      body: section.body,
+      claims: section.claims.slice(0, 20),
+    });
+  }
+
+  if (input.fit.length > 0) {
+    blocks.push({
+      type: 'fit',
+      items: input.fit.slice(0, 10),
+    });
+  }
+
+  if (input.needsCheck && input.needsCheck.length > 0) {
+    blocks.push({
+      type: 'needs_check',
+      items: input.needsCheck.slice(0, 10),
+    });
+  }
+
+  if (input.followups && input.followups.length > 0) {
+    blocks.push({
+      type: 'followups',
+      suggestions: input.followups.slice(0, 6),
+    });
+  }
+
+  return blocks.slice(0, 30);
 }
 
 export function buildReportSourceCitations(

@@ -21,7 +21,7 @@ export function injectVerifiedNumbers(
   text: string,
   verifiedNumbers: Record<string, string | number>,
 ): string {
-  return text.replace(/\{\{(\w+)\}\}/g, (match, key: string) => {
+  return text.replace(/\{\{([\w:-]+)\}\}/g, (match, key: string) => {
     if (Object.hasOwn(verifiedNumbers, key)) {
       return String(verifiedNumbers[key]);
     }
@@ -36,7 +36,7 @@ function sanitizeProse(
   const injected = verifiedNumbers
     ? injectVerifiedNumbers(text, verifiedNumbers)
     : text;
-  return injected.replace(/\{\{\w+\}\}/g, UNVERIFIED_CLAIM_FALLBACK);
+  return injected.replace(/\{\{[\w:-]+\}\}/g, UNVERIFIED_CLAIM_FALLBACK);
 }
 
 function gateFitItems(
@@ -111,6 +111,8 @@ export function applyReportGate(
       passed: gateFitItems(item.passed, validEvidenceIds),
       tradeoffs: gateFitItems(item.tradeoffs, validEvidenceIds),
     })),
+    ...(report.needsCheck ? { needsCheck: report.needsCheck } : {}),
+    ...(report.followups ? { followups: report.followups } : {}),
   };
 }
 

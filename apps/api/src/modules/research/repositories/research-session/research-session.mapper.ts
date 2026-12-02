@@ -46,6 +46,11 @@ export function mapResearchSessionToDto(
       ...(stage.error ? { error: stage.error } : {}),
     })),
     productIds: doc.productIds.map((id) => id.toHexString()),
+    feedback: (doc.feedback ?? []).map((item) => ({
+      productId: item.productId.toHexString(),
+      action: item.action,
+      createdAt: item.createdAt.toISOString(),
+    })),
     ...(doc.reportId ? { reportId: doc.reportId.toHexString() } : {}),
     ...(doc.failure ? { failure: doc.failure } : {}),
     ...(doc.startedAt ? { startedAt: doc.startedAt.toISOString() } : {}),
