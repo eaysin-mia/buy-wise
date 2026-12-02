@@ -44,7 +44,6 @@ export function VariantPicker({
               key={variant.id}
               value={variant.id}
               disabled={variant.status !== "ACTIVE"}
-              className="min-h-11 px-3"
             >
               {variant.label}
             </ToggleGroupItem>

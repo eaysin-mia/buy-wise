@@ -70,6 +70,7 @@ export function SellerTable({
         </CardDescription>
         <CardAction>
           <ToggleGroup
+            size="sm"
             value={[sortBy]}
             onValueChange={(next) => {
               const picked = next[0] as "price" | "total" | undefined
@@ -78,12 +79,8 @@ export function SellerTable({
               }
             }}
           >
-            <ToggleGroupItem value="price" className="min-h-9 px-2.5">
-              Item price
-            </ToggleGroupItem>
-            <ToggleGroupItem value="total" className="min-h-9 px-2.5">
-              Est. total
-            </ToggleGroupItem>
+            <ToggleGroupItem value="price">Item price</ToggleGroupItem>
+            <ToggleGroupItem value="total">Est. total</ToggleGroupItem>
           </ToggleGroup>
         </CardAction>
       </CardHeader>
@@ -158,7 +155,6 @@ export function SellerTable({
                         <Button
                           variant="outline"
                           size="sm"
-                          className="min-h-11"
                           nativeButton={false}
                           render={
                             <a

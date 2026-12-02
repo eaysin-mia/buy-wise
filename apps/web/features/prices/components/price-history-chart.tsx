@@ -95,6 +95,7 @@ export function PriceHistoryChart({
         {onRangeChange ? (
           <CardAction>
             <ToggleGroup
+              size="sm"
               value={[range]}
               onValueChange={(next) => {
                 const picked = next[0] as PriceHistoryRange | undefined
@@ -104,7 +105,7 @@ export function PriceHistoryChart({
               }}
             >
               {RANGES.map((r) => (
-                <ToggleGroupItem key={r} value={r} className="min-h-9 px-2.5">
+                <ToggleGroupItem key={r} value={r}>
                   {r.toUpperCase()}
                 </ToggleGroupItem>
               ))}

@@ -141,7 +141,7 @@ export function ProductDetailClient({
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            className="min-h-11"
+            size="sm"
             disabled={researchMutation.isPending}
             onClick={() => void handleStartResearch()}
           >
@@ -154,7 +154,7 @@ export function ProductDetailClient({
           </Button>
           <Button
             variant="outline"
-            className="min-h-11"
+            size="sm"
             render={<Link href={compareHref} />}
             nativeButton={false}
           >
@@ -164,7 +164,7 @@ export function ProductDetailClient({
           <Button
             type="button"
             variant="ghost"
-            className="min-h-11"
+            size="sm"
             disabled={refreshMutation.isPending}
             onClick={() => refreshMutation.mutate()}
           >

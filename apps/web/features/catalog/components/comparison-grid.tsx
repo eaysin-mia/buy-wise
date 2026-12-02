@@ -54,7 +54,7 @@ export function ComparisonGrid({ data, onRemoveVariant }: ComparisonGridProps) {
           />
           <FieldLabel
             htmlFor="compare-differences-only"
-            className="min-h-11 cursor-pointer items-center"
+            className="cursor-pointer"
           >
             {MESSAGES.compare.differencesOnly}
           </FieldLabel>
