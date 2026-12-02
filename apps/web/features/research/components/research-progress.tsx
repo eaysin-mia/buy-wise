@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import type {
   ResearchSessionDto,
   ResearchStage,
@@ -192,6 +193,12 @@ export function ResearchProgress({
   isCancelling = false,
 }: ResearchProgressProps) {
   const isActive = session.status === "QUEUED" || session.status === "RUNNING"
+  const [open, setOpen] = useState(isActive)
+  useEffect(() => {
+    if (!isActive) {
+      setOpen(false)
+    }
+  }, [isActive])
   const doneCount = session.stages.filter((s) => s.status === "DONE").length
   const totalCount = session.stages.length
 
@@ -205,7 +212,7 @@ export function ResearchProgress({
 
   return (
     <Trace className="w-full">
-      <TraceCollapsible defaultOpen={isActive}>
+      <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-center justify-between gap-2">
           <TraceCollapsibleTrigger>
             <TraceLine status={isActive ? "running" : undefined}>

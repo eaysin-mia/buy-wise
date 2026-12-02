@@ -1,0 +1,115 @@
+import { Test } from '@nestjs/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { AiService } from '../application/ai.service.js';
+import { LlmRouterService } from '../llm/llm.router.js';
+import { EmbeddingRepository } from '../repositories/embedding.repository.js';
+
+async function makeAiService(
+  generateImpl: ReturnType<typeof vi.fn>,
+): Promise<AiService> {
+  const mod = await Test.createTestingModule({
+    providers: [
+      AiService,
+      {
+        provide: LlmRouterService,
+        useValue: { generate: generateImpl, embed: vi.fn() },
+      },
+      { provide: EmbeddingRepository, useValue: {} },
+    ],
+  }).compile();
+  return mod.get(AiService);
+}
+
+describe('AiService.parseQuery', () => {
+  it('strips empty or null budget objects returned by LLMs', async () => {
+    const generate = vi.fn().mockResolvedValueOnce({
+      modelInfo: {
+        provider: 'openrouter',
+        model: 'nvidia/nemotron-3.5-super-vl:free',
+        promptVersion: 'query-parser.v1',
+      },
+      data: {
+        categoryText: 'headphones',
+        brandNames: ['Sony'],
+        productNames: [],
+        budget: { minMinor: null, maxMinor: null, currency: null },
+        country: 'US',
+        usage: [],
+        requirements: [],
+        priorities: [],
+        parseConfidence: 0.85,
+      },
+    });
+
+    const service = await makeAiService(generate);
+    const result = await service.parseQuery({
+      rawInput: 'Best Sony headphones',
+      country: 'US',
+      currency: 'USD',
+    });
+
+    expect(result.data.budget).toBeUndefined();
+    expect(result.data.country).toBe('US');
+  });
+
+  it('fills input.currency when LLM omits budget.currency for a numeric budget', async () => {
+    const generate = vi.fn().mockResolvedValueOnce({
+      modelInfo: {
+        provider: 'openrouter',
+        model: 'nvidia/nemotron-3.5-super-vl:free',
+        promptVersion: 'query-parser.v1',
+      },
+      data: {
+        categoryText: 'headphones',
+        brandNames: [],
+        productNames: [],
+        budget: { maxMinor: 25000, currency: null },
+        country: 'US',
+        usage: [],
+        requirements: [],
+        priorities: [],
+        parseConfidence: 0.9,
+      },
+    });
+
+    const service = await makeAiService(generate);
+    const result = await service.parseQuery({
+      rawInput: 'Best headphones under 250',
+      country: 'US',
+      currency: 'USD',
+    });
+
+    expect(result.data.budget).toEqual({
+      maxMinor: 25000,
+      currency: 'USD',
+    });
+  });
+
+  it('fills input.country, null categoryText, and default parseConfidence when omitted by LLM', async () => {
+    const generate = vi.fn().mockResolvedValueOnce({
+      modelInfo: {
+        provider: 'openrouter',
+        model: 'nvidia/nemotron-3.5-super-vl:free',
+        promptVersion: 'query-parser.v1',
+      },
+      data: {
+        brandNames: [],
+        productNames: [],
+        usage: [],
+        requirements: [],
+        priorities: [],
+      },
+    });
+
+    const service = await makeAiService(generate);
+    const result = await service.parseQuery({
+      rawInput: 'Best wireless headphones',
+      country: 'BD',
+      currency: 'BDT',
+    });
+
+    expect(result.data.categoryText).toBeNull();
+    expect(result.data.country).toBe('BD');
+    expect(result.data.parseConfidence).toBe(0.7);
+  });
+});

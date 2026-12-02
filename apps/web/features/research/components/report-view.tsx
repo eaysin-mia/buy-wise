@@ -202,40 +202,72 @@ export function ReportView({
         </div>
       ) : null}
 
-      {report.sections.map((section) => (
-        <section key={section.key} className="flex flex-col gap-3">
-          <h3 className="text-base font-semibold tracking-tight text-foreground">
-            {section.title}
-          </h3>
-          <MarkdownContent content={section.body} />
-          {section.claims.length > 0 ? (
-            <ul className="flex flex-col gap-2.5 border-l-2 border-border/70 pl-3.5">
-              {section.claims.map((claim, idx) => (
-                <li
-                  key={`${section.key}-claim-${idx}`}
-                  className="flex flex-col gap-1.5 text-sm"
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ClaimKindBadge kind={claim.claimKind} />
-                    <span className="text-foreground">{claim.text}</span>
-                  </div>
-                  {claim.support === "UNVERIFIED" ||
-                  claim.evidenceIds.length === 0 ? (
-                    <UnverifiedNote />
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {claim.evidenceIds.map((evId) => {
-                        const ev = evidenceById.get(evId)
-                        return ev ? <EvidenceChip key={evId} item={ev} /> : null
-                      })}
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-      ))}
+      {report.sections.map((section) => {
+        const allClaimsUnverified =
+          section.claims.length > 0 &&
+          section.claims.every(
+            (c) => c.support === "UNVERIFIED" || c.evidenceIds.length === 0
+          )
+        const isSectionUnverified =
+          section.body === MESSAGES.common.unverified &&
+          (section.claims.length === 0 || allClaimsUnverified)
+
+        return (
+          <section key={section.key} className="flex flex-col gap-3">
+            <h3 className="text-base font-semibold tracking-tight text-foreground">
+              {section.title}
+            </h3>
+            {isSectionUnverified ? (
+              <UnverifiedNote />
+            ) : (
+              <>
+                <MarkdownContent content={section.body} />
+                {section.claims.length > 0 ? (
+                  <ul className="flex flex-col gap-2.5 border-l-2 border-border/70 pl-3.5">
+                    {section.claims.map((claim, idx) => {
+                      const isUnverified =
+                        claim.support === "UNVERIFIED" ||
+                        claim.evidenceIds.length === 0
+                      return (
+                        <li
+                          key={`${section.key}-claim-${idx}`}
+                          className="flex flex-col gap-1.5 text-sm"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <ClaimKindBadge kind={claim.claimKind} />
+                            {isUnverified &&
+                            claim.text === MESSAGES.common.unverified ? (
+                              <UnverifiedNote />
+                            ) : (
+                              <span className="text-foreground">
+                                {claim.text}
+                              </span>
+                            )}
+                          </div>
+                          {isUnverified ? (
+                            claim.text === MESSAGES.common.unverified ? null : (
+                              <UnverifiedNote />
+                            )
+                          ) : (
+                            <div className="flex flex-wrap gap-1.5">
+                              {claim.evidenceIds.map((evId) => {
+                                const ev = evidenceById.get(evId)
+                                return ev ? (
+                                  <EvidenceChip key={evId} item={ev} />
+                                ) : null
+                              })}
+                            </div>
+                          )}
+                        </li>
+                      )
+                    })}
+                  </ul>
+                ) : null}
+              </>
+            )}
+          </section>
+        )
+      })}
 
       {mappedSources.length > 0 ? (
         <Trace className="w-full">

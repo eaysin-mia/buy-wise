@@ -13,7 +13,15 @@ export const apiEnvSchema = z
     BETTER_AUTH_URL: z.string().url().default('http://localhost:3000'),
     WEB_ORIGIN: z.string().default('http://localhost:3000'),
     INTERNAL_JOB_SECRET: z.string().optional(),
+    LLM_PRIMARY_PROVIDER: z.enum(['GEMINI', 'OPENROUTER']).default('GEMINI'),
+    LLM_FALLBACK_PROVIDER: z
+      .enum(['OPENROUTER', 'OPENAI_COMPATIBLE'])
+      .default('OPENROUTER'),
     GEMINI_API_KEY: z.string().optional(),
+    OPENROUTER_API_KEY: z.string().optional(),
+    OPENROUTER_MODEL: z
+      .string()
+      .default('nvidia/nemotron-3.5-super-vl:free'),
     FALLBACK_LLM_API_KEY: z.string().optional(),
     FALLBACK_LLM_BASE_URL: z
       .string()
@@ -73,7 +81,11 @@ export function apiEnvFromConfig(config: ConfigService<ApiEnv, true>): ApiEnv {
     BETTER_AUTH_URL: config.get('BETTER_AUTH_URL', { infer: true }),
     WEB_ORIGIN: config.get('WEB_ORIGIN', { infer: true }),
     INTERNAL_JOB_SECRET: config.get('INTERNAL_JOB_SECRET', { infer: true }),
+    LLM_PRIMARY_PROVIDER: config.get('LLM_PRIMARY_PROVIDER', { infer: true }),
+    LLM_FALLBACK_PROVIDER: config.get('LLM_FALLBACK_PROVIDER', { infer: true }),
     GEMINI_API_KEY: config.get('GEMINI_API_KEY', { infer: true }),
+    OPENROUTER_API_KEY: config.get('OPENROUTER_API_KEY', { infer: true }),
+    OPENROUTER_MODEL: config.get('OPENROUTER_MODEL', { infer: true }),
     FALLBACK_LLM_API_KEY: config.get('FALLBACK_LLM_API_KEY', { infer: true }),
     FALLBACK_LLM_BASE_URL: config.get('FALLBACK_LLM_BASE_URL', { infer: true }),
     FALLBACK_LLM_MODEL: config.get('FALLBACK_LLM_MODEL', { infer: true }),

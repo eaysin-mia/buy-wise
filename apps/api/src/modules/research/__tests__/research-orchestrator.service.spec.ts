@@ -7,6 +7,11 @@ import { AiService } from '#modules/ai/application/ai.service.js';
 import { CatalogService } from '#modules/catalog/application/catalog.service.js';
 import { EvidenceService } from '#modules/evidence/application/evidence.service.js';
 import { JobQueueService } from '#modules/ingestion/application/job-queue.service.js';
+import { SourcesService } from '#modules/ingestion/application/sources.service.js';
+import {
+  SEARCH_PORT,
+  type SearchPort,
+} from '#modules/ingestion/search/search.port.js';
 import { ListingsService } from '#modules/listings/application/listings.service.js';
 import { RefreshProductUseCase } from '#modules/matching/application/refresh-product.use-case.js';
 import { ResolveProductUseCase } from '#modules/matching/application/resolve-product.use-case.js';
@@ -81,6 +86,8 @@ describe('ResearchOrchestratorService', () => {
     prices?: Partial<PricesService>;
     resolveProduct?: Partial<ResolveProductUseCase>;
     refreshProduct?: Partial<RefreshProductUseCase>;
+    searchPort?: Partial<SearchPort>;
+    sourcesService?: Partial<SourcesService>;
   }) {
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -100,6 +107,14 @@ describe('ResearchOrchestratorService', () => {
         {
           provide: RefreshProductUseCase,
           useValue: mocks.refreshProduct ?? {},
+        },
+        {
+          provide: SEARCH_PORT,
+          useValue: mocks.searchPort ?? { isConfigured: () => false },
+        },
+        {
+          provide: SourcesService,
+          useValue: mocks.sourcesService ?? {},
         },
       ],
     }).compile();
@@ -241,5 +256,134 @@ describe('ResearchOrchestratorService', () => {
 
     await orchestrator.runPipeline(session.id);
     expect(finalizeSuccess).not.toHaveBeenCalled();
+  });
+
+  it('persists live Tavily web discovery evidence when catalog has no matching products', async () => {
+    const session = makeSession({
+      mode: 'COMPARE',
+      rawInput: 'Compare Logitech MX Master 3S vs Keychron M6',
+      productIds: [],
+      intent: {
+        ...makeSession().intent,
+        productIds: [],
+        variantIds: [],
+      },
+    });
+    const recordEvidence = vi.fn(async () => ({
+      id: '65f1a2b3c4d5e6f7a8b9c777',
+      subject: 'FEATURE' as const,
+      subjectKey: 'rtings.com',
+      sourceId: '65f1a2b3c4d5e6f7a8b9c666',
+      sourceType: 'PROFESSIONAL_REVIEW' as const,
+      url: 'https://www.rtings.com/mouse/tools/compare/logitech-mx-master-3s-vs-keychron-m6',
+      title: 'Logitech MX Master 3S vs Keychron M6',
+      claimKind: 'INDEPENDENT_MEASUREMENT' as const,
+      claim: 'Keychron M6 is lighter with higher polling rate.',
+      value: { type: 'TEXT' as const, text: 'Lighter', rawText: 'Lighter' },
+      confidence: 0.85,
+      status: 'ACTIVE' as const,
+      observedAt: '2026-12-02T00:00:00.000Z',
+      dedupeKey: 'tavily:1',
+      snapshot: { contentHash: 'abc', fetchedAt: '2026-12-02T00:00:00.000Z' },
+      extractedBy: 'PARSER' as const,
+      createdAt: '2026-12-02T00:00:00.000Z',
+      updatedAt: '2026-12-02T00:00:00.000Z',
+    }));
+    const synthesizeReport = vi.fn(async () => ({
+      data: { verdict: 'BUY_NOW' as const, sections: [], fit: [] },
+      modelInfo: session.intent.parsedBy,
+    }));
+
+    const orchestrator = await createOrchestrator({
+      sessions: {
+        findById: vi.fn(async () => session),
+        markRunning: vi.fn(async () => session),
+        updateProgress: vi.fn(async () => session),
+        finalizeSuccess: vi.fn(async () => session),
+      },
+      reports: {
+        upsertBySessionId: vi.fn(async () => ({
+          id: '65f1a2b3c4d5e6f7a8b9c088',
+          sessionId: session.id,
+          userId: session.userId,
+          schemaVersion: 1,
+          verdict: 'BUY_NOW' as const,
+          sections: [],
+          fit: [],
+          priceSnapshot: [],
+          sources: [],
+          dataSnapshotAt: '2026-12-02T00:00:00.000Z',
+          staleAfter: '2026-12-03T00:00:00.000Z',
+          modelInfo: session.intent.parsedBy,
+          createdAt: '2026-12-02T00:00:00.000Z',
+          updatedAt: '2026-12-02T00:00:00.000Z',
+        })),
+      },
+      catalog: {
+        searchActiveProducts: vi.fn(async () => []),
+      },
+      evidence: {
+        recordEvidence,
+      },
+      searchPort: {
+        isConfigured: () => true,
+        search: vi.fn(async () => [
+          {
+            title: 'Logitech MX Master 3S vs Keychron M6',
+            url: 'https://www.rtings.com/mouse/tools/compare/logitech-mx-master-3s-vs-keychron-m6',
+            snippet: 'Keychron M6 is lighter with higher polling rate.',
+            score: 0.9,
+          },
+        ]),
+      },
+      sourcesService: {
+        findActiveByHostname: vi.fn(async () => null),
+        ensureWebDiscoverySource: vi.fn(async () => ({
+          id: '65f1a2b3c4d5e6f7a8b9c666',
+          key: 'tavily-web-discovery',
+          name: 'Tavily Web Discovery',
+          type: 'PROFESSIONAL_REVIEW' as const,
+          domain: 'tavily.com',
+          baseUrl: 'https://tavily.com',
+          countries: ['BD', 'US'],
+          ingestion: 'OFFICIAL_API' as const,
+          adapterKey: 'tavily',
+          capabilities: ['SEARCH' as const],
+          trust: {},
+          policy: {
+            respectsRobotsTxt: false,
+            rateLimitPerMinute: 60,
+            storeFullText: false,
+            maxExcerptChars: 500,
+            imageRights: 'LINK_ONLY' as const,
+          },
+          affiliate: { enabled: false },
+          health: {
+            consecutiveFailures: 0,
+            totalRuns: 0,
+            successfulRuns: 0,
+          },
+          status: 'ACTIVE' as const,
+          createdAt: '2026-12-02T00:00:00.000Z',
+          updatedAt: '2026-12-02T00:00:00.000Z',
+        })),
+      },
+      ai: {
+        synthesizeReport,
+      },
+    });
+
+    await orchestrator.runPipeline(session.id);
+
+    expect(recordEvidence).toHaveBeenCalledTimes(1);
+    expect(synthesizeReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        evidence: expect.arrayContaining([
+          expect.objectContaining({ id: '65f1a2b3c4d5e6f7a8b9c777' }),
+        ]),
+      }),
+      new Set(['65f1a2b3c4d5e6f7a8b9c777']),
+      expect.any(Object),
+    );
   });
 });

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
+import { CountryCodeSchema, CurrencyCodeSchema } from '@buywise/dtos';
 import {
   type AlternativeCandidateInputDto,
   type AlternativeEngineOutputDto,
@@ -19,6 +20,7 @@ import {
   type ReviewExcerptInputDto,
   type SynthesizedClaimDto,
 } from '@buywise/dtos/ai';
+import { z } from 'zod';
 import type { EvidenceRecordDto } from '@buywise/dtos/evidence';
 import {
   AiQuotaExceededError,
@@ -53,6 +55,20 @@ function filterItemsByEvidence<T extends { evidenceIds: string[] }>(
     }))
     .filter((item) => item.evidenceIds.length > 0);
 }
+
+const RawQueryIntentSchema = QueryIntentSchema.extend({
+  categoryText: z.string().min(1).nullable().optional(),
+  country: CountryCodeSchema.nullable().optional(),
+  parseConfidence: z.number().min(0).max(1).nullable().optional(),
+  budget: z
+    .object({
+      minMinor: z.number().int().nonnegative().nullable().optional(),
+      maxMinor: z.number().int().nonnegative().nullable().optional(),
+      currency: CurrencyCodeSchema.nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+});
 
 @Injectable()
 export class AiService {
@@ -94,13 +110,41 @@ export class AiService {
   async parseQuery(
     input: QueryParserInputDto,
   ): Promise<{ data: QueryIntentDto; modelInfo: ModelInfoDto }> {
-    return this.llmRouter.generate({
-      schema: QueryIntentSchema,
+    const { data: raw, modelInfo } = await this.llmRouter.generate({
+      schema: RawQueryIntentSchema,
       system: QUERY_PARSER_SYSTEM_PROMPT,
       input,
       promptVersion: 'query-parser.v1',
       temperature: 0,
     });
+
+    const minMinor =
+      typeof raw.budget?.minMinor === 'number'
+        ? raw.budget.minMinor
+        : undefined;
+    const maxMinor =
+      typeof raw.budget?.maxMinor === 'number'
+        ? raw.budget.maxMinor
+        : undefined;
+    const normalizedBudget =
+      minMinor !== undefined || maxMinor !== undefined
+        ? {
+            ...(minMinor !== undefined ? { minMinor } : {}),
+            ...(maxMinor !== undefined ? { maxMinor } : {}),
+            currency: raw.budget?.currency ?? input.currency,
+          }
+        : undefined;
+
+    return {
+      modelInfo,
+      data: QueryIntentSchema.parse({
+        ...raw,
+        categoryText: raw.categoryText ?? null,
+        country: raw.country ?? input.country,
+        parseConfidence: raw.parseConfidence ?? 0.7,
+        budget: normalizedBudget,
+      }),
+    };
   }
 
   async analyzeReviews(

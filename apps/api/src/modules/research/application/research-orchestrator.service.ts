@@ -1,4 +1,11 @@
-import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  Optional,
+  type OnModuleDestroy,
+} from '@nestjs/common';
 import type { IngestionErrorCode } from '@buywise/dtos';
 import type {
   AlternativeCandidateInputDto,
@@ -25,6 +32,11 @@ import { AiService } from '#modules/ai/application/ai.service.js';
 import { CatalogService } from '#modules/catalog/application/catalog.service.js';
 import { EvidenceService } from '#modules/evidence/application/evidence.service.js';
 import { JobQueueService } from '#modules/ingestion/application/job-queue.service.js';
+import { SourcesService } from '#modules/ingestion/application/sources.service.js';
+import {
+  SEARCH_PORT,
+  type SearchPort,
+} from '#modules/ingestion/search/search.port.js';
 import { ListingsService } from '#modules/listings/application/listings.service.js';
 import { RefreshProductUseCase } from '#modules/matching/application/refresh-product.use-case.js';
 import { ResolveProductUseCase } from '#modules/matching/application/resolve-product.use-case.js';
@@ -89,6 +101,10 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     private readonly prices: PricesService,
     private readonly resolveProductUseCase: ResolveProductUseCase,
     private readonly refreshProductUseCase: RefreshProductUseCase,
+    @Optional()
+    @Inject(SEARCH_PORT)
+    private readonly searchPort?: SearchPort,
+    @Optional() private readonly sourcesService?: SourcesService,
   ) {}
 
   async onModuleDestroy(): Promise<void> {
@@ -462,9 +478,6 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
   private async collectSpecsAndEvidence(
     ctx: ResearchPipelineContext,
   ): Promise<StageExecutionResult> {
-    if (ctx.products.length === 0) {
-      return { skipped: true, counts: { evidence: 0 } };
-    }
     for (const product of ctx.products) {
       const specRes = await this.evidence.getProductSpecs(product.id, {});
       ctx.specsByProductId.set(product.id, specRes.specs);
@@ -476,7 +489,83 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         ctx.evidenceById.set(ev.id, ev);
       }
     }
-    return { counts: { evidence: ctx.evidenceById.size } };
+
+    if (ctx.evidenceById.size === 0 && this.searchPort?.isConfigured()) {
+      await this.collectLiveWebEvidence(ctx);
+    }
+
+    return {
+      skipped: ctx.evidenceById.size === 0,
+      counts: { evidence: ctx.evidenceById.size },
+    };
+  }
+
+  private async collectLiveWebEvidence(
+    ctx: ResearchPipelineContext,
+  ): Promise<void> {
+    if (!this.searchPort || !this.sourcesService) return;
+    try {
+      const results = await this.searchPort.search(ctx.session.rawInput, {
+        limit: 6,
+      });
+      const nowIso = new Date().toISOString();
+      let fallbackSource: Awaited<
+        ReturnType<SourcesService['ensureWebDiscoverySource']>
+      > | null = null;
+
+      for (const item of results) {
+        if (!item.snippet.trim()) continue;
+        let hostname = '';
+        try {
+          hostname = new URL(item.url).hostname;
+        } catch {
+          continue;
+        }
+
+        const matchedSource =
+          await this.sourcesService.findActiveByHostname(hostname);
+        const source =
+          matchedSource ??
+          (fallbackSource ??=
+            await this.sourcesService.ensureWebDiscoverySource());
+
+        const contentHash = createHash('sha256')
+          .update(`${item.url}\n${item.snippet}`)
+          .digest('hex');
+
+        const recorded = await this.evidence.recordEvidence({
+          subject: 'FEATURE',
+          subjectKey: hostname.slice(0, 60) || 'web-search',
+          sourceId: source.id,
+          sourceType: source.type,
+          url: item.url,
+          title: item.title.slice(0, 200),
+          claimKind: 'INDEPENDENT_MEASUREMENT',
+          claim: `${item.title}: ${item.snippet}`.slice(0, 500),
+          value: {
+            type: 'TEXT',
+            text: item.snippet.slice(0, 500),
+            rawText: item.snippet.slice(0, 500),
+          },
+          confidence: Math.min(0.9, Math.max(0.5, item.score ?? 0.7)),
+          observedAt: item.publishedAt ?? nowIso,
+          snapshot: {
+            contentHash,
+            fetchedAt: nowIso,
+          },
+          extractedBy: 'PARSER',
+        });
+        ctx.evidenceById.set(recorded.id, recorded);
+      }
+    } catch (err) {
+      this.logger.warn(
+        {
+          sessionId: ctx.sessionId,
+          error: err instanceof Error ? err.message : String(err),
+        },
+        'Live Tavily web discovery failed; continuing with available evidence',
+      );
+    }
   }
 
   private buildReviewExcerpts(

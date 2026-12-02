@@ -20,6 +20,7 @@ import type { TransactionContext } from '#infra/database/transaction.service.js'
 import { AdminAuditLogService } from '#modules/admin/application/admin-audit-log.service.js';
 import {
   InvalidSourceOperationError,
+  SourceKeyConflictError,
   SourceNotFoundError,
 } from '../domain/ingestion.errors.js';
 import {
@@ -80,6 +81,52 @@ export class SourcesService {
 
   async findActiveByHostname(hostname: string): Promise<SourceDto | null> {
     return this.sources.findActiveByHostname(hostname);
+  }
+
+  async ensureWebDiscoverySource(): Promise<SourceDto> {
+    const key = 'tavily-web-discovery';
+    const existing = await this.sources.findByKey(key);
+    if (existing) {
+      return existing;
+    }
+
+    try {
+      return await this.sources.create({
+        key,
+        name: 'Tavily Web Discovery',
+        type: 'PROFESSIONAL_REVIEW',
+        domain: 'tavily.com',
+        baseUrl: 'https://tavily.com',
+        countries: ['BD', 'US'],
+        ingestion: 'OFFICIAL_API',
+        adapterKey: 'tavily',
+        capabilities: ['SEARCH', 'REVIEWS', 'AVAILABILITY'],
+        status: 'ACTIVE',
+        policy: {
+          respectsRobotsTxt: false,
+          rateLimitPerMinute: 60,
+          storeFullText: false,
+          maxExcerptChars: 500,
+          imageRights: 'LINK_ONLY',
+        },
+        trust: {
+          SPECIFICATION: 0.75,
+          PRICE: 0.7,
+          REVIEW_THEME: 0.75,
+        },
+        affiliate: {
+          enabled: false,
+        },
+      });
+    } catch (err) {
+      if (err instanceof SourceKeyConflictError) {
+        const concurrent = await this.sources.findByKey(key);
+        if (concurrent) {
+          return concurrent;
+        }
+      }
+      throw err;
+    }
   }
 
   async getSourceById(id: string, tx?: TransactionContext): Promise<SourceDto> {
