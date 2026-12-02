@@ -4,6 +4,7 @@ import { z } from "zod"
 export class ApiError extends Error {
   readonly statusCode: number
   readonly code: ErrorCode
+  readonly retryAfterSeconds?: number
   readonly details?: unknown
 
   constructor(
@@ -11,6 +12,7 @@ export class ApiError extends Error {
     options: {
       statusCode?: number
       code?: ErrorCode
+      retryAfterSeconds?: number
       details?: unknown
     } = {}
   ) {
@@ -18,6 +20,7 @@ export class ApiError extends Error {
     this.name = new.target.name
     this.statusCode = options.statusCode ?? 500
     this.code = options.code ?? ErrorCode.INTERNAL_ERROR
+    this.retryAfterSeconds = options.retryAfterSeconds
     this.details = options.details
   }
 }
@@ -50,6 +53,21 @@ const ApiErrorPayloadSchema = z.object({
     .optional(),
 })
 
+function parseRetryAfterSeconds(header: string | null): number | undefined {
+  if (!header) return undefined
+  const trimmed = header.trim()
+  if (/^\d+$/.test(trimmed)) {
+    const secs = Number(trimmed)
+    return Number.isFinite(secs) && secs > 0 ? secs : undefined
+  }
+  const targetMs = Date.parse(trimmed)
+  if (!Number.isNaN(targetMs)) {
+    const diffSec = Math.ceil((targetMs - Date.now()) / 1000)
+    return diffSec > 0 ? diffSec : undefined
+  }
+  return undefined
+}
+
 export async function parseApiErrorResponse(
   response: Response,
   fallbackPrefix = "Request failed"
@@ -57,12 +75,16 @@ export async function parseApiErrorResponse(
   const raw: unknown = await response.json().catch(() => null)
   const parsed = ApiErrorPayloadSchema.safeParse(raw)
   const err = parsed.success ? parsed.data.error : undefined
+  const retryAfterSeconds = parseRetryAfterSeconds(
+    response.headers.get("retry-after")
+  )
 
   return new ApiError(
     err?.message ?? `${fallbackPrefix} (${response.status})`,
     {
       statusCode: err?.statusCode ?? response.status,
       code: err?.code ?? ErrorCode.INTERNAL_ERROR,
+      retryAfterSeconds,
     }
   )
 }

@@ -324,14 +324,18 @@ export function ResearchComposer({
       .map((m) => m.variantId)
       .filter((id): id is string => Boolean(id))
 
-    await onSubmit({
-      rawInput: trimmed,
-      inputType: detectQueryInputType(trimmed),
-      productIds,
-      variantIds,
-    })
-    setText("")
-    setTrigger(null)
+    try {
+      await onSubmit({
+        rawInput: trimmed,
+        inputType: detectQueryInputType(trimmed),
+        productIds,
+        variantIds,
+      })
+      setText("")
+      setTrigger(null)
+    } catch {
+      // Preserve draft text when submission fails so user can edit or retry
+    }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

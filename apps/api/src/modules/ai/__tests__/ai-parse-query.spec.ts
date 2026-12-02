@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { AiService } from '../application/ai.service.js';
+import { AiRateLimitError } from '../domain/ai.errors.js';
 import { LlmRouterService } from '../llm/llm.router.js';
 import { EmbeddingRepository } from '../repositories/embedding.repository.js';
 
@@ -111,5 +112,34 @@ describe('AiService.parseQuery', () => {
     expect(result.data.categoryText).toBeNull();
     expect(result.data.country).toBe('BD');
     expect(result.data.parseConfidence).toBe(0.7);
+  });
+
+  it('falls back to deterministic parsing when LLM providers hit rate limits', async () => {
+    const generate = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new AiRateLimitError(
+          'AI research service is temporarily at capacity. Please try again shortly.',
+          5000,
+        ),
+      );
+
+    const service = await makeAiService(generate);
+    const result = await service.parseQuery({
+      rawInput:
+        'Phone under 30k taka, 5G, good battery. Official only, I want warranty.',
+      country: 'BD',
+      currency: 'BDT',
+    });
+
+    expect(result.modelInfo.provider).toBe('deterministic-fallback');
+    expect(result.data.categoryText).toBe('Smartphones');
+    expect(result.data.budget).toEqual({
+      maxMinor: 3_000_000,
+      currency: 'BDT',
+    });
+    expect(result.data.requirements.map((r) => r.label)).toEqual(
+      expect.arrayContaining(['5G', 'official warranty', 'good battery']),
+    );
   });
 });

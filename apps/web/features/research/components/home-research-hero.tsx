@@ -50,10 +50,20 @@ const ENTRY_LINKS = [
   },
 ] as const
 
+type StartResearchPayload = {
+  readonly rawInput: string
+  readonly productIds?: string[]
+  readonly variantIds?: string[]
+  readonly mode?: "QUICK" | "PRODUCT" | "COMPARE" | "REQUIREMENTS"
+}
+
 export function HomeResearchHero() {
   const router = useRouter()
   const startMutation = useStartResearch()
   const [authError, setAuthError] = useState<unknown>(null)
+  const [lastPayload, setLastPayload] = useState<StartResearchPayload | null>(
+    null
+  )
 
   const handleSlashAction = (
     command: ResearchSlashCommand,
@@ -66,7 +76,7 @@ export function HomeResearchHero() {
         productIds: [first.productId],
         variantIds: first.variantId ? [first.variantId] : [],
         mode: "QUICK",
-      })
+      }).catch(() => undefined)
       return
     }
     if (command === "/compare") {
@@ -97,12 +107,8 @@ export function HomeResearchHero() {
     router.push(APP_ROUTES.SEARCH)
   }
 
-  const startResearch = async (payload: {
-    readonly rawInput: string
-    readonly productIds?: string[]
-    readonly variantIds?: string[]
-    readonly mode?: "QUICK" | "PRODUCT" | "COMPARE" | "REQUIREMENTS"
-  }) => {
+  const startResearch = async (payload: StartResearchPayload) => {
+    setLastPayload(payload)
     setAuthError(null)
     try {
       const inputType = detectQueryInputType(payload.rawInput)
@@ -136,6 +142,7 @@ export function HomeResearchHero() {
       if (err instanceof ApiError || err instanceof Error) {
         setAuthError(err)
       }
+      throw err
     }
   }
 
@@ -165,12 +172,24 @@ export function HomeResearchHero() {
 
         <ResearchSuggestions
           disabled={startMutation.isPending}
-          onSelect={(prompt) => void startResearch({ rawInput: prompt })}
+          onSelect={(prompt) =>
+            void startResearch({ rawInput: prompt }).catch(() => undefined)
+          }
         />
       </div>
 
       {authError || startMutation.error ? (
-        <ErrorState error={authError ?? startMutation.error} />
+        <ErrorState
+          error={authError ?? startMutation.error}
+          isRetrying={startMutation.isPending}
+          onRetry={
+            lastPayload
+              ? () => {
+                  void startResearch(lastPayload).catch(() => undefined)
+                }
+              : undefined
+          }
+        />
       ) : null}
 
       <div className="grid gap-3 pt-2 sm:grid-cols-2">

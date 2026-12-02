@@ -95,6 +95,9 @@ export const MESSAGES = {
     rateLimitedTitle: "Rate limit reached",
     rateLimitedDefault:
       "You have reached your research limit. Please try again later.",
+    aiCapacityTitle: "AI service temporarily busy",
+    aiCapacityDefault:
+      "Our AI research service is temporarily at capacity. Please try again in a few moments.",
   },
   priceStatus: {
     AT_HISTORICAL_LOW: "At historical low",

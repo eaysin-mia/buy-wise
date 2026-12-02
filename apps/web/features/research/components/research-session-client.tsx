@@ -257,8 +257,14 @@ export function ResearchSessionClient({
 
                       {session.failure ? (
                         <ErrorState
-                          title="Research failed"
+                          title={
+                            session.failure.code === "AI_FAILED"
+                              ? MESSAGES.research.aiCapacityTitle
+                              : "Research failed"
+                          }
                           description={session.failure.message}
+                          isRetrying={regenerateMutation.isPending}
+                          onRetry={() => regenerateMutation.mutate()}
                         />
                       ) : null}
 

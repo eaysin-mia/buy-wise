@@ -92,6 +92,8 @@ describe('OpenRouterProvider', () => {
       }),
     ).rejects.toMatchObject({
       retryAfterMs: 3000,
+      message:
+        'AI research service is temporarily at capacity. Please try again shortly.',
     } satisfies Partial<AiRateLimitError>);
 
     await expect(

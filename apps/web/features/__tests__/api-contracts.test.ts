@@ -8,7 +8,7 @@ import {
 import { buildProductSpecsPath } from "@/features/evidence/lib/api"
 import { buildProductListingsPath } from "@/features/listings/lib/api"
 import { buildPriceHistoryPath } from "@/features/prices/lib/api"
-import { ApiError } from "@/lib/api-errors"
+import { ApiError, parseApiErrorResponse } from "@/lib/api-errors"
 import { formatMoney } from "@/utils/format-money"
 
 describe("web feature API contracts & utils", () => {
@@ -86,5 +86,30 @@ describe("web feature API contracts & utils", () => {
 
     await expect(searchProducts({ q: "pixel" })).rejects.toThrow(ApiError)
     vi.unstubAllGlobals()
+  })
+
+  it("extracts Retry-After seconds into ApiError.retryAfterSeconds", async () => {
+    const response = new Response(
+      JSON.stringify({
+        error: {
+          code: "AI_PROVIDER_ERROR",
+          message:
+            "AI research service is temporarily at capacity. Please try again shortly.",
+          statusCode: 429,
+        },
+      }),
+      {
+        status: 429,
+        headers: {
+          "Content-Type": "application/json",
+          "Retry-After": "42",
+        },
+      }
+    )
+
+    const err = await parseApiErrorResponse(response)
+    expect(err.statusCode).toBe(429)
+    expect(err.code).toBe("AI_PROVIDER_ERROR")
+    expect(err.retryAfterSeconds).toBe(42)
   })
 })

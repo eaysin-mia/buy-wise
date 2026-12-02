@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { ApiEnv } from '#infra/env.js';
@@ -44,6 +44,7 @@ const GeminiBatchEmbedResponseSchema = z.object({
 @Injectable()
 export class GeminiProvider implements LlmPort {
   readonly name = 'gemini';
+  private readonly logger = new Logger(GeminiProvider.name);
 
   constructor(private readonly config: ConfigService<ApiEnv, true>) {}
 
@@ -140,13 +141,24 @@ export class GeminiProvider implements LlmPort {
     prefix: string,
   ): Promise<never> {
     const body = await response.text().catch(() => '');
-    const message = `${prefix} (${response.status}): ${body.slice(0, 200)}`;
+    this.logger.warn(
+      {
+        provider: this.name,
+        prefix,
+        status: response.status,
+        body: body.slice(0, 300),
+      },
+      'Gemini API error',
+    );
     if (response.status === 429) {
       throw new AiRateLimitError(
-        message,
+        'AI research service is temporarily at capacity. Please try again shortly.',
         parseRetryAfterMs(response.headers.get('retry-after')),
       );
     }
-    throw new AiProviderError(message, { retryable: response.status >= 500 });
+    throw new AiProviderError(
+      'AI research service encountered an upstream error. Please try again shortly.',
+      { retryable: response.status >= 500 },
+    );
   }
 }

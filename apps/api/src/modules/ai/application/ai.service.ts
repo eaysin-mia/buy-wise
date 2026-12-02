@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { CountryCodeSchema, CurrencyCodeSchema } from '@buywise/dtos';
 import {
   type AlternativeCandidateInputDto,
@@ -23,9 +23,12 @@ import {
 import { z } from 'zod';
 import type { EvidenceRecordDto } from '@buywise/dtos/evidence';
 import {
+  AiProviderError,
   AiQuotaExceededError,
+  AiRateLimitError,
   EmbeddingUnavailableError,
 } from '../domain/ai.errors.js';
+import { buildDeterministicQueryIntent } from '../domain/query-fallback.parser.js';
 import {
   applyFollowUpGate,
   applyReportGate,
@@ -73,6 +76,8 @@ const RawQueryIntentSchema = QueryIntentSchema.extend({
 
 @Injectable()
 export class AiService {
+  private readonly logger = new Logger(AiService.name);
+
   constructor(
     private readonly llmRouter: LlmRouterService,
     private readonly embeddingRepository: EmbeddingRepository,
@@ -111,13 +116,34 @@ export class AiService {
   async parseQuery(
     input: QueryParserInputDto,
   ): Promise<{ data: QueryIntentDto; modelInfo: ModelInfoDto }> {
-    const { data: raw, modelInfo } = await this.llmRouter.generate({
-      schema: RawQueryIntentSchema,
-      system: QUERY_PARSER_SYSTEM_PROMPT,
-      input,
-      promptVersion: 'query-parser.v1',
-      temperature: 0,
-    });
+    let raw: z.infer<typeof RawQueryIntentSchema>;
+    let modelInfo: ModelInfoDto;
+    try {
+      const generated = await this.llmRouter.generate({
+        schema: RawQueryIntentSchema,
+        system: QUERY_PARSER_SYSTEM_PROMPT,
+        input,
+        promptVersion: 'query-parser.v1',
+        temperature: 0,
+      });
+      raw = generated.data;
+      modelInfo = generated.modelInfo;
+    } catch (error) {
+      if (
+        error instanceof AiRateLimitError ||
+        error instanceof AiProviderError
+      ) {
+        this.logger.warn(
+          {
+            event: 'query_parser_deterministic_fallback',
+            reason: error.message,
+          },
+          'Falling back to deterministic query parser due to LLM unavailability',
+        );
+        return buildDeterministicQueryIntent(input);
+      }
+      throw error;
+    }
 
     const minMinor =
       typeof raw.budget?.minMinor === 'number'

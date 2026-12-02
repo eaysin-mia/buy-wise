@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
 import type { ApiEnv } from '#infra/env.js';
@@ -32,6 +32,7 @@ const OpenRouterChatResponseSchema = z.object({
 @Injectable()
 export class OpenRouterProvider implements LlmPort {
   readonly name = 'openrouter';
+  private readonly logger = new Logger(OpenRouterProvider.name);
 
   constructor(private readonly config: ConfigService<ApiEnv, true>) {}
 
@@ -162,25 +163,36 @@ export class OpenRouterProvider implements LlmPort {
     model: string,
   ): Promise<never> {
     const body = await response.text().catch(() => '');
-    const message = `OpenRouter error (${response.status}): ${body.slice(0, 200)}`;
+    this.logger.warn(
+      {
+        provider: this.name,
+        status: response.status,
+        model,
+        body: body.slice(0, 300),
+      },
+      'OpenRouter API error',
+    );
     if (response.status === 429) {
       throw new AiRateLimitError(
-        message,
+        'AI research service is temporarily at capacity. Please try again shortly.',
         parseRetryAfterMs(response.headers.get('retry-after')),
       );
     }
     if (response.status === 402) {
       throw new AiProviderError(
-        'Insufficient OpenRouter credits for selected model',
+        'AI provider quota is temporarily unavailable.',
         { retryable: false },
       );
     }
     if (response.status === 404) {
       throw new AiProviderError(
-        `Model ${model} is not available on OpenRouter`,
+        'Configured AI model is currently unavailable.',
         { retryable: false },
       );
     }
-    throw new AiProviderError(message, { retryable: response.status >= 500 });
+    throw new AiProviderError(
+      'AI research service encountered an upstream error. Please try again shortly.',
+      { retryable: response.status >= 500 },
+    );
   }
 }
