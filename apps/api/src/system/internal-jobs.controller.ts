@@ -2,6 +2,7 @@ import {
   Controller,
   HttpCode,
   HttpStatus,
+  Logger,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -12,6 +13,8 @@ import type {
 import { Public } from '#infra/auth/auth.decorators.js';
 import { InternalSecretGuard } from '#infra/auth/internal-secret.guard.js';
 import { SkipRateLimit } from '#infra/rate-limit/rate-limit.decorators.js';
+import { AdminStorageService } from '#modules/admin/application/admin-storage.service.js';
+import { AlertsService } from '#modules/alerts/application/alerts.service.js';
 import { JobQueueService } from '#modules/ingestion/application/job-queue.service.js';
 import { ListingsService } from '#modules/listings/application/listings.service.js';
 import { RefreshProductUseCase } from '#modules/matching/application/refresh-product.use-case.js';
@@ -25,11 +28,15 @@ const TICK_BUDGET_MS = 35_000;
 @SkipRateLimit()
 @UseGuards(InternalSecretGuard)
 export class InternalJobsController {
+  private readonly logger = new Logger(InternalJobsController.name);
+
   constructor(
     private readonly listingsService: ListingsService,
     private readonly refreshProductUseCase: RefreshProductUseCase,
     private readonly researchService: ResearchService,
     private readonly researchOrchestrator: ResearchOrchestratorService,
+    private readonly alertsService: AlertsService,
+    private readonly adminStorage: AdminStorageService,
     private readonly jobs: JobQueueService,
   ) {}
 
@@ -59,6 +66,8 @@ export class InternalJobsController {
           await this.refreshProductUseCase.executeQueuedJob(job);
         } else if (job.type === 'RESEARCH_STAGE') {
           await this.researchOrchestrator.executeQueuedJob(job);
+        } else if (job.type === 'EVALUATE_ALERTS') {
+          await this.alertsService.executeQueuedJob(job);
         }
         await this.jobs.complete(job.id);
         processed += 1;
@@ -78,7 +87,14 @@ export class InternalJobsController {
 
   @Post('daily')
   @HttpCode(HttpStatus.OK)
-  runDaily(): Promise<DailyPriceRollupResultDto> {
+  async runDaily(): Promise<DailyPriceRollupResultDto> {
+    const storage = await this.adminStorage.getStorageStats();
+    if (storage.limitReached) {
+      this.logger.warn(
+        `Atlas M0 storage ceiling reached (${storage.totalBytes}/${storage.limitBytes} bytes); skipping daily rollup/ingestion`,
+      );
+      return { variantsProcessed: 0 };
+    }
     return this.listingsService.runDailyPriceRollup();
   }
 }

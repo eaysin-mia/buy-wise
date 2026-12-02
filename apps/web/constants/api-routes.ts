@@ -68,6 +68,7 @@ export const API_ROUTES = {
     `/v1/admin/sources/${encodeURIComponent(id)}/run`,
   ADMIN_INGESTION_RUNS: "/v1/admin/ingestion-runs",
   ADMIN_AUDIT: "/v1/admin/audit",
+  ADMIN_STORAGE: "/v1/admin/storage",
   COMPARE: "/v1/compare",
   OUT_REDIRECT: (listingId: string) =>
     `/v1/out/${encodeURIComponent(listingId)}`,

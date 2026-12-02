@@ -1,5 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { Availability, Condition } from '@buywise/dtos';
+import {
+  type Availability,
+  AvailabilitySchema,
+  type Condition,
+  ConditionSchema,
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  ObjectIdStringSchema,
+} from '@buywise/dtos';
+import type { JobDto } from '@buywise/dtos/sources';
+import { z } from 'zod';
 import type {
   CreatePriceAlertDto,
   ListNotificationsQueryDto,
@@ -35,6 +45,18 @@ import { AlertsRepository } from '../repositories/alerts.repository.js';
 
 const ACTIVE_ALERTS_CAP = 50;
 const IDEMPOTENCY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const EvaluateAlertJobPayloadSchema = z.object({
+  variantId: ObjectIdStringSchema,
+  country: CountryCodeSchema,
+  listingId: ObjectIdStringSchema,
+  sellerId: ObjectIdStringSchema,
+  priceMinor: z.number().int().nonnegative(),
+  shippingMinor: z.number().int().nonnegative().optional(),
+  currency: CurrencyCodeSchema,
+  condition: ConditionSchema,
+  availability: AvailabilitySchema,
+});
 
 @Injectable()
 export class AlertsService {
@@ -412,5 +434,13 @@ export class AlertsService {
   ): Promise<void> {
     const userId = this.meService.assertAccount(session);
     await this.repo.markAllNotificationsRead(userId);
+  }
+
+  async executeQueuedJob(job: JobDto): Promise<void> {
+    const parsed = EvaluateAlertJobPayloadSchema.safeParse(job.payload);
+    if (!parsed.success) {
+      return;
+    }
+    await this.evaluateAlertsForOffer(parsed.data);
   }
 }

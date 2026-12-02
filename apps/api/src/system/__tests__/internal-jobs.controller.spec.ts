@@ -1,6 +1,8 @@
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
+import { AdminStorageService } from '#modules/admin/application/admin-storage.service.js';
+import { AlertsService } from '#modules/alerts/application/alerts.service.js';
 import { JobQueueService } from '#modules/ingestion/application/job-queue.service.js';
 import { ListingsService } from '#modules/listings/application/listings.service.js';
 import { RefreshProductUseCase } from '#modules/matching/application/refresh-product.use-case.js';
@@ -27,6 +29,23 @@ describe('InternalJobsController', () => {
           provide: ResearchOrchestratorService,
           useValue: { executeQueuedJob: vi.fn() },
         },
+        {
+          provide: AlertsService,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        {
+          provide: AdminStorageService,
+          useValue: {
+            getStorageStats: vi.fn(async () => ({
+              dataSizeBytes: 1000,
+              indexSizeBytes: 500,
+              totalBytes: 1500,
+              limitBytes: 400 * 1024 * 1024,
+              usagePercent: 0,
+              limitReached: false,
+            })),
+          },
+        },
         { provide: JobQueueService, useValue: {} },
         { provide: ConfigService, useValue: new ConfigService({}) },
       ],
@@ -36,6 +55,52 @@ describe('InternalJobsController', () => {
     const res = await controller.runDaily();
     expect(res).toEqual({ variantsProcessed: 4 });
     expect(runDailyPriceRollup).toHaveBeenCalledTimes(1);
+  });
+
+  it('halts daily rollup when Atlas M0 400 MB storage ceiling is reached', async () => {
+    const runDailyPriceRollup = vi.fn(async () => ({ variantsProcessed: 4 }));
+    const moduleRef = await Test.createTestingModule({
+      controllers: [InternalJobsController],
+      providers: [
+        { provide: ListingsService, useValue: { runDailyPriceRollup } },
+        {
+          provide: RefreshProductUseCase,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        {
+          provide: ResearchService,
+          useValue: { reapStaleSessions: vi.fn(async () => 0) },
+        },
+        {
+          provide: ResearchOrchestratorService,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        {
+          provide: AlertsService,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        {
+          provide: AdminStorageService,
+          useValue: {
+            getStorageStats: vi.fn(async () => ({
+              dataSizeBytes: 360 * 1024 * 1024,
+              indexSizeBytes: 40 * 1024 * 1024,
+              totalBytes: 400 * 1024 * 1024,
+              limitBytes: 400 * 1024 * 1024,
+              usagePercent: 100,
+              limitReached: true,
+            })),
+          },
+        },
+        { provide: JobQueueService, useValue: {} },
+        { provide: ConfigService, useValue: new ConfigService({}) },
+      ],
+    }).compile();
+
+    const controller = moduleRef.get(InternalJobsController);
+    const res = await controller.runDaily();
+    expect(res).toEqual({ variantsProcessed: 0 });
+    expect(runDailyPriceRollup).not.toHaveBeenCalled();
   });
 
   it('reclaims expired leases, reaps stale research sessions, and processes ROLLUP_PRICES & RESEARCH_STAGE on POST /internal/jobs/tick', async () => {
@@ -86,6 +151,16 @@ describe('InternalJobsController', () => {
         {
           provide: ResearchOrchestratorService,
           useValue: { executeQueuedJob: executeResearchJob },
+        },
+        {
+          provide: AlertsService,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        {
+          provide: AdminStorageService,
+          useValue: {
+            getStorageStats: vi.fn(async () => ({ limitReached: false })),
+          },
         },
         {
           provide: JobQueueService,

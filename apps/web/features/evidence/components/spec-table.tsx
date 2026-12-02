@@ -73,9 +73,7 @@ export function SpecTable({
                     <DescriptionTerm className="flex items-center gap-2">
                       <span>{label}</span>
                       {spec.status === "SINGLE_SOURCE" ? (
-                        <Badge variant="outline">
-                          Single source
-                        </Badge>
+                        <Badge variant="outline">Single source</Badge>
                       ) : null}
                     </DescriptionTerm>
                     <DescriptionDetails className="flex flex-col gap-2">

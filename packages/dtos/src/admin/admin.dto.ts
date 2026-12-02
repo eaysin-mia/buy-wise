@@ -40,3 +40,15 @@ export const AuditLogListResponseSchema =
   createCursorPaginatedSchema(AdminAuditLogSchema)
 
 export type AuditLogListResponseDto = z.infer<typeof AuditLogListResponseSchema>
+
+export const StorageStatsResponseSchema = z.object({
+  dataSizeBytes: z.number().int().nonnegative(),
+  indexSizeBytes: z.number().int().nonnegative(),
+  totalBytes: z.number().int().nonnegative(),
+  limitBytes: z.number().int().positive(),
+  usagePercent: z.number().min(0),
+  limitReached: z.boolean(),
+})
+export type StorageStatsResponseDto = z.infer<
+  typeof StorageStatsResponseSchema
+>

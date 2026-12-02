@@ -133,9 +133,7 @@ export function ComparisonGrid({ data, onRemoveVariant }: ComparisonGridProps) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span>{row.label}</span>
                     {row.hasDifference ? (
-                      <Badge variant="secondary">
-                        Differs
-                      </Badge>
+                      <Badge variant="secondary">Differs</Badge>
                     ) : null}
                   </div>
                 </th>

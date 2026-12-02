@@ -18,14 +18,31 @@ import type {
 } from "@buywise/dtos/prices"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@workspace/ui/components/dialog"
 import { Spinner } from "@workspace/ui/components/spinner"
-import { GitCompareIcon, RefreshCwIcon, SparklesIcon } from "lucide-react"
+import {
+  BellPlusIcon,
+  BookmarkCheckIcon,
+  BookmarkIcon,
+  GitCompareIcon,
+  RefreshCwIcon,
+  SparklesIcon,
+} from "lucide-react"
 
+import { AlertForm } from "@/features/alerts/components/alert-form"
 import { VariantPicker } from "@/features/catalog/components/variant-picker"
 import { fromEvidenceDto } from "@/features/evidence/components/evidence-chip"
 import { SourceList } from "@/features/evidence/components/source-list"
 import { SpecTable } from "@/features/evidence/components/spec-table"
 import { SellerTable } from "@/features/listings/components/seller-table"
+import { useSaveProduct } from "@/features/me/hooks/mutations"
 import { PriceBlock } from "@/features/prices/components/price-block"
 import { PriceHistoryChart } from "@/features/prices/components/price-history-chart"
 import { APP_ROUTES } from "@/constants/app-routes"
@@ -39,6 +56,7 @@ import {
 } from "@/features/prices/hooks/queries"
 import { useStartResearch } from "@/features/research/hooks/mutations"
 import { createResearchIdempotencyKey } from "@/features/research/utils/research.utils"
+import { ApiError } from "@/lib/api-errors"
 import { authClient } from "@/lib/auth-client"
 
 export interface ProductDetailClientProps {
@@ -67,6 +85,8 @@ export function ProductDetailClient({
     product.defaultVariantId || variants[0]?.id || ""
   )
   const [range, setRange] = useState<PriceHistoryRange>("90d")
+  const [alertDialogOpen, setAlertDialogOpen] = useState(false)
+  const [isSaved, setIsSaved] = useState(false)
 
   const listingsQuery = useProductListings(product.id, {
     variantId: selectedVariantId || undefined,
@@ -85,6 +105,26 @@ export function ProductDetailClient({
 
   const refreshMutation = useRefreshProduct(product.id)
   const researchMutation = useStartResearch()
+  const saveMutation = useSaveProduct()
+
+  const handleSaveToWatchlist = async () => {
+    if (!selectedVariantId) return
+    try {
+      await saveMutation.mutateAsync({
+        input: {
+          variantId: selectedVariantId,
+          country: "BD",
+          tracking: { enabled: true },
+        },
+        idempotencyKey: createResearchIdempotencyKey(),
+      })
+      setIsSaved(true)
+    } catch (err) {
+      if (err instanceof ApiError && err.statusCode === 403) {
+        router.push(APP_ROUTES.SIGN_IN)
+      }
+    }
+  }
 
   const activeListings = listingsQuery.data?.items ?? initialListings
   const activeSummary =
@@ -161,6 +201,46 @@ export function ProductDetailClient({
             <GitCompareIcon data-icon="inline-start" aria-hidden="true" />
             <span>{MESSAGES.common.addToCompare}</span>
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!selectedVariantId || saveMutation.isPending}
+            onClick={() => void handleSaveToWatchlist()}
+          >
+            {saveMutation.isPending ? (
+              <Spinner data-icon="inline-start" />
+            ) : isSaved ? (
+              <BookmarkCheckIcon data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <BookmarkIcon data-icon="inline-start" aria-hidden="true" />
+            )}
+            <span>{isSaved ? "Saved" : "Save"}</span>
+          </Button>
+          {selectedVariantId ? (
+            <Dialog open={alertDialogOpen} onOpenChange={setAlertDialogOpen}>
+              <DialogTrigger
+                render={
+                  <Button type="button" variant="outline" size="sm">
+                    <BellPlusIcon data-icon="inline-start" aria-hidden="true" />
+                    <span>Set alert</span>
+                  </Button>
+                }
+              />
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Create price alert</DialogTitle>
+                  <DialogDescription>{product.name}</DialogDescription>
+                </DialogHeader>
+                <AlertForm
+                  variantId={selectedVariantId}
+                  country="BD"
+                  currency={activeSummary?.currency ?? "BDT"}
+                  onCreated={() => setAlertDialogOpen(false)}
+                />
+              </DialogContent>
+            </Dialog>
+          ) : null}
           <Button
             type="button"
             variant="ghost"

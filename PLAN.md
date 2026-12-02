@@ -94,7 +94,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [x] `<ResearchProgress />` polling `GET /v1/research/:id` every 2 s.
   - [x] `<ResearchComposer />` with leading `@` product/variant mentions and `/` slash actions.
   - [x] `<ReportView />`, `<VerdictBanner />`, `<FitCard />`.
-  - [ ] `<AlternativeCard />`, `<IssueCard />`, `<ReviewThemeBar />` *(Phase 2 modules deferred)*.
+  - [x] `<AlternativeCard />`, `<IssueCard />`, `<ReviewThemeBar />`.
 - [x] Build Search & Query input view (natural language + category filtering).
 - [x] Build Product Research Report page (answer order per DESIGN.md §2).
 - [x] Build Comparison grid (`/compare`, up to 3 variants).
@@ -118,13 +118,13 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 
 ## Phase 6: Hardening, Testing & Launch
 
-- [ ] End-to-end integration tests: ingestion → evidence → research report.
-- [ ] Stress-test Gemini 429 rate limiting with mocked responses.
-- [ ] Mobile viewport audit (44px tap targets, bottom `Sheet` for filters, reduced-motion support).
-- [ ] Privacy audit: confirm PII is never sent to LLM; confirm no reviewer names or profile IDs are stored.
-- [ ] Atlas M0 storage guard: `daily` job halts ingestion at 400 MB; `GET /v1/admin/storage` verified.
-- [ ] Verify `x-internal-secret` guard on all `/internal/jobs/*` routes.
-- [ ] Verify CORS config with `WEB_ORIGIN` for Vercel → Cloud Run deploy.
-- [ ] Security headers audit: CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` in `next.config.ts`.
-- [ ] Production build verification: `pnpm build` across all packages with zero errors.
+- [x] End-to-end integration tests: ingestion → evidence → research report.
+- [x] Stress-test Gemini 429 rate limiting with mocked responses.
+- [x] Mobile viewport audit (44px tap targets, bottom `Sheet` for filters, reduced-motion support).
+- [x] Privacy audit: confirm PII is never sent to LLM; confirm no reviewer names or profile IDs are stored.
+- [x] Atlas M0 storage guard: `daily` job halts ingestion at 400 MB; `GET /v1/admin/storage` verified.
+- [x] Verify `x-internal-secret` guard on all `/internal/jobs/*` routes.
+- [x] Verify CORS config with `WEB_ORIGIN` for Vercel → Cloud Run deploy.
+- [x] Security headers audit: CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` in `next.config.ts`.
+- [x] Production build verification: `pnpm build` across all packages with zero errors.
 - [ ] Move `apps/web` to Vercel Pro / Netlify before enabling affiliate links or paid tiers.
