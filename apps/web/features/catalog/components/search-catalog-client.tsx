@@ -311,23 +311,24 @@ export function SearchCatalogClient({
                 href={APP_ROUTES.PRODUCT(product.slug)}
                 className="group block"
               >
-                <Card className="flex h-full flex-col justify-between transition-colors group-hover:border-primary/50">
+                <Card className="h-full">
                   <CardHeader>
                     <div className="flex flex-wrap items-center gap-1.5">
                       {b ? <Badge variant="secondary">{b.name}</Badge> : null}
                       {c ? <Badge variant="outline">{c.name}</Badge> : null}
                     </div>
-                    <CardTitle className="text-base">{product.name}</CardTitle>
+                    <CardTitle>{product.name}</CardTitle>
                     <CardDescription className="line-clamp-2">
                       {product.description ??
                         "View verified prices, specs, and evidence."}
                     </CardDescription>
                   </CardHeader>
-                  <CardFooter className="pt-0 text-xs font-medium text-muted-foreground group-hover:text-foreground">
-                    <span>View product</span>
+                  <CardFooter className="mt-auto justify-between">
+                    <span className="text-xs text-muted-foreground">
+                      View product
+                    </span>
                     <ArrowRightIcon
-                      data-icon="inline-end"
-                      className="transition-transform group-hover:translate-x-0.5"
+                      className="size-4 text-muted-foreground"
                       aria-hidden="true"
                     />
                   </CardFooter>

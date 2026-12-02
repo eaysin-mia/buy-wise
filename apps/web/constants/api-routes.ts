@@ -94,7 +94,13 @@ export const API_ROUTES = {
   ME_SAVED_BY_ID: (id: string) => `/v1/me/saved/${encodeURIComponent(id)}`,
   ME_WATCHLIST: "/v1/me/watchlist",
   ME_ALERTS: "/v1/me/alerts",
+  ME_ALERT_BY_ID: (id: string) => `/v1/me/alerts/${encodeURIComponent(id)}`,
+  ME_ALERT_PAUSE: (id: string) =>
+    `/v1/me/alerts/${encodeURIComponent(id)}/pause`,
+  ME_ALERT_RESUME: (id: string) =>
+    `/v1/me/alerts/${encodeURIComponent(id)}/resume`,
   ME_NOTIFICATIONS: "/v1/me/notifications",
+  ME_NOTIFICATIONS_UNREAD_COUNT: "/v1/me/notifications/unread-count",
   ME_NOTIFICATIONS_READ_ALL: "/v1/me/notifications/read-all",
   ME_NOTIFICATION_READ: (id: string) =>
     `/v1/me/notifications/${encodeURIComponent(id)}/read`,

@@ -47,6 +47,14 @@
     "./prices": {
       "types": "./src/prices/index.ts",
       "default": "./dist/prices/index.js"
+    },
+    "./me": {
+      "types": "./src/me/index.ts",
+      "default": "./dist/me/index.js"
+    },
+    "./alerts": {
+      "types": "./src/alerts/index.ts",
+      "default": "./dist/alerts/index.js"
     }
   },
   "scripts": {

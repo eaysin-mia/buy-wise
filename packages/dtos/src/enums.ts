@@ -403,3 +403,67 @@ export const JobStatusSchema = z.enum([
   "DEAD",
 ])
 export type JobStatus = z.infer<typeof JobStatusSchema>
+
+// ── Phase 2: Preferences, Watchlist, Alerts & Notifications ─────────────────
+
+export const PremiumPreferenceSchema = z.enum([
+  "AVOID",
+  "NEUTRAL",
+  "WILLING_IF_WORTH",
+])
+export type PremiumPreference = z.infer<typeof PremiumPreferenceSchema>
+
+export const AlertTypeSchema = z.enum([
+  "TARGET_PRICE",
+  "PERCENT_DROP",
+  "BACK_IN_STOCK",
+])
+export type AlertType = z.infer<typeof AlertTypeSchema>
+
+export const PriceBasisSchema = z.enum(["ITEM_PRICE", "ESTIMATED_TOTAL"])
+export type PriceBasis = z.infer<typeof PriceBasisSchema>
+
+export const AlertModeSchema = z.enum(["ONCE", "REPEATING"])
+export type AlertMode = z.infer<typeof AlertModeSchema>
+
+export const NotificationChannelSchema = z.enum([
+  "EMAIL",
+  "IN_APP",
+  "WEB_PUSH",
+])
+export type NotificationChannel = z.infer<typeof NotificationChannelSchema>
+
+export const AlertStatusSchema = z.enum([
+  "ACTIVE",
+  "PAUSED",
+  "TRIGGERED",
+  "EXPIRED",
+  "DELIVERY_FAILING",
+])
+export type AlertStatus = z.infer<typeof AlertStatusSchema>
+
+export const AlertStatusReasonSchema = z.enum([
+  "USER_PAUSED",
+  "TRIGGERED_ONCE",
+  "EXPIRED",
+  "EMAIL_BOUNCED",
+  "CAP_REACHED",
+])
+export type AlertStatusReason = z.infer<typeof AlertStatusReasonSchema>
+
+export const NotificationTypeSchema = z.enum([
+  "PRICE_DROP",
+  "TARGET_REACHED",
+  "BACK_IN_STOCK",
+  "RESEARCH_COMPLETE",
+  "SYSTEM",
+])
+export type NotificationType = z.infer<typeof NotificationTypeSchema>
+
+export const DeliveryStatusSchema = z.enum([
+  "PENDING",
+  "SENT",
+  "FAILED",
+  "SKIPPED",
+])
+export type DeliveryStatus = z.infer<typeof DeliveryStatusSchema>

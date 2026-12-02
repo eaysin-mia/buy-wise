@@ -140,11 +140,7 @@ export function ResearchSessionClient({
             }}
           />
         }
-        badge={
-          <Badge variant="outline" className="text-[11px] font-normal">
-            {session.status}
-          </Badge>
-        }
+        badge={<Badge variant="outline">{session.status}</Badge>}
         actions={
           <div className="flex items-center gap-1.5">
             {isActive ? (
@@ -207,6 +203,7 @@ export function ResearchSessionClient({
             <Button
               variant="outline"
               size="sm"
+              nativeButton={false}
               render={<Link href={APP_ROUTES.RESEARCH} />}
             >
               <PlusIcon data-icon="inline-start" aria-hidden="true" />

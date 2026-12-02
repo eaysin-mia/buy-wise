@@ -125,7 +125,7 @@ export function SellerTable({
                             {item.title}
                           </span>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge variant="outline" className="text-[11px]">
+                            <Badge variant="outline">
                               {item.condition}
                             </Badge>
                             {item.flags.map((flag) => (

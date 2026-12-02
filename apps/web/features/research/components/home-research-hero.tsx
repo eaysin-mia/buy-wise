@@ -3,6 +3,13 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemTitle,
+} from "@workspace/ui/components/item"
 import { ArrowRightIcon } from "lucide-react"
 
 import { ErrorState } from "@/components/state-feedback"
@@ -149,24 +156,19 @@ export function HomeResearchHero() {
 
       <div className="grid gap-3 pt-2 sm:grid-cols-2">
         {ENTRY_LINKS.map((item) => (
-          <Link
+          <Item
             key={item.key}
-            href={item.href}
-            className="group flex items-start justify-between gap-3 rounded-xl border border-border/70 bg-card/50 p-4 transition-colors hover:bg-muted/40"
+            variant="outline"
+            render={<Link href={item.href} />}
           >
-            <div className="flex min-w-0 flex-col gap-1">
-              <span className="text-sm font-medium text-foreground">
-                {item.title}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                {item.description}
-              </span>
-            </div>
-            <ArrowRightIcon
-              className="mt-0.5 size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5"
-              aria-hidden="true"
-            />
-          </Link>
+            <ItemContent>
+              <ItemTitle>{item.title}</ItemTitle>
+              <ItemDescription>{item.description}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <ArrowRightIcon aria-hidden="true" />
+            </ItemActions>
+          </Item>
         ))}
       </div>
     </div>

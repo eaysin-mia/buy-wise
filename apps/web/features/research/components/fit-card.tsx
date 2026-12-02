@@ -25,7 +25,7 @@ export function FitCard({ fit, productName, evidenceById }: FitCardProps) {
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between gap-2">
-          <CardTitle className="text-base">
+          <CardTitle>
             {productName ?? `Option #${fit.rank}`}
           </CardTitle>
           <Badge variant="outline">Rank #{fit.rank}</Badge>

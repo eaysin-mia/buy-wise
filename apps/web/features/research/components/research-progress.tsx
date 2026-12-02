@@ -142,7 +142,7 @@ export function ResearchClarificationCard({
             disabled={isClarifying}
             onClick={() => onClarify?.({ answers: {}, skip: true })}
           >
-            <SkipForwardIcon className="mr-1 size-3" aria-hidden="true" />
+            <SkipForwardIcon data-icon="inline-start" aria-hidden="true" />
             Skip questions
           </Button>
         </div>

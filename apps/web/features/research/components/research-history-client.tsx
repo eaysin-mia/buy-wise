@@ -74,6 +74,7 @@ export function ResearchHistoryClient() {
           <Button
             variant="outline"
             size="sm"
+            nativeButton={false}
             render={<Link href={APP_ROUTES.RESEARCH} />}
           >
             <PlusIcon data-icon="inline-start" aria-hidden="true" />

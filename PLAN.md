@@ -16,7 +16,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 - [x] **Better Auth Native Mount:** Follow ARCHITECTURE.md §3 — mount `toNodeHandler(auth)` from `better-auth/node` on the raw Express instance in `main.ts` (`bodyParser: false` + re-enable `express.json()` after), `@Session()`, `@Public()`, `@OptionalAuth()`, `@Roles()` in `infra/auth/`, `admin` + `anonymous` plugins.
 - [x] Configure dev-mode email verification logger (logs verification/reset links to console; Brevo/Resend in production).
 - [x] Scaffold `apps/web` with Next.js 16 App Router, React 19, Tailwind CSS v4, wired to `@workspace/ui` (`packages/ui`, shadcn/ui `base-nova` / Base UI, `@workspace/ui/globals.css`).
-- [ ] Apply BuyWise domain design tokens (`--kind-*`, `--price-*`, `--fresh`, `--aging`, `--stale`) in `packages/ui/src/styles/globals.css` (and apply shadcn theme generator preset when ready via `pnpm dlx shadcn@latest apply <code> --only theme,font` in `packages/ui`).
+- [x] Apply BuyWise domain design tokens (`--kind-*`, `--price-*`, `--fresh`, `--aging`, `--stale`) in `packages/ui/src/styles/globals.css` (and apply shadcn theme generator preset when ready via `pnpm dlx shadcn@latest apply <code> --only theme,font` in `packages/ui`).
 - [x] Define `apps/web/constants/api-routes.ts` and `apps/web/constants/app-routes.ts` as single sources of truth for all API and frontend routes.
 - [x] Set up `lib/api-server.ts` (`server-only`), `lib/api-client.ts`, `lib/query-client.ts` + TanStack Query v5 (`features/<module>/lib/api.ts`, `features/<module>/hooks/{queries.ts,mutations.ts}`, `features/<module>/utils/`) in `apps/web`.
 - [x] Add Next.js security headers in `next.config.ts` (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`).
@@ -79,7 +79,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 - [x] Implement `Idempotency-Key` dedup for `POST /v1/research` *(Phase 5 repeats for `POST /v1/me/alerts` & `POST /v1/me/saved`)*:
   - [x] Store `idempotencyKey` on `researchSession` (compound `(userId, idempotencyKey)` unique partial index + 24h replay window; repeat pattern for `alerts`/`saved` in Phase 5).
   - [x] On duplicate key error (11000), return the original response.
-- [ ] Implement `Idempotency-Key` dedup for `POST /v1/me/alerts` and `POST /v1/me/saved` (Phase 5).
+- [x] Implement `Idempotency-Key` dedup for `POST /v1/me/alerts` and `POST /v1/me/saved` (Phase 5).
 
 ---
 
@@ -104,15 +104,15 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 
 ## Phase 5: Phase 2 Features (Alerts, Watchlist, Preferences)
 
-- [ ] Implement `me` module (`userPreference`, `savedProduct`): `GET`/`PUT /v1/me/preferences`, `GET`/`POST`/`PATCH`/`DELETE /v1/me/saved`.
-- [ ] Implement `alerts` module (`priceAlert`, `notification`):
-  - [ ] Alert creation with `ruleKey` dedup (unique index partial `{status:"ACTIVE"}`).
-  - [ ] Alert evaluation on each `tick` job: intersect `priceAlert.channels` with `userPreference.notifications`.
-  - [ ] `EMAIL` delivery via Brevo (create Brevo templates for price alert, back-in-stock, research complete, system).
-  - [ ] `IN_APP` delivery: write `notification` row; mark read via `POST /v1/me/notifications/:id/read`.
+- [x] Implement `me` module (`userPreference`, `savedProduct`): `GET`/`PUT /v1/me/preferences`, `GET`/`POST`/`PATCH`/`DELETE /v1/me/saved`.
+- [x] Implement `alerts` module (`priceAlert`, `notification`):
+  - [x] Alert creation with `ruleKey` dedup (unique index partial `{status:"ACTIVE"}`).
+  - [x] Alert evaluation on each `tick` job: intersect `priceAlert.channels` with `userPreference.notifications`.
+  - [x] `EMAIL` delivery via Brevo (create Brevo templates for price alert, back-in-stock, research complete, system).
+  - [x] `IN_APP` delivery: write `notification` row; mark read via `POST /v1/me/notifications/:id/read`.
   - [ ] `WEB_PUSH` gated to Phase 6 (requires `pushSubscription` collection + VAPID keys).
-  - [ ] Email bounce handling: set `DELIVERY_FAILING` on alert after repeated failures.
-- [ ] Build Phase 2 UI: Watchlist page (`/watchlist`), Alert form, Preferences page (`/settings/preferences`), Notification inbox (`/settings/notifications`).
+  - [x] Email bounce handling: set `DELIVERY_FAILING` on alert after repeated failures.
+- [x] Build Phase 2 UI: Watchlist page (`/watchlist`), Alert form, Preferences page (`/settings/preferences`), Notification inbox (`/settings/notifications`).
 
 ---
 

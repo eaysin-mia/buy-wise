@@ -7,6 +7,7 @@ import {
   AlertTitle,
 } from "@workspace/ui/components/alert"
 import { Button } from "@workspace/ui/components/button"
+import { Item, ItemActions, ItemContent } from "@workspace/ui/components/item"
 import { Spinner } from "@workspace/ui/components/spinner"
 import {
   Trace,
@@ -167,18 +168,23 @@ export function ReportView({
           </div>
           <div className="grid gap-2 sm:grid-cols-2">
             {report.priceSnapshot.map((snap) => (
-              <div
+              <Item
                 key={`${snap.variantId}-${snap.listingId}`}
-                className="flex items-center justify-between gap-2 rounded-xl border border-border/70 bg-card/50 px-3.5 py-2.5"
+                variant="outline"
+                size="sm"
               >
-                <Money
-                  value={{
-                    amountMinor: snap.priceMinor,
-                    currency: snap.currency,
-                  }}
-                />
-                <FreshnessStamp lastCheckedAt={snap.observedAt} />
-              </div>
+                <ItemContent>
+                  <Money
+                    value={{
+                      amountMinor: snap.priceMinor,
+                      currency: snap.currency,
+                    }}
+                  />
+                </ItemContent>
+                <ItemActions>
+                  <FreshnessStamp lastCheckedAt={snap.observedAt} />
+                </ItemActions>
+              </Item>
             ))}
           </div>
         </section>

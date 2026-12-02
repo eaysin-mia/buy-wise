@@ -69,7 +69,7 @@ export function SessionSwitcher({
           }
         >
           <span className="truncate">{displayTitle}</span>
-          <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <ChevronDownIcon data-icon="inline-end" aria-hidden="true" />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-80 p-0">
           <div className="flex items-center justify-between gap-2 border-b border-border p-2">
@@ -88,7 +88,7 @@ export function SessionSwitcher({
                 router.push(APP_ROUTES.RESEARCH)
               }}
             >
-              <PlusIcon className="size-4" />
+              <PlusIcon />
             </Button>
           </div>
           <div className="max-h-72 overflow-y-auto p-1.5">
@@ -134,7 +134,7 @@ export function SessionSwitcher({
                             setPopoverOpen(false)
                           }}
                         >
-                          <Trash2Icon className="size-3 text-muted-foreground" />
+                          <Trash2Icon />
                         </Button>
                       ) : null}
                     </div>
