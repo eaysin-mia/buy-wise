@@ -324,7 +324,7 @@ export function ResearchSessionClient({
                   if (!canLoadReport) {
                     return
                   }
-                  await followUpMutation.mutateAsync({
+                  followUpMutation.mutate({
                     content: rawInput,
                     productIds,
                     variantIds,

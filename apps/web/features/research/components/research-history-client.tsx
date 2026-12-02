@@ -46,19 +46,25 @@ export function ResearchHistoryClient() {
     if (!session.data) {
       await authClient.signIn.anonymous()
     }
-    const created = await startMutation.mutateAsync({
-      input: {
-        rawInput: payload.rawInput,
-        inputType,
-        mode: inputType === "NATURAL_LANGUAGE" ? "REQUIREMENTS" : "PRODUCT",
-        country: "BD",
-        currency: "BDT",
-        productIds: payload.productIds ?? [],
-        variantIds: payload.variantIds ?? [],
+    startMutation.mutate(
+      {
+        input: {
+          rawInput: payload.rawInput,
+          inputType,
+          mode: inputType === "NATURAL_LANGUAGE" ? "REQUIREMENTS" : "PRODUCT",
+          country: "BD",
+          currency: "BDT",
+          productIds: payload.productIds ?? [],
+          variantIds: payload.variantIds ?? [],
+        },
+        idempotencyKey: createResearchIdempotencyKey(),
       },
-      idempotencyKey: createResearchIdempotencyKey(),
-    })
-    router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
+      {
+        onSuccess: (created) => {
+          router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
+        },
+      }
+    )
   }
 
   return (

@@ -36,6 +36,7 @@ import {
   SparklesIcon,
 } from "lucide-react"
 
+import { ErrorState } from "@/components/state-feedback"
 import { AlertForm } from "@/features/alerts/components/alert-form"
 import { VariantPicker } from "@/features/catalog/components/variant-picker"
 import { fromEvidenceDto } from "@/features/evidence/components/evidence-chip"
@@ -142,23 +143,32 @@ export function ProductDetailClient({
     if (!session.data) {
       await authClient.signIn.anonymous()
     }
-    const res = await researchMutation.mutateAsync({
-      input: {
-        rawInput: product.name,
-        inputType: "PRODUCT_NAME",
-        mode: "PRODUCT",
-        country: "BD",
-        currency: "BDT",
-        productIds: [product.id],
-        variantIds: selectedVariantId ? [selectedVariantId] : [],
+    researchMutation.mutate(
+      {
+        input: {
+          rawInput: product.name,
+          inputType: "PRODUCT_NAME",
+          mode: "PRODUCT",
+          country: "BD",
+          currency: "BDT",
+          productIds: [product.id],
+          variantIds: selectedVariantId ? [selectedVariantId] : [],
+        },
+        idempotencyKey: createResearchIdempotencyKey(),
       },
-      idempotencyKey: createResearchIdempotencyKey(),
-    })
-    router.push(APP_ROUTES.RESEARCH_SESSION(res.id))
+      {
+        onSuccess: (res) => {
+          router.push(APP_ROUTES.RESEARCH_SESSION(res.id))
+        },
+      }
+    )
   }
 
   return (
     <div className="flex flex-col gap-6">
+      {researchMutation.error ? (
+        <ErrorState error={researchMutation.error} />
+      ) : null}
       {/* 1. What is it */}
       <header className="flex flex-col gap-4 border-b pb-6 md:flex-row md:items-start md:justify-between">
         <div className="flex flex-col gap-2">

@@ -84,24 +84,31 @@ export function AlertForm({
         ? Math.round(Number(targetMajor) * 10 ** exponent)
         : undefined
 
-    await createMutation.mutateAsync({
-      input: {
-        variantId,
-        country,
-        currency,
-        type,
-        basis,
-        targetPriceMinor: targetMinor,
-        percentDrop: type === "PERCENT_DROP" ? Number(percentDrop) : undefined,
-        sellerIds: [],
-        conditions: ["NEW"],
-        mode,
-        cooldownHours: Number(cooldownHours) || 24,
-        channels,
+    createMutation.mutate(
+      {
+        input: {
+          variantId,
+          country,
+          currency,
+          type,
+          basis,
+          targetPriceMinor: targetMinor,
+          percentDrop:
+            type === "PERCENT_DROP" ? Number(percentDrop) : undefined,
+          sellerIds: [],
+          conditions: ["NEW"],
+          mode,
+          cooldownHours: Number(cooldownHours) || 24,
+          channels,
+        },
+        idempotencyKey: createResearchIdempotencyKey(),
       },
-      idempotencyKey: createResearchIdempotencyKey(),
-    })
-    onCreated?.()
+      {
+        onSuccess: () => {
+          onCreated?.()
+        },
+      }
+    )
   }
 
   return (
