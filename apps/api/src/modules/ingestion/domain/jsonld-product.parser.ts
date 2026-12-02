@@ -114,6 +114,87 @@ function mapSchemaOrgCondition(raw?: string): Condition {
   return 'NEW';
 }
 
+function extractMetaContent(html: string, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const propFirst = new RegExp(
+      `<meta[^>]+(?:property|name|itemprop)=["']${escaped}["'][^>]+content=["']([^"']+)["']`,
+      'i',
+    );
+    const contentFirst = new RegExp(
+      `<meta[^>]+content=["']([^"']+)["'][^>]+(?:property|name|itemprop)=["']${escaped}["']`,
+      'i',
+    );
+    const match = html.match(propFirst) ?? html.match(contentFirst);
+    const val = match?.[1]?.trim();
+    if (val) return val;
+  }
+  return undefined;
+}
+
+function parseOpenGraphFallback(input: {
+  html: string;
+  url: string;
+  sourceId: string;
+  defaultCountry: string;
+  defaultCurrency: string;
+  sellerNameFallback?: string;
+  fetchedAtIso?: string;
+}): ParsedPageOfferDto | null {
+  const rawPrice = extractMetaContent(input.html, [
+    'product:price:amount',
+    'og:price:amount',
+    'price',
+  ]);
+  if (!rawPrice) return null;
+
+  const title =
+    extractMetaContent(input.html, ['og:title', 'twitter:title']) ??
+    input.html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1]?.trim();
+  if (!title) return null;
+
+  const currency = (
+    extractMetaContent(input.html, [
+      'product:price:currency',
+      'og:price:currency',
+      'priceCurrency',
+    ]) ?? input.defaultCurrency
+  ).toUpperCase();
+  const numericPrice = Number.parseFloat(rawPrice.replace(/[^0-9.]/g, ''));
+  if (!Number.isFinite(numericPrice) || numericPrice <= 0) return null;
+
+  const priceMinor = toMinorUnits(numericPrice, currency);
+  const availability = mapSchemaOrgAvailability(
+    extractMetaContent(input.html, ['product:availability', 'availability']),
+  );
+  const ogImage = extractMetaContent(input.html, ['og:image']);
+  const canonicalUrl = stripTrackingParams(input.url);
+
+  const parsed = ParsedPageOfferSchema.safeParse({
+    sourceId: input.sourceId,
+    url: input.url,
+    canonicalUrl,
+    title: title.slice(0, 200),
+    identifiers: [],
+    attributes: {},
+    sellerName: input.sellerNameFallback,
+    condition: 'NEW',
+    country: input.defaultCountry.toUpperCase(),
+    currency,
+    priceMinor,
+    availability,
+    imageUrls: ogImage ? [ogImage] : [],
+    specs: [],
+    snapshot: {
+      contentHash: computeContentHash(input.html),
+      fetchedAt: input.fetchedAtIso ?? new Date().toISOString(),
+      finalUrl: canonicalUrl,
+    },
+  });
+
+  return parsed.success ? parsed.data : null;
+}
+
 export function parseJsonLdProductPage(input: {
   html: string;
   url: string;
@@ -138,7 +219,7 @@ export function parseJsonLdProductPage(input: {
 
   const product = candidates[0];
   if (!product?.name) {
-    return null;
+    return parseOpenGraphFallback(input);
   }
 
   const offersList = product.offers

@@ -63,6 +63,7 @@ export interface ReportViewProps {
   readonly feedback?: readonly ResearchFeedbackDto[]
   readonly onFeedback?: (productId: string, action: FeedbackAction) => void
   readonly isSubmittingFeedback?: boolean
+  readonly onFollowUp?: (question: string) => void
 }
 
 export function ReportView({
@@ -77,6 +78,7 @@ export function ReportView({
   feedback = [],
   onFeedback,
   isSubmittingFeedback = false,
+  onFollowUp,
 }: ReportViewProps) {
   const mappedSources = report.sources.map(fromReportSourceDto)
   const evidenceById = new Map(mappedSources.map((s) => [s.id, s]))
@@ -213,6 +215,7 @@ export function ReportView({
             <FitCard
               key={fit.variantId}
               fit={fit}
+              productName={fit.productName}
               evidenceById={evidenceById}
               currentFeedback={
                 feedback.find((f) => f.productId === fit.productId)?.action
@@ -264,11 +267,27 @@ export function ReportView({
                   <h3 className="text-sm font-semibold tracking-tight text-foreground">
                     Suggested follow-ups
                   </h3>
-                  <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
-                    {block.suggestions.map((suggestion, sIdx) => (
-                      <li key={`followup-${sIdx}`}>• {suggestion}</li>
-                    ))}
-                  </ul>
+                  {onFollowUp ? (
+                    <div className="flex flex-wrap gap-2">
+                      {block.suggestions.map((suggestion, sIdx) => (
+                        <Button
+                          key={`followup-${sIdx}`}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onFollowUp(suggestion)}
+                        >
+                          {suggestion}
+                        </Button>
+                      ))}
+                    </div>
+                  ) : (
+                    <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
+                      {block.suggestions.map((suggestion, sIdx) => (
+                        <li key={`followup-${sIdx}`}>• {suggestion}</li>
+                      ))}
+                    </ul>
+                  )}
                 </section>
               )
             }

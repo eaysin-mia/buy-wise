@@ -211,6 +211,11 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       return;
     }
 
+    if (ctx.products.length > 0 && ctx.listings.length === 0) {
+      await this.collectListings(ctx);
+      await this.collectPriceSummaries(ctx);
+    }
+
     const reviewExcerpts = this.buildReviewExcerpts(ctx.evidenceById);
     if (
       !(await this.runStage(ctx, 'COLLECT_REVIEWS', async () => ({
@@ -836,6 +841,12 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         ? 'CONSIDER_ALTERNATIVES'
         : synthesized.data.verdict;
 
+    const productNameById = new Map(ctx.products.map((p) => [p.id, p.name]));
+    const enrichedFit = synthesized.data.fit.map((item) => {
+      const name = productNameById.get(item.productId);
+      return name ? { ...item, productName: name } : item;
+    });
+
     const now = new Date();
     const staleAfter = new Date(now.getTime() + REPORT_STALE_WINDOW_MS);
     const notices = computeReportNotices({
@@ -843,12 +854,12 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       priceSummaries: ctx.priceSummaries,
       evidence: allEvidence,
       requirements: ctx.session.intent.requirements,
-      fit: synthesized.data.fit,
+      fit: enrichedFit,
     });
     const blocks = buildReportBlocks({
       verdict: effectiveVerdict,
       sections: synthesized.data.sections,
-      fit: synthesized.data.fit,
+      fit: enrichedFit,
       notices,
       needsCheck: synthesized.data.needsCheck,
       followups: synthesized.data.followups,
@@ -861,7 +872,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       blocks,
       notices,
       sections: [],
-      fit: synthesized.data.fit,
+      fit: enrichedFit,
       priceSnapshot: toPriceSnapshotItems(ctx.listings),
       dataSnapshotAt: now,
       staleAfter,

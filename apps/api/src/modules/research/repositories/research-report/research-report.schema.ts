@@ -68,6 +68,9 @@ export class ProductFitSubdocument {
   @Prop({ type: MongooseSchema.Types.ObjectId, required: true })
   variantId: Types.ObjectId;
 
+  @Prop({ required: false })
+  productName?: string;
+
   @Prop({ required: true })
   rank: number;
 

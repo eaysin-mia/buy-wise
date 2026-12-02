@@ -67,6 +67,7 @@ function toFitSubdoc(item: ProductFitDto): ProductFitSubdocument {
   return {
     productId: new Types.ObjectId(item.productId),
     variantId: new Types.ObjectId(item.variantId),
+    ...(item.productName ? { productName: item.productName } : {}),
     rank: item.rank,
     passed: item.passed.slice(0, 20).map((badge) => ({
       label: badge.label,

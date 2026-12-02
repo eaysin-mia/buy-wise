@@ -101,11 +101,14 @@ export function HomeResearchHero() {
     readonly rawInput: string
     readonly productIds?: string[]
     readonly variantIds?: string[]
-    readonly mode?: "QUICK" | "PRODUCT" | "REQUIREMENTS"
+    readonly mode?: "QUICK" | "PRODUCT" | "COMPARE" | "REQUIREMENTS"
   }) => {
     setAuthError(null)
     try {
       const inputType = detectQueryInputType(payload.rawInput)
+      const isCompareQuery = /\b(vs\.?|versus|compare)\b/i.test(
+        payload.rawInput
+      )
       const session = await authClient.getSession()
       if (!session.data) {
         await authClient.signIn.anonymous()
@@ -116,7 +119,11 @@ export function HomeResearchHero() {
           inputType,
           mode:
             payload.mode ??
-            (inputType === "NATURAL_LANGUAGE" ? "REQUIREMENTS" : "PRODUCT"),
+            (isCompareQuery
+              ? "COMPARE"
+              : inputType === "NATURAL_LANGUAGE"
+                ? "REQUIREMENTS"
+                : "PRODUCT"),
           country: "BD",
           currency: "BDT",
           productIds: payload.productIds ?? [],

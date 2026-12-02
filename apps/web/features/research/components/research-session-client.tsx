@@ -287,6 +287,9 @@ export function ResearchSessionClient({
                               onFeedback={(productId, action) => {
                                 feedbackMutation.mutate({ productId, action })
                               }}
+                              onFollowUp={(question) => {
+                                followUpMutation.mutate({ content: question })
+                              }}
                             />
                             <MessageActions
                               text={reportCopyText}

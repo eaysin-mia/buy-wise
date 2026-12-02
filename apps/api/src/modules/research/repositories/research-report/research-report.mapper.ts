@@ -30,6 +30,7 @@ export function mapResearchReportToDto(
     fit: doc.fit.map((item) => ({
       productId: item.productId.toHexString(),
       variantId: item.variantId.toHexString(),
+      ...(item.productName ? { productName: item.productName } : {}),
       rank: item.rank,
       passed: item.passed.map((p) => ({
         label: p.label,

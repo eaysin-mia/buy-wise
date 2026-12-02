@@ -40,6 +40,7 @@ export type FitItemBadgeDto = z.infer<typeof FitItemBadgeSchema>
 export const ProductFitSchema = z.object({
   productId: z.string().min(1),
   variantId: z.string().min(1),
+  productName: z.string().min(1).max(160).optional(),
   rank: z.number().int().min(1),
   passed: z.array(FitItemBadgeSchema).max(20).default([]),
   tradeoffs: z.array(FitItemBadgeSchema).max(20).default([]),

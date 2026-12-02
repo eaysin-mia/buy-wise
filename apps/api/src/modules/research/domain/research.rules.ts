@@ -482,7 +482,30 @@ export function buildReportBlocks(
     ALTERNATIVES: 'alternatives',
   };
 
-  for (const section of input.sections) {
+  const sectionOrder: readonly ReportSectionDraftDto['key'][] = [
+    'PRODUCT_OVERVIEW',
+    'CURRENT_PRICES',
+    'SELLERS',
+    'EXECUTIVE_SUMMARY',
+    'ALTERNATIVES',
+    'CUSTOMER_FEEDBACK',
+    'PROFESSIONAL_REVIEWS',
+    'COMMUNITY_FEEDBACK',
+    'RECURRING_ISSUES',
+    'SPECIFICATIONS',
+    'PRICE_HISTORY',
+    'WARRANTY',
+    'TOTAL_COST',
+    'USER_ANALYSIS',
+  ];
+
+  const orderedSections = [...input.sections].sort((a, b) => {
+    const ai = sectionOrder.indexOf(a.key);
+    const bi = sectionOrder.indexOf(b.key);
+    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+  });
+
+  for (const section of orderedSections) {
     const blockType = sectionBlockMap[section.key];
     if (!blockType) {
       continue;
