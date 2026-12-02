@@ -68,7 +68,7 @@ describe('evidence-gate.rules', () => {
           {
             key: 'CURRENT_PRICES',
             title: 'Prices',
-            body: 'Lowest is {{lowestPrice}} (was {{missingKey}}).',
+            body: 'Lowest is {{money:l1}} (was {{money:missing}}).',
             claims: [
               {
                 text: 'In stock',
@@ -95,22 +95,13 @@ describe('evidence-gate.rules', () => {
         fit: [],
       },
       validIds,
-      { lowestPrice: 'BDT 45,000' },
+      { 'money:l1': 'BDT 45,000' },
     );
 
     expect(report.sections[0]?.body).toBe(
       `Lowest is BDT 45,000 (was ${UNVERIFIED_CLAIM_FALLBACK}).`,
     );
     expect(report.sections[1]?.body).toBe(UNVERIFIED_CLAIM_FALLBACK);
-  });
-
-  it('injects verified numbers from DB records without trusting prose', () => {
-    const result = injectVerifiedNumbers(
-      'Lowest price is {{lowestPrice}} across {{offerCount}} offers.',
-      { lowestPrice: 'BDT 45,000', offerCount: 4 },
-    );
-
-    expect(result).toBe('Lowest price is BDT 45,000 across 4 offers.');
   });
 
   it('injects typed value tokens ({{money:...}}, {{count:...}})', () => {

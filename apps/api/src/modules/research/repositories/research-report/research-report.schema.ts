@@ -1,16 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import {
-  type ClaimKind,
-  ClaimKindSchema,
-  type ClaimSupport,
-  ClaimSupportSchema,
-} from '@buywise/dtos';
-import {
   type NoticeCode,
   NoticeCodeSchema,
   type ReportBlockDto,
-  type ReportSectionKey,
-  ReportSectionKeySchema,
   type ReportVerdict,
   ReportVerdictSchema,
 } from '@buywise/dtos/research';
@@ -20,36 +12,6 @@ import {
   Types,
 } from 'mongoose';
 import { ModelInfoSubdocument } from '../research-session/research-session.schema.js';
-
-@Schema({ _id: false })
-export class ReportClaimSubdocument {
-  @Prop({ required: true })
-  text: string;
-
-  @Prop({ required: true, type: String, enum: ClaimSupportSchema.options })
-  support: ClaimSupport;
-
-  @Prop({ required: true, type: String, enum: ClaimKindSchema.options })
-  claimKind: ClaimKind;
-
-  @Prop({ type: [MongooseSchema.Types.ObjectId], default: [] })
-  evidenceIds: Types.ObjectId[];
-}
-
-@Schema({ _id: false })
-export class ReportSectionSubdocument {
-  @Prop({ required: true, type: String, enum: ReportSectionKeySchema.options })
-  key: ReportSectionKey;
-
-  @Prop({ required: true })
-  title: string;
-
-  @Prop({ required: true })
-  body: string;
-
-  @Prop({ type: [ReportClaimSubdocument], default: [] })
-  claims: ReportClaimSubdocument[];
-}
 
 @Schema({ _id: false })
 export class FitItemSubdocument {
@@ -137,9 +99,6 @@ export class ResearchReportDocument {
 
   @Prop({ type: [ReportNoticeSubdocument], default: [] })
   notices: ReportNoticeSubdocument[];
-
-  @Prop({ type: [ReportSectionSubdocument], default: [] })
-  sections: ReportSectionSubdocument[];
 
   @Prop({ type: [ProductFitSubdocument], default: [] })
   fit: ProductFitSubdocument[];

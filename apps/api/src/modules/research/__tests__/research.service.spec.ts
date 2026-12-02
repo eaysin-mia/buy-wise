@@ -299,11 +299,11 @@ describe('ResearchService', () => {
       id: '65f1a2b3c4d5e6f7a8b9c090',
       sessionId: session.id,
       userId: session.userId,
-      schemaVersion: 1,
+      schemaVersion: 2,
       verdict: 'BUY_NOW',
-      sections: [
+      blocks: [
         {
-          key: 'EXECUTIVE_SUMMARY',
+          type: 'summary',
           title: 'Summary',
           body: 'Summary',
           claims: [
@@ -316,6 +316,7 @@ describe('ResearchService', () => {
           ],
         },
       ],
+      notices: [],
       fit: [],
       priceSnapshot: [],
       sources: [],

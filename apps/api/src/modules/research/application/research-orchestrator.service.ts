@@ -403,18 +403,33 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
           candidateIds.add(cid);
         }
       } else {
-        const queries = [
-          ...ctx.session.intent.productNames,
-          ...ctx.session.intent.brandNames,
-          ...(ctx.session.intent.categoryText
-            ? [ctx.session.intent.categoryText]
-            : []),
-          ctx.session.rawInput,
-        ];
+        const hasSpecificProducts = ctx.session.intent.productNames.length > 0;
+        const queries = hasSpecificProducts
+          ? [...ctx.session.intent.productNames]
+          : [
+              ...ctx.session.intent.brandNames,
+              ...(ctx.session.intent.categoryText
+                ? [ctx.session.intent.categoryText]
+                : []),
+              ctx.session.rawInput,
+            ];
         for (const query of queries) {
           if (!query.trim()) continue;
           const found = await this.catalog.searchActiveProducts(query, 5);
+          const requiredTokens = hasSpecificProducts
+            ? query
+                .toLowerCase()
+                .split(/\W+/)
+                .filter((t) => t.length >= 2)
+            : [];
           for (const product of found) {
+            if (requiredTokens.length > 0) {
+              const haystack = `${product.name} ${product.slug}`.toLowerCase();
+              const matchesModel = requiredTokens.every((t) =>
+                haystack.includes(t),
+              );
+              if (!matchesModel) continue;
+            }
             candidateIds.add(product.id);
             if (candidateIds.size >= 5) break;
           }
@@ -423,9 +438,37 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       }
     }
 
+    const hasSpecificProducts =
+      ctx.session.intent.productNames.length > 0 ||
+      ctx.session.productIds.length > 0 ||
+      ctx.session.intent.productIds.length > 0;
+    const budgetMaxMinor = ctx.session.intent.budget?.maxMinor;
+
     for (const productId of [...candidateIds].slice(0, 20)) {
       const product = await this.catalog.findProductById(productId);
       if (!product || product.status !== 'ACTIVE') continue;
+
+      if (
+        !hasSpecificProducts &&
+        budgetMaxMinor !== undefined &&
+        product.defaultVariantId
+      ) {
+        const summary = await this.prices.findVariantPriceSummary({
+          variantId: product.defaultVariantId,
+          country: ctx.session.intent.country,
+          currency: ctx.currency,
+          condition: 'NEW',
+        });
+        const knownMinMinor =
+          summary?.currentLowest?.priceMinor ?? summary?.allTime.lowestMinor;
+        if (
+          knownMinMinor !== undefined &&
+          knownMinMinor > budgetMaxMinor * 1.25
+        ) {
+          continue;
+        }
+      }
+
       ctx.products.push(product);
       if (product.defaultVariantId) {
         ctx.targetVariantIds.add(product.defaultVariantId);
@@ -515,7 +558,34 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     }
 
     if (ctx.evidenceById.size === 0 && this.searchPort?.isConfigured()) {
-      await this.collectLiveWebEvidence(ctx);
+      const hasNamedProduct =
+        ctx.session.intent.productNames.length > 0 ||
+        ctx.session.productIds.length > 0 ||
+        ctx.session.intent.productIds.length > 0;
+      const subject = hasNamedProduct
+        ? (ctx.session.intent.productNames[0] ??
+          ctx.products[0]?.name ??
+          ctx.session.rawInput)
+        : ctx.session.rawInput;
+      const localQuery =
+        ctx.session.intent.country === 'BD'
+          ? hasNamedProduct
+            ? `${subject} price in Bangladesh official unofficial`
+            : `${subject} Bangladesh`
+          : hasNamedProduct
+            ? `${subject} price buy ${ctx.session.intent.country}`
+            : `${subject} ${ctx.session.intent.country}`;
+
+      await Promise.all([
+        this.collectLiveWebEvidence(ctx, {
+          query: localQuery,
+          limit: 6,
+        }),
+        this.collectLiveWebEvidence(ctx, {
+          query: ctx.session.rawInput,
+          limit: 5,
+        }),
+      ]);
     }
 
     return {
@@ -882,6 +952,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     const now = new Date();
     const staleAfter = new Date(now.getTime() + REPORT_STALE_WINDOW_MS);
     const notices = computeReportNotices({
+      rawInput: ctx.session.rawInput,
       listings: ctx.listings,
       priceSummaries: ctx.priceSummaries,
       evidence: allEvidence,
@@ -890,6 +961,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     });
     const blocks = buildReportBlocks({
       verdict: effectiveVerdict,
+      condition: synthesized.data.condition,
       sections: synthesized.data.sections,
       fit: enrichedFit,
       notices,
@@ -903,7 +975,6 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       verdict: effectiveVerdict,
       blocks,
       notices,
-      sections: [],
       fit: enrichedFit,
       priceSnapshot: toPriceSnapshotItems(ctx.listings),
       dataSnapshotAt: now,

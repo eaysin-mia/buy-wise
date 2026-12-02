@@ -38,6 +38,7 @@ export function mapListingToDto(
         : {}),
     },
     condition: doc.condition,
+    ...(doc.channel ? { channel: doc.channel } : {}),
     country: doc.country,
     currency: doc.currency,
     current: {
@@ -60,6 +61,9 @@ export function mapListingToDto(
       lastChangedAt: doc.current.lastChangedAt.toISOString(),
       ...(doc.current.capturedAtKnown !== undefined
         ? { capturedAtKnown: doc.current.capturedAtKnown }
+        : {}),
+      ...(doc.current.statedUpdatedAt
+        ? { statedUpdatedAt: doc.current.statedUpdatedAt.toISOString() }
         : {}),
     },
     ...(doc.warranty

@@ -208,7 +208,7 @@ describe('Ingestion -> Evidence -> Research Report (E2E)', () => {
             {
               key: 'EXECUTIVE_SUMMARY',
               title: 'Executive Summary',
-              body: 'Lowest verified price is {{lowestPriceMinor}}.',
+              body: 'Lowest verified price is {{money:l1}}.',
               claims: [
                 {
                   text: 'Battery Life: 30 hours',
@@ -274,7 +274,7 @@ describe('Ingestion -> Evidence -> Research Report (E2E)', () => {
             evidence: evidenceStore,
           },
           validIds,
-          { lowestPriceMinor: ingestedLowestPriceMinor },
+          { 'money:l1': ingestedLowestPriceMinor },
         );
 
         const nowIso = new Date().toISOString();
@@ -282,9 +282,15 @@ describe('Ingestion -> Evidence -> Research Report (E2E)', () => {
           id: REPORT_ID,
           sessionId: SESSION_ID,
           userId: 'user-e2e-1',
-          schemaVersion: 1,
+          schemaVersion: 2,
           verdict: gated.verdict,
-          sections: gated.sections,
+          blocks: (gated.sections ?? []).map((sec) => ({
+            type: 'summary' as const,
+            title: sec.title,
+            body: sec.body,
+            claims: sec.claims,
+          })),
+          notices: [],
           fit: gated.fit,
           priceSnapshot: [],
           sources: [],
@@ -379,12 +385,10 @@ describe('Ingestion -> Evidence -> Research Report (E2E)', () => {
     expect(res.status).toBe(200);
     expect(res.headers['x-request-id']).toBeDefined();
     expect(res.body.verdict).toBe('BUY_NOW');
-    expect(res.body.sections[0]?.body).toBe(
-      'Lowest verified price is 3499000.',
-    );
-    expect(res.body.sections[0]?.claims).toHaveLength(1);
-    expect(res.body.sections[0]?.claims[0]?.support).toBe('SUPPORTED');
-    expect(res.body.sections[0]?.claims[0]?.evidenceIds).toEqual([
+    expect(res.body.blocks[0]?.body).toBe('Lowest verified price is 3499000.');
+    expect(res.body.blocks[0]?.claims).toHaveLength(1);
+    expect(res.body.blocks[0]?.claims[0]?.support).toBe('SUPPORTED');
+    expect(res.body.blocks[0]?.claims[0]?.evidenceIds).toEqual([
       evidenceStore[0]?.id,
     ]);
   });

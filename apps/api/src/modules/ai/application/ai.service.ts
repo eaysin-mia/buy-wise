@@ -60,6 +60,7 @@ const RawQueryIntentSchema = QueryIntentSchema.extend({
   categoryText: z.string().min(1).nullable().optional(),
   country: CountryCodeSchema.nullable().optional(),
   parseConfidence: z.number().min(0).max(1).nullable().optional(),
+  isOutOfScope: z.boolean().nullable().optional(),
   budget: z
     .object({
       minMinor: z.number().int().nonnegative().nullable().optional(),
@@ -142,6 +143,7 @@ export class AiService {
         categoryText: raw.categoryText ?? null,
         country: raw.country ?? input.country,
         parseConfidence: raw.parseConfidence ?? 0.7,
+        ...(raw.isOutOfScope ? { isOutOfScope: true } : {}),
         budget: normalizedBudget,
       }),
     };

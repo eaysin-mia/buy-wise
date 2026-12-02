@@ -1,4 +1,4 @@
-import type { SourceType } from '@buywise/dtos';
+import type { SourceMonetization, SourceType } from '@buywise/dtos';
 
 export const DEGRADED_FAILURE_THRESHOLD = 3;
 
@@ -26,6 +26,12 @@ const KNOWN_PUBLISHER_NAMES: Readonly<Record<string, string>> = {
   'motionview.com.bd': 'Motion View',
   'rokomari.com': 'Rokomari',
   'daraz.com.bd': 'Daraz BD',
+  'dazzle.com.bd': 'Dazzle',
+  'mobiledokan.com': 'MobileDokan',
+  'bdstall.com': 'bdstall',
+  'smartprix.com': 'Smartprix',
+  '91mobiles.com': '91mobiles',
+  'gsmarena.com': 'GSMArena',
   'marshmallow-tech.com': 'Marshmallow Tech',
   'rtings.com': 'RTINGS',
   'tomsguide.com': "Tom's Guide",
@@ -42,6 +48,7 @@ export function classifyDiscoveredSource(hostname: string): {
   readonly key: string;
   readonly name: string;
   readonly type: SourceType;
+  readonly monetization: SourceMonetization;
 } {
   const domain = normalizeSourceDomain(hostname);
   const key =
@@ -51,25 +58,42 @@ export function classifyDiscoveredSource(hostname: string): {
     );
 
   let type: SourceType = 'PROFESSIONAL_REVIEW';
+  let monetization: SourceMonetization = 'UNKNOWN';
+
   if (
     domain.includes('reddit.com') ||
     domain.includes('quora.com') ||
     domain.includes('forum') ||
+    domain.includes('nothing.community') ||
     domain.includes('stackexchange.com')
   ) {
     type = 'COMMUNITY';
+    monetization = 'NONE';
+  } else if (
+    domain.includes('mobiledokan.') ||
+    domain.includes('bdstall.') ||
+    domain.includes('smartprix.') ||
+    domain.includes('91mobiles.')
+  ) {
+    type = 'PRICE_AGGREGATOR';
   } else if (
     domain.endsWith('.com.bd') ||
     domain.includes('shop') ||
     domain.includes('store') ||
     domain.includes('gadgets') ||
-    domain.includes('tech') ||
+    domain.includes('dazzle.') ||
     domain.includes('amazon.') ||
     domain.includes('alibaba.') ||
     domain.includes('rokomari.') ||
     domain.includes('daraz.')
   ) {
     type = 'RETAILER';
+  } else if (
+    domain.includes('tomsguide.') ||
+    domain.includes('techradar.') ||
+    domain.includes('nytimes.')
+  ) {
+    monetization = 'AFFILIATE';
   }
 
   return {
@@ -77,5 +101,6 @@ export function classifyDiscoveredSource(hostname: string): {
     key: key || 'web-discovery',
     name: KNOWN_PUBLISHER_NAMES[domain] ?? (domain || 'Verified Web Source'),
     type,
+    monetization,
   };
 }

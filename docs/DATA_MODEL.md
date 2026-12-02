@@ -419,7 +419,7 @@ StageStatus = PENDING | RUNNING | DONE | SKIPPED | FAILED;
 RequirementType = HARD_CONSTRAINT | SOFT_PREFERENCE | EXCLUSION;
 MessageRole = USER | ASSISTANT;
 ClaimSupport = SUPPORTED | PARTIAL | UNVERIFIED;
-ReportVerdict = BUY_NOW | WAIT | CONSIDER_ALTERNATIVES | INSUFFICIENT_DATA;
+ReportVerdict = BUY_NOW | WAIT | DEPENDS | CONSIDER_ALTERNATIVES | INSUFFICIENT_DATA;
 NoticeCode =
   PRICES_UNDATED |
   NO_LOCAL_LISTINGS |
@@ -428,7 +428,14 @@ NoticeCode =
   STALE_DATA |
   SOURCE_SKIPPED |
   LISTING_NEEDS_REVIEW |
-  THIN_EVIDENCE;
+  THIN_EVIDENCE |
+  VARIANT_UNCLEAR |
+  SOURCE_PARTIAL |
+  OUT_OF_SCOPE |
+  CANNOT_PREDICT |
+  CANNOT_VERIFY;
+ImportChannel = OFFICIAL_DISTRIBUTOR | UNOFFICIAL_IMPORT | UNKNOWN;
+SourceMonetization = NONE | AFFILIATE | SPONSORED | UNKNOWN;
 FeedbackAction = NOT_INTERESTED | MORE_LIKE_THIS;
 ReportSectionKey =
   EXECUTIVE_SUMMARY |
@@ -1132,12 +1139,10 @@ Indexes: `{sessionId:1, createdAt:1}` · `{userId:1}`
 
 ```ts
 { _id, sessionId, userId: string,                                       // sessionId unique
-  schemaVersion: number,                                                  // v1 = sections[], v2 = blocks[]
+  schemaVersion: number,                                                  // v2 = blocks[] only (no legacy sections[])
   verdict?: ReportVerdict,
-  blocks?: ReportBlock[],                                                 // v2 canonical typed response blocks (IDs only for sources/listings; hydrated at read time)
-  notices?: { code: NoticeCode; message?: string }[],                     // pipeline-time deterministic warnings (STALE_DATA derived at read time)
-  sections?: { key: ReportSectionKey; title: string; body: string /*markdown, our words*/;
-               claims: { text: string; support: ClaimSupport; claimKind: ClaimKind; evidenceIds: ObjectId[] }[] }[], // v1 legacy only
+  blocks: ReportBlock[],                                                  // v2 canonical typed response blocks (IDs only for sources/listings; hydrated at read time)
+  notices: { code: NoticeCode; message?: string }[],                      // pipeline-time deterministic warnings (STALE_DATA derived at read time)
   fit: { productId: ObjectId; variantId: ObjectId; rank: number;
          passed:   { label: string; evidenceIds: ObjectId[] }[],       // "✓ within budget"
          tradeoffs:{ label: string; evidenceIds: ObjectId[] }[] }[],   // "✗ heavier than B"

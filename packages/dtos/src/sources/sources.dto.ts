@@ -3,6 +3,7 @@ import { z } from "zod"
 import {
   EvidenceSubjectSchema,
   ImageRightsSchema,
+  ImportChannelSchema,
   IngestionErrorCodeSchema,
   IngestionMethodSchema,
   JobStatusSchema,
@@ -11,6 +12,7 @@ import {
   RunStatusSchema,
   RunTriggerSchema,
   SourceCapabilitySchema,
+  SourceMonetizationSchema,
   SourceStatusSchema,
   SourceTypeSchema,
   AvailabilitySchema,
@@ -75,6 +77,7 @@ export const SourceSchema = z.object({
   trust: SourceTrustSchema,
   policy: SourcePolicySchema,
   affiliate: SourceAffiliateSchema,
+  monetization: SourceMonetizationSchema.optional(),
   health: SourceHealthSchema,
   status: SourceStatusSchema,
   createdAt: IsoDateTimeSchema,
@@ -95,6 +98,7 @@ export const CreateSourceSchema = z.object({
   trust: SourceTrustSchema.optional(),
   policy: SourcePolicySchema.optional(),
   affiliate: SourceAffiliateSchema.optional(),
+  monetization: SourceMonetizationSchema.optional(),
   status: SourceStatusSchema.default("ACTIVE"),
 })
 export type CreateSourceDto = z.infer<typeof CreateSourceSchema>
@@ -280,6 +284,8 @@ export const ParsedPageOfferSchema = z.object({
   sellerName: z.string().trim().min(1).max(160),
   sellerUrl: z.string().url().optional(),
   condition: ConditionSchema.default("NEW"),
+  channel: ImportChannelSchema.optional(),
+  statedUpdatedAt: IsoDateTimeSchema.optional(),
   country: CountryCodeSchema,
   currency: CurrencyCodeSchema,
   priceMinor: z.number().int().nonnegative().optional(),

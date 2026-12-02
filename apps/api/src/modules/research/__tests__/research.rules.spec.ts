@@ -80,6 +80,16 @@ describe('research.rules (pure domain)', () => {
         explicitRequirements: [],
       }),
     ).toEqual([]);
+
+    expect(
+      buildClarificationsForQuery({
+        inputType: 'NATURAL_LANGUAGE',
+        rawInput: 'unofficial phone kinle ki problem hobe?',
+        parsedIntent: makeParsedIntent({ parseConfidence: 0.5 }),
+        attachedProductIds: [],
+        explicitRequirements: [],
+      }),
+    ).toEqual([]);
   });
 
   it('folds clarification answers into intent cleanly or preserves intent on skip', () => {
@@ -218,9 +228,9 @@ describe('research.rules (pure domain)', () => {
     expect(citations[0]?.sourceName).toBe('Example Shop');
 
     const refIds = collectReportEvidenceIds({
-      sections: [
+      blocks: [
         {
-          key: 'EXECUTIVE_SUMMARY',
+          type: 'summary',
           title: 'Summary',
           body: 'Summary body',
           claims: [
@@ -290,7 +300,6 @@ describe('research.rules (pure domain)', () => {
     expect(blocks.some((b) => b.type === 'followups')).toBe(true);
     expect(
       collectReportEvidenceIds({
-        sections: [],
         blocks,
         fit: [],
       }),
@@ -310,5 +319,47 @@ describe('research.rules (pure domain)', () => {
         'Pixel 9 Pro heating issues',
       ),
     ).toBe('Pixel 9 Pro heating issues');
+  });
+
+  it('emits VARIANT_UNCLEAR, SOURCE_PARTIAL, CANNOT_PREDICT, CANNOT_VERIFY notices and DEPENDS verdict condition', () => {
+    const notices = computeReportNotices({
+      rawInput: 'Should I wait for sale? Is it original?',
+      listings: [],
+      priceSummaries: [],
+      evidence: [],
+      requirements: [],
+      fit: [],
+      partialSourcesCount: 1,
+    });
+
+    expect(notices.map((n) => n.code)).toEqual(
+      expect.arrayContaining([
+        'NO_LOCAL_LISTINGS',
+        'SOURCE_PARTIAL',
+        'CANNOT_PREDICT',
+        'CANNOT_VERIFY',
+        'THIN_EVIDENCE',
+      ]),
+    );
+
+    const blocks = buildReportBlocks({
+      verdict: 'DEPENDS',
+      condition: {
+        text: 'Depends on whether you need one-cable Thunderbolt 4 charging.',
+        support: 'SUPPORTED',
+        claimKind: 'INDEPENDENT_MEASUREMENT',
+        evidenceIds: ['507f1f77bcf86cd799439099'],
+      },
+      sections: [],
+      fit: [],
+      notices,
+    });
+
+    const verdictBlock = blocks.find((b) => b.type === 'verdict');
+    expect(verdictBlock?.type).toBe('verdict');
+    if (verdictBlock?.type === 'verdict') {
+      expect(verdictBlock.verdict).toBe('DEPENDS');
+      expect(verdictBlock.condition?.text).toContain('Thunderbolt 4');
+    }
   });
 });

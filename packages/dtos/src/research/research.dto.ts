@@ -10,7 +10,11 @@ import {
   ReportSectionDraftSchema,
   SynthesizedClaimSchema,
 } from "../ai/research-synthesizer.dto.js"
-import { ClaimKindSchema, IngestionErrorCodeSchema } from "../enums.js"
+import {
+  ClaimKindSchema,
+  IngestionErrorCodeSchema,
+  SourceMonetizationSchema,
+} from "../enums.js"
 import { createCursorPaginatedSchema } from "../pagination.dto.js"
 import {
   CountryCodeSchema,
@@ -93,6 +97,7 @@ export const ReportBlockSchema = z.discriminatedUnion("type", [
     type: z.literal("verdict"),
     verdict: ReportVerdictSchema,
     headline: SynthesizedClaimSchema,
+    condition: SynthesizedClaimSchema.optional(),
     reasons: z.array(SynthesizedClaimSchema).max(10).default([]),
     tradeoffs: z.array(SynthesizedClaimSchema).max(10).default([]),
   }),
@@ -193,6 +198,7 @@ export const ResearchSessionIntentSchema = z.object({
   priorities: z.array(ParsedPrioritySchema).max(20).default([]),
   parsedBy: ModelInfoSchema,
   parseConfidence: z.number().min(0).max(1),
+  isOutOfScope: z.boolean().optional(),
 })
 export type ResearchSessionIntentDto = z.infer<
   typeof ResearchSessionIntentSchema
@@ -276,6 +282,7 @@ export const ReportSourceCitationSchema = z.object({
   claim: z.string().min(1).max(500),
   claimKind: ClaimKindSchema,
   confidence: z.number().min(0).max(1),
+  monetization: SourceMonetizationSchema.optional(),
   observedAt: IsoDateTimeSchema,
 })
 export type ReportSourceCitationDto = z.infer<typeof ReportSourceCitationSchema>
@@ -286,9 +293,8 @@ export const ResearchReportSchema = z.object({
   userId: z.string().min(1),
   schemaVersion: z.number().int().min(1),
   verdict: ReportVerdictSchema,
-  blocks: z.array(ReportBlockSchema).max(30).optional(),
-  notices: z.array(ReportNoticeSchema).max(10).optional(),
-  sections: z.array(ReportSectionDraftSchema).max(20).optional(),
+  blocks: z.array(ReportBlockSchema).max(30).default([]),
+  notices: z.array(ReportNoticeSchema).max(10).default([]),
   fit: z.array(ProductFitSchema).max(10).default([]),
   priceSnapshot: z.array(ReportPriceSnapshotItemSchema).max(50),
   sources: z.array(ReportSourceCitationSchema).max(200).default([]),

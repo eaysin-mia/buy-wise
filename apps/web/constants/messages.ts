@@ -114,6 +114,7 @@ export const MESSAGES = {
   verdict: {
     BUY_NOW: "Buy Now",
     WAIT: "Wait",
+    DEPENDS: "It Depends",
     CONSIDER_ALTERNATIVES: "Consider Alternatives",
     INSUFFICIENT_DATA: "Insufficient Data",
   },

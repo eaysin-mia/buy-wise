@@ -45,6 +45,7 @@ export const QueryIntentSchema = z.object({
   requirements: z.array(ParsedRequirementSchema).max(20).default([]),
   priorities: z.array(ParsedPrioritySchema).max(20).default([]),
   parseConfidence: z.number().min(0).max(1),
+  isOutOfScope: z.boolean().optional(),
 })
 
 export type QueryIntentDto = z.infer<typeof QueryIntentSchema>

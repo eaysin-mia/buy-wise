@@ -65,6 +65,7 @@ export type RequirementType = z.infer<typeof RequirementTypeSchema>
 export const ReportVerdictSchema = z.enum([
   "BUY_NOW",
   "WAIT",
+  "DEPENDS",
   "CONSIDER_ALTERNATIVES",
   "INSUFFICIENT_DATA",
 ])
@@ -79,6 +80,11 @@ export const NoticeCodeSchema = z.enum([
   "SOURCE_SKIPPED",
   "LISTING_NEEDS_REVIEW",
   "THIN_EVIDENCE",
+  "VARIANT_UNCLEAR",
+  "SOURCE_PARTIAL",
+  "OUT_OF_SCOPE",
+  "CANNOT_PREDICT",
+  "CANNOT_VERIFY",
 ])
 export type NoticeCode = z.infer<typeof NoticeCodeSchema>
 

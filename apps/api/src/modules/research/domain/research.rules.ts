@@ -93,6 +93,9 @@ export function extractUrlHostname(rawUrl: string): string | null {
   }
 }
 
+const ADVISORY_OR_POLICY_QUERY_RE =
+  /\b(unofficial|official\s+vs|neir|imei|emi|installment|wait\s+for\s+(a\s+)?sale|worth\s+waiting|kinle|parthokko|original|authentic|problem\s+hobe|ki\s+problem|ki\s+risk)\b/i;
+
 export function buildClarificationsForQuery(
   input: ClarificationEvaluationInput,
 ): ClarificationQuestionDto[] {
@@ -101,7 +104,8 @@ export function buildClarificationsForQuery(
   }
   if (
     input.attachedProductIds.length > 0 ||
-    input.parsedIntent.productNames.length > 0
+    input.parsedIntent.productNames.length > 0 ||
+    ADVISORY_OR_POLICY_QUERY_RE.test(input.rawInput)
   ) {
     return [];
   }
@@ -293,20 +297,18 @@ export function buildVerifiedNumbersMap(
 }
 
 export function collectReportEvidenceIds(
-  report: Pick<ResearchReportDto, 'sections' | 'fit' | 'blocks'>,
+  report: Pick<ResearchReportDto, 'fit' | 'blocks'>,
 ): string[] {
   const ids = new Set<string>();
-  for (const section of report.sections ?? []) {
-    for (const claim of section.claims) {
-      for (const id of claim.evidenceIds) {
-        ids.add(id);
-      }
-    }
-  }
   for (const block of report.blocks ?? []) {
     if (block.type === 'verdict') {
       for (const id of block.headline.evidenceIds) {
         ids.add(id);
+      }
+      if (block.condition) {
+        for (const id of block.condition.evidenceIds) {
+          ids.add(id);
+        }
       }
       for (const c of [...block.reasons, ...block.tradeoffs]) {
         for (const id of c.evidenceIds) {
@@ -351,11 +353,13 @@ export function collectReportEvidenceIds(
 }
 
 export interface ComputeReportNoticesInput {
+  readonly rawInput?: string;
   readonly listings: readonly PublicListingItemDto[];
   readonly priceSummaries: readonly VariantPriceSummaryDto[];
   readonly evidence: readonly EvidenceDto[];
   readonly requirements: readonly ParsedRequirementDto[];
   readonly fit: readonly ProductFitDto[];
+  readonly partialSourcesCount?: number;
 }
 
 export function computeReportNotices(
@@ -363,10 +367,23 @@ export function computeReportNotices(
 ): ReportNoticeDto[] {
   const notices: ReportNoticeDto[] = [];
 
-  if (input.listings.length === 0) {
+  const hasLocalEvidence = input.evidence.some((ev) => {
+    const text = `${ev.url} ${ev.claim}`.toLowerCase();
+    return /\.(bd|com\.bd)\b|bangladesh|\bbdt\b|৳|\btaka\b|mobiledokan|bdstall|startech|dazzle|ryans|techlandbd|applegadgetsbd|gadgetandgear/.test(
+      text,
+    );
+  });
+
+  if (input.listings.length === 0 && !hasLocalEvidence) {
     notices.push({
       code: 'NO_LOCAL_LISTINGS',
       message: 'No active local seller listings were found for this query.',
+    });
+  } else if (input.listings.length === 0 && hasLocalEvidence) {
+    notices.push({
+      code: 'PRICES_UNDATED',
+      message:
+        'Local prices come from web store/aggregator pages without verified live stock timestamps.',
     });
   } else if (
     input.listings.some((listing) => listing.current.capturedAtKnown === false)
@@ -388,6 +405,26 @@ export function computeReportNotices(
     });
   }
 
+  if (
+    input.listings.some(
+      (listing) => listing.match.result === 'DIFFERENT_VARIANT',
+    )
+  ) {
+    notices.push({
+      code: 'VARIANT_UNCLEAR',
+      message:
+        'Listings may mix different variants (such as 4G vs 5G or storage tiers); confirm the exact model on the box.',
+    });
+  }
+
+  if ((input.partialSourcesCount ?? 0) > 0) {
+    notices.push({
+      code: 'SOURCE_PARTIAL',
+      message:
+        'One or more source pages were reachable, but structured price extraction failed.',
+    });
+  }
+
   const hasPriceSpike = input.priceSummaries.some((summary) => {
     const current = summary.currentLowest?.priceMinor;
     const avg30 = summary.windows.d30?.avgMinor;
@@ -400,6 +437,33 @@ export function computeReportNotices(
       code: 'PRICE_RISE',
       message:
         'Current lowest price is more than 15% above the 30-day average.',
+    });
+  }
+
+  if (
+    input.rawInput &&
+    /\b(wait for sale|price drop|will .* drop|black friday|eid sale)\b/i.test(
+      input.rawInput,
+    ) &&
+    input.priceSummaries.length === 0
+  ) {
+    notices.push({
+      code: 'CANNOT_PREDICT',
+      message:
+        'BuyWise cannot predict future sales without sufficient local price history.',
+    });
+  }
+
+  if (
+    input.rawInput &&
+    /\b(is it original|is this original|authentic|fake|real or fake|imei)\b/i.test(
+      input.rawInput,
+    )
+  ) {
+    notices.push({
+      code: 'CANNOT_VERIFY',
+      message:
+        'BuyWise cannot verify seller authenticity or specific unit IMEI/serial numbers.',
     });
   }
 
@@ -427,6 +491,7 @@ export function computeReportNotices(
 
 export interface BuildReportBlocksInput {
   readonly verdict: ReportVerdict;
+  readonly condition?: SynthesizedClaimDto;
   readonly sections: readonly ReportSectionDraftDto[];
   readonly fit: readonly ProductFitDto[];
   readonly notices: readonly ReportNoticeDto[];
@@ -491,6 +556,7 @@ export function buildReportBlocks(
     type: 'verdict',
     verdict: input.verdict,
     headline: headlineClaim,
+    ...(input.condition ? { condition: input.condition } : {}),
     reasons: execSection?.claims.slice(1, 5) ?? [],
     tradeoffs: [],
   });
@@ -596,6 +662,7 @@ export function buildReportSourceCitations(
       claim: ev.claim,
       claimKind: ev.claimKind,
       confidence: ev.confidence,
+      ...(source?.monetization ? { monetization: source.monetization } : {}),
       observedAt: ev.observedAt,
     });
   }

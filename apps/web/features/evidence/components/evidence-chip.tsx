@@ -1,6 +1,6 @@
 "use client"
 
-import type { ClaimKind } from "@buywise/dtos"
+import type { ClaimKind, SourceMonetization } from "@buywise/dtos"
 import type { EvidenceDto } from "@buywise/dtos/evidence"
 import type { ReportSourceCitationDto } from "@buywise/dtos/research"
 import { Badge } from "@workspace/ui/components/badge"
@@ -22,6 +22,7 @@ export interface EvidenceChipData {
   readonly claimKind: ClaimKind
   readonly url: string
   readonly observedAt: string
+  readonly monetization?: SourceMonetization
 }
 
 export function fromEvidenceDto(
@@ -54,6 +55,7 @@ export function fromReportSourceDto(
     claimKind: src.claimKind,
     url: src.url,
     observedAt: src.observedAt,
+    ...(src.monetization ? { monetization: src.monetization } : {}),
   }
 }
 
@@ -82,7 +84,17 @@ export function EvidenceChip({ item, className }: EvidenceChipProps) {
       />
       <PopoverContent className="flex w-80 flex-col gap-3" align="start">
         <div className="flex items-center justify-between gap-2">
-          <ClaimKindBadge kind={item.claimKind} />
+          <div className="flex items-center gap-1.5">
+            <ClaimKindBadge kind={item.claimKind} />
+            {item.monetization === "AFFILIATE" ||
+            item.monetization === "SPONSORED" ? (
+              <Badge variant="outline" className="text-xs font-normal">
+                {item.monetization === "AFFILIATE"
+                  ? "Affiliate list"
+                  : "Sponsored"}
+              </Badge>
+            ) : null}
+          </div>
           <FreshnessStamp lastCheckedAt={item.observedAt} />
         </div>
         <p className="text-sm leading-relaxed text-foreground">{item.claim}</p>

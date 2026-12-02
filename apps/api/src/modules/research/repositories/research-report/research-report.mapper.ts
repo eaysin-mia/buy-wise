@@ -16,17 +16,6 @@ export function mapResearchReportToDto(
       code: n.code,
       ...(n.message ? { message: n.message } : {}),
     })),
-    sections: (doc.sections ?? []).map((section) => ({
-      key: section.key,
-      title: section.title,
-      body: section.body,
-      claims: section.claims.map((claim) => ({
-        text: claim.text,
-        support: claim.support,
-        claimKind: claim.claimKind,
-        evidenceIds: claim.evidenceIds.map((id) => id.toHexString()),
-      })),
-    })),
     fit: doc.fit.map((item) => ({
       productId: item.productId.toHexString(),
       variantId: item.variantId.toHexString(),

@@ -7,6 +7,7 @@ import { cn } from "@/utils"
 export interface FreshnessStampProps {
   readonly lastCheckedAt?: string | null
   readonly capturedAtKnown?: boolean
+  readonly statedUpdatedAt?: string | null
   readonly className?: string
 }
 
@@ -49,9 +50,11 @@ const TIER_CLASS: Record<"fresh" | "aging" | "stale", string> = {
 export function FreshnessStamp({
   lastCheckedAt,
   capturedAtKnown,
+  statedUpdatedAt,
   className,
 }: FreshnessStampProps) {
   if (capturedAtKnown === false) {
+    const statedAge = statedUpdatedAt ? getAgeState(statedUpdatedAt) : null
     return (
       <Badge
         variant="outline"
@@ -66,7 +69,7 @@ export function FreshnessStamp({
         }
       >
         <ClockIcon data-icon="inline-start" aria-hidden="true" />
-        <span>unknown</span>
+        <span>{statedAge ? `stated ${statedAge.label}` : "unknown"}</span>
       </Badge>
     )
   }

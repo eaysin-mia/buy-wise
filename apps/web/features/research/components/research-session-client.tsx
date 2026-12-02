@@ -119,10 +119,7 @@ export function ResearchSessionClient({
   const reportCopyText = reportQuery.data
     ? [
         `Verdict: ${reportQuery.data.verdict}`,
-        ...(reportQuery.data.sections ?? []).map(
-          (s) => `${s.title}\n${s.body}`
-        ),
-        ...(reportQuery.data.blocks ?? []).flatMap((b) =>
+        ...reportQuery.data.blocks.flatMap((b) =>
           "body" in b && b.body
             ? [`${b.title ?? b.type.toUpperCase()}\n${b.body}`]
             : []

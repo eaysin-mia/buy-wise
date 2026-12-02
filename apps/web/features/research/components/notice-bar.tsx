@@ -69,6 +69,36 @@ const NOTICE_META: Record<
       "Few verified sources were available for this query; treat conclusions cautiously.",
     icon: InfoIcon,
   },
+  VARIANT_UNCLEAR: {
+    title: "Variant details unclear",
+    fallbackMessage:
+      "Listings may mix variants (such as 4G vs 5G or storage tiers); confirm the exact model on the box.",
+    icon: AlertTriangleIcon,
+  },
+  SOURCE_PARTIAL: {
+    title: "Partial source read",
+    fallbackMessage:
+      "One or more source pages were reachable, but structured price extraction failed.",
+    icon: InfoIcon,
+  },
+  OUT_OF_SCOPE: {
+    title: "Outside shopping scope",
+    fallbackMessage:
+      "BuyWise researches products to buy (prices, specs, reviews, and alternatives). Try asking a shopping question.",
+    icon: InfoIcon,
+  },
+  CANNOT_PREDICT: {
+    title: "Cannot predict future prices",
+    fallbackMessage:
+      "BuyWise cannot predict future sales without sufficient local price history.",
+    icon: ClockIcon,
+  },
+  CANNOT_VERIFY: {
+    title: "Cannot verify seller claim",
+    fallbackMessage:
+      "BuyWise cannot verify seller authenticity or specific unit IMEI/serial numbers.",
+    icon: ShieldAlertIcon,
+  },
 }
 
 export interface NoticeBarProps {

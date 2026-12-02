@@ -4,6 +4,7 @@ import {
   AvailabilitySchema,
   ConditionSchema,
   FlagSeveritySchema,
+  ImportChannelSchema,
   ListingFlagSchema,
   ListingStatusSchema,
   MatchMethodSchema,
@@ -86,6 +87,7 @@ export const ListingCurrentPriceSchema = z.object({
   availability: AvailabilitySchema,
   lastChangedAt: IsoDateTimeSchema,
   capturedAtKnown: z.boolean().optional(),
+  statedUpdatedAt: IsoDateTimeSchema.optional(),
 })
 export type ListingCurrentPriceDto = z.infer<typeof ListingCurrentPriceSchema>
 
@@ -128,6 +130,7 @@ export const ListingSchema = z.object({
   variantId: ObjectIdStringSchema.optional(),
   match: ListingMatchSchema,
   condition: ConditionSchema,
+  channel: ImportChannelSchema.optional(),
   country: CountryCodeSchema,
   currency: CurrencyCodeSchema,
   current: ListingCurrentPriceSchema,

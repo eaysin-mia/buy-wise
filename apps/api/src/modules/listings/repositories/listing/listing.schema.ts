@@ -6,6 +6,8 @@ import {
   ConditionSchema,
   type FlagSeverity,
   FlagSeveritySchema,
+  type ImportChannel,
+  ImportChannelSchema,
   type ListingFlag,
   ListingFlagSchema,
   type ListingStatus,
@@ -73,6 +75,9 @@ export class ListingCurrentSubdocument {
 
   @Prop({ required: false })
   capturedAtKnown?: boolean;
+
+  @Prop({ type: Date, required: false })
+  statedUpdatedAt?: Date;
 }
 
 @Schema({ _id: false })
@@ -164,6 +169,9 @@ export class ListingDocument {
 
   @Prop({ required: true, type: String, enum: ConditionSchema.options })
   condition: Condition;
+
+  @Prop({ required: false, type: String, enum: ImportChannelSchema.options })
+  channel?: ImportChannel;
 
   @Prop({ required: true, uppercase: true })
   country: string;

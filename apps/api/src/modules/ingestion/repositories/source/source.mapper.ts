@@ -37,6 +37,7 @@ export function mapSourceToDto(
         ? { disclosureText: doc.affiliate.disclosureText }
         : {}),
     },
+    monetization: doc.monetization ?? 'UNKNOWN',
     health: {
       consecutiveFailures: doc.health?.consecutiveFailures ?? 0,
       ...(doc.health?.lastSuccessAt

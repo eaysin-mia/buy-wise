@@ -20,6 +20,7 @@ const FLAG_LABELS: Record<ListingFlagItemDto["code"], string> = {
   MISSING_WARRANTY: "Warranty unconfirmed",
   ABNORMAL_LISTING_DATA: "Check listing details",
   PRICE_PARSE_ANOMALY: "Check listed price",
+  INFLATED_LIST_PRICE: "Inflated list price",
 }
 
 export interface ListingFlagProps {

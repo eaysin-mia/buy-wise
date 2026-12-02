@@ -21,12 +21,15 @@ export function injectVerifiedNumbers(
   text: string,
   verifiedNumbers: Record<string, string | number>,
 ): string {
-  return text.replace(/\{\{([\w:-]+)\}\}/g, (match, key: string) => {
-    if (Object.hasOwn(verifiedNumbers, key)) {
-      return String(verifiedNumbers[key]);
-    }
-    return match;
-  });
+  return text.replace(
+    /\{\{((?:money|count|spec):[\w:-]+)\}\}/g,
+    (match, key: string) => {
+      if (Object.hasOwn(verifiedNumbers, key)) {
+        return String(verifiedNumbers[key]);
+      }
+      return match;
+    },
+  );
 }
 
 function sanitizeProse(
@@ -36,7 +39,10 @@ function sanitizeProse(
   const injected = verifiedNumbers
     ? injectVerifiedNumbers(text, verifiedNumbers)
     : text;
-  return injected.replace(/\{\{[\w:-]+\}\}/g, UNVERIFIED_CLAIM_FALLBACK);
+  return injected.replace(
+    /\{\{(?:money|count|spec):[\w:-]+\}\}/g,
+    UNVERIFIED_CLAIM_FALLBACK,
+  );
 }
 
 function gateFitItems(
@@ -82,6 +88,9 @@ export function applyReportGate(
 ): ResearchSynthesizerOutputDto {
   return {
     verdict: report.verdict,
+    ...(report.condition
+      ? { condition: enforceClaim(report.condition, validEvidenceIds) }
+      : {}),
     sections: report.sections.map((section) => {
       const gatedClaims = section.claims.map((c) =>
         enforceClaim(c, validEvidenceIds),

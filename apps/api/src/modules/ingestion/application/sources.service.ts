@@ -122,12 +122,13 @@ export class SourcesService {
         },
         trust: {
           SPECIFICATION: 0.75,
-          PRICE: 0.7,
+          PRICE: classified.type === 'PRICE_AGGREGATOR' ? 0.55 : 0.7,
           REVIEW_THEME: 0.75,
         },
         affiliate: {
           enabled: false,
         },
+        monetization: classified.monetization,
       });
     } catch (err) {
       if (err instanceof SourceKeyConflictError) {
@@ -174,6 +175,7 @@ export class SourcesService {
         affiliate: {
           enabled: false,
         },
+        monetization: 'UNKNOWN',
       });
     } catch (err) {
       if (err instanceof SourceKeyConflictError) {

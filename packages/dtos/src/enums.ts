@@ -164,12 +164,28 @@ export const SourceTypeSchema = z.enum([
   "OFFICIAL_RETAILER",
   "RETAILER",
   "MARKETPLACE",
+  "PRICE_AGGREGATOR",
   "PROFESSIONAL_REVIEW",
   "CUSTOMER_REVIEW",
   "COMMUNITY",
   "OTHER",
 ])
 export type SourceType = z.infer<typeof SourceTypeSchema>
+
+export const SourceMonetizationSchema = z.enum([
+  "NONE",
+  "AFFILIATE",
+  "SPONSORED",
+  "UNKNOWN",
+])
+export type SourceMonetization = z.infer<typeof SourceMonetizationSchema>
+
+export const ImportChannelSchema = z.enum([
+  "OFFICIAL_DISTRIBUTOR",
+  "UNOFFICIAL_IMPORT",
+  "UNKNOWN",
+])
+export type ImportChannel = z.infer<typeof ImportChannelSchema>
 
 export const SourceStatusSchema = z.enum([
   "ACTIVE",
@@ -271,6 +287,7 @@ export const ListingFlagSchema = z.enum([
   "MISSING_WARRANTY",
   "ABNORMAL_LISTING_DATA",
   "PRICE_PARSE_ANOMALY",
+  "INFLATED_LIST_PRICE",
 ])
 export type ListingFlag = z.infer<typeof ListingFlagSchema>
 

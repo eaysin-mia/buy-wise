@@ -31,7 +31,6 @@ describe("research utils & composer input detection", () => {
       verdict: "BUY_NOW" as const,
       blocks: [],
       notices: [],
-      sections: [],
       fit: [],
       priceSnapshot: [],
       sources: [],

@@ -1,10 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type {
-  ModelInfoDto,
-  ProductFitDto,
-  ReportSectionDraftDto,
-} from '@buywise/dtos/ai';
+import type { ModelInfoDto, ProductFitDto } from '@buywise/dtos/ai';
 import type {
   ReportBlockDto,
   ReportNoticeDto,
@@ -21,7 +17,6 @@ import { mapResearchReportToDto } from './research-report.mapper.js';
 import {
   type PriceSnapshotSubdocument,
   type ProductFitSubdocument,
-  type ReportSectionSubdocument,
   ResearchReportDocument,
 } from './research-report.schema.js';
 
@@ -30,9 +25,8 @@ export interface UpsertResearchReportInput {
   readonly userId: string;
   readonly schemaVersion: number;
   readonly verdict: ReportVerdict;
-  readonly blocks?: readonly ReportBlockDto[];
-  readonly notices?: readonly ReportNoticeDto[];
-  readonly sections: readonly ReportSectionDraftDto[];
+  readonly blocks: readonly ReportBlockDto[];
+  readonly notices: readonly ReportNoticeDto[];
   readonly fit: readonly ProductFitDto[];
   readonly priceSnapshot: readonly ReportPriceSnapshotItemDto[];
   readonly dataSnapshotAt: Date;
@@ -45,22 +39,6 @@ function toObjectIdList(ids: readonly string[]): Types.ObjectId[] {
     .filter((id) => Types.ObjectId.isValid(id))
     .slice(0, 20)
     .map((id) => new Types.ObjectId(id));
-}
-
-function toSectionSubdoc(
-  section: ReportSectionDraftDto,
-): ReportSectionSubdocument {
-  return {
-    key: section.key,
-    title: section.title,
-    body: section.body,
-    claims: section.claims.slice(0, 30).map((claim) => ({
-      text: claim.text,
-      support: claim.support,
-      claimKind: claim.claimKind,
-      evidenceIds: toObjectIdList(claim.evidenceIds),
-    })),
-  };
 }
 
 function toFitSubdoc(item: ProductFitDto): ProductFitSubdocument {
@@ -127,12 +105,11 @@ export class ResearchReportRepository {
             userId: input.userId,
             schemaVersion: input.schemaVersion,
             verdict: input.verdict,
-            blocks: (input.blocks ?? []).slice(0, 30),
-            notices: (input.notices ?? []).slice(0, 10).map((n) => ({
+            blocks: input.blocks.slice(0, 30),
+            notices: input.notices.slice(0, 10).map((n) => ({
               code: n.code,
               ...(n.message ? { message: n.message } : {}),
             })),
-            sections: input.sections.slice(0, 20).map(toSectionSubdoc),
             fit: input.fit
               .filter(
                 (item) =>

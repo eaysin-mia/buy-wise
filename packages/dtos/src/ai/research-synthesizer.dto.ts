@@ -102,6 +102,7 @@ export type ResearchSynthesizerInputDto = z.infer<
 
 export const ResearchSynthesizerOutputSchema = z.object({
   verdict: ReportVerdictSchema,
+  condition: SynthesizedClaimSchema.optional(),
   sections: z.array(ReportSectionDraftSchema).max(20),
   fit: z.array(ProductFitSchema).max(10).default([]),
   needsCheck: z.array(z.string().min(1).max(240)).max(10).optional(),

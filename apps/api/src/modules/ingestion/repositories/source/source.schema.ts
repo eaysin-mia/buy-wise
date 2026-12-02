@@ -5,6 +5,8 @@ import {
   type IngestionMethod,
   IngestionMethodSchema,
   type SourceCapability,
+  type SourceMonetization,
+  SourceMonetizationSchema,
   type SourceStatus,
   SourceStatusSchema,
   type SourceType,
@@ -109,6 +111,14 @@ export class SourceDocument {
 
   @Prop({ type: SourceAffiliateSubdocument, default: () => ({}) })
   affiliate: SourceAffiliateSubdocument;
+
+  @Prop({
+    required: true,
+    type: String,
+    enum: SourceMonetizationSchema.options,
+    default: 'UNKNOWN',
+  })
+  monetization: SourceMonetization;
 
   @Prop({ type: SourceHealthSubdocument, default: () => ({}) })
   health: SourceHealthSubdocument;

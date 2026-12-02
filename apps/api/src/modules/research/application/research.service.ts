@@ -114,16 +114,20 @@ export class ResearchService {
 
     const explicitRequirements = dto.requirements ?? [];
     const attachedProductIds = dto.productIds ?? [];
-    const clarifications = buildClarificationsForQuery({
-      inputType: dto.inputType,
-      rawInput: dto.rawInput,
-      parsedIntent: parsed.data,
-      attachedProductIds,
-      explicitRequirements,
-    });
+    const isOutOfScope =
+      Boolean(parsed.data.isOutOfScope) && attachedProductIds.length === 0;
+    const clarifications = isOutOfScope
+      ? []
+      : buildClarificationsForQuery({
+          inputType: dto.inputType,
+          rawInput: dto.rawInput,
+          parsedIntent: parsed.data,
+          attachedProductIds,
+          explicitRequirements,
+        });
 
     const needsClarification = clarifications.length > 0;
-    if (!needsClarification) {
+    if (!needsClarification && !isOutOfScope) {
       await this.assertWithinQuota(actor, nowMs);
     }
 
@@ -146,6 +150,7 @@ export class ResearchService {
       priorities: parsed.data.priorities,
       parsedBy: parsed.modelInfo,
       parseConfidence: parsed.data.parseConfidence,
+      ...(isOutOfScope ? { isOutOfScope: true } : {}),
     };
 
     const { session, replayed } = await this.sessions.createWithIdempotency(
@@ -156,14 +161,47 @@ export class ResearchService {
         inputType: dto.inputType,
         rawInput: dto.rawInput,
         intent,
-        status: needsClarification ? 'NEEDS_CLARIFICATION' : 'QUEUED',
+        status: isOutOfScope
+          ? 'COMPLETED'
+          : needsClarification
+            ? 'NEEDS_CLARIFICATION'
+            : 'QUEUED',
         ...(needsClarification ? { clarifications } : {}),
         stages: createInitialStages(),
         productIds: attachedProductIds,
-        ...(needsClarification ? {} : { quotaChargedAt: new Date(nowMs) }),
+        ...(needsClarification || isOutOfScope
+          ? {}
+          : { quotaChargedAt: new Date(nowMs) }),
       },
       nowMs,
     );
+
+    if (isOutOfScope) {
+      const now = new Date(nowMs);
+      const outOfScopeNotice = {
+        code: 'OUT_OF_SCOPE' as const,
+        message:
+          'This request is outside BuyWise’s shopping research scope. Try asking about products, prices, specs, or alternatives.',
+      };
+      const report = await this.reports.upsertBySessionId({
+        sessionId: session.id,
+        userId: actor.userId,
+        schemaVersion: 2,
+        verdict: 'INSUFFICIENT_DATA',
+        notices: [outOfScopeNotice],
+        blocks: [{ type: 'notice', ...outOfScopeNotice }],
+        fit: [],
+        priceSnapshot: [],
+        dataSnapshotAt: now,
+        staleAfter: now,
+        modelInfo: parsed.modelInfo,
+      });
+      return {
+        id: session.id,
+        status: 'COMPLETED',
+        report,
+      };
+    }
 
     if (!replayed && session.status === 'QUEUED') {
       if (dto.mode === 'QUICK' && attachedProductIds.length > 0) {

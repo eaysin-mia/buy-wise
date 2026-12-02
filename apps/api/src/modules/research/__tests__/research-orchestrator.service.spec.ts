@@ -169,9 +169,10 @@ describe('ResearchOrchestratorService', () => {
       id: '65f1a2b3c4d5e6f7a8b9c088',
       sessionId: session.id,
       userId: session.userId,
-      schemaVersion: 1,
+      schemaVersion: 2,
       verdict: 'BUY_NOW' as const,
-      sections: [],
+      blocks: [],
+      notices: [],
       fit: [],
       priceSnapshot: [],
       sources: [],
@@ -306,9 +307,10 @@ describe('ResearchOrchestratorService', () => {
           id: '65f1a2b3c4d5e6f7a8b9c088',
           sessionId: session.id,
           userId: session.userId,
-          schemaVersion: 1,
+          schemaVersion: 2,
           verdict: 'BUY_NOW' as const,
-          sections: [],
+          blocks: [],
+          notices: [],
           fit: [],
           priceSnapshot: [],
           sources: [],
@@ -375,7 +377,7 @@ describe('ResearchOrchestratorService', () => {
 
     await orchestrator.runPipeline(session.id);
 
-    expect(recordEvidence).toHaveBeenCalledTimes(2);
+    expect(recordEvidence).toHaveBeenCalledTimes(3);
     expect(synthesizeReport).toHaveBeenCalledWith(
       expect.objectContaining({
         evidence: expect.arrayContaining([
