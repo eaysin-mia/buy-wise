@@ -434,6 +434,38 @@ export interface BuildReportBlocksInput {
   readonly followups?: readonly string[];
 }
 
+export function buildFollowUpSearchQuery(
+  sessionRawInput: string,
+  followUpContent: string,
+): string {
+  const followUp = followUpContent.trim();
+  const base = sessionRawInput.trim();
+  if (!base) {
+    return followUp;
+  }
+
+  const baseTokens = new Set(
+    base
+      .toLowerCase()
+      .split(/\W+/)
+      .filter((t) => t.length > 3),
+  );
+  const followUpTokens = followUp
+    .toLowerCase()
+    .split(/\W+/)
+    .filter((t) => t.length > 0);
+  const sharesEntity = followUpTokens.some((t) => baseTokens.has(t));
+  if (sharesEntity || followUpTokens.length >= 5) {
+    return followUp;
+  }
+
+  const isGenericAttributeQuestion =
+    /\b(price|cost|spec|specs|battery|camera|display|warranty|seller|sellers|buy|issue|issues|problem|problems|review|reviews|pros|cons|worth)\b/i.test(
+      followUp,
+    );
+  return isGenericAttributeQuestion ? `${base} ${followUp}` : followUp;
+}
+
 export function buildReportBlocks(
   input: BuildReportBlocksInput,
 ): ReportBlockDto[] {

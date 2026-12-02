@@ -290,6 +290,7 @@ export function ResearchSessionClient({
                               onFollowUp={(question) => {
                                 followUpMutation.mutate({ content: question })
                               }}
+                              isFollowingUp={followUpMutation.isPending}
                             />
                             <MessageActions
                               text={reportCopyText}

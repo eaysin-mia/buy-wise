@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applyClarificationAnswers,
   buildClarificationsForQuery,
+  buildFollowUpSearchQuery,
   buildReportBlocks,
   buildReportSourceCitations,
   buildVerifiedNumbersMap,
@@ -294,5 +295,20 @@ describe('research.rules (pure domain)', () => {
         fit: [],
       }),
     ).toEqual(['507f1f77bcf86cd799439099']);
+  });
+
+  it('builds grounded follow-up search queries for attribute vs new-product questions', () => {
+    expect(
+      buildFollowUpSearchQuery('Google Pixel 9 Pro', 'battery life?'),
+    ).toBe('Google Pixel 9 Pro battery life?');
+    expect(
+      buildFollowUpSearchQuery('Google Pixel 9 Pro', 'OnePlus Nord CE5'),
+    ).toBe('OnePlus Nord CE5');
+    expect(
+      buildFollowUpSearchQuery(
+        'Google Pixel 9 Pro',
+        'Pixel 9 Pro heating issues',
+      ),
+    ).toBe('Pixel 9 Pro heating issues');
   });
 });

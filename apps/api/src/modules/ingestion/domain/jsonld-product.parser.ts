@@ -92,7 +92,7 @@ function collectProductNodes(value: unknown, out: JsonLdProductNode[]): void {
 
 function mapSchemaOrgAvailability(raw?: string): Availability {
   if (!raw) return 'UNKNOWN';
-  const norm = raw.toLowerCase();
+  const norm = raw.toLowerCase().replace(/[\s_-]+/g, '');
   if (norm.includes('limitedavailability')) return 'LOW_STOCK';
   if (norm.includes('instock')) return 'IN_STOCK';
   if (norm.includes('outofstock') || norm.includes('soldout')) {
@@ -114,7 +114,10 @@ function mapSchemaOrgCondition(raw?: string): Condition {
   return 'NEW';
 }
 
-function extractMetaContent(html: string, keys: readonly string[]): string | undefined {
+function extractMetaContent(
+  html: string,
+  keys: readonly string[],
+): string | undefined {
   for (const key of keys) {
     const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const propFirst = new RegExp(
@@ -160,7 +163,11 @@ function parseOpenGraphFallback(input: {
       'priceCurrency',
     ]) ?? input.defaultCurrency
   ).toUpperCase();
-  const numericPrice = Number.parseFloat(rawPrice.replace(/[^0-9.]/g, ''));
+  const normalizedPriceMatch = rawPrice
+    .replace(/,/g, '')
+    .match(/\d+(?:\.\d{1,2})?/);
+  if (!normalizedPriceMatch) return null;
+  const numericPrice = Number.parseFloat(normalizedPriceMatch[0]);
   if (!Number.isFinite(numericPrice) || numericPrice <= 0) return null;
 
   const priceMinor = toMinorUnits(numericPrice, currency);

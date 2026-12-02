@@ -64,6 +64,7 @@ export interface ReportViewProps {
   readonly onFeedback?: (productId: string, action: FeedbackAction) => void
   readonly isSubmittingFeedback?: boolean
   readonly onFollowUp?: (question: string) => void
+  readonly isFollowingUp?: boolean
 }
 
 export function ReportView({
@@ -79,6 +80,7 @@ export function ReportView({
   onFeedback,
   isSubmittingFeedback = false,
   onFollowUp,
+  isFollowingUp = false,
 }: ReportViewProps) {
   const mappedSources = report.sources.map(fromReportSourceDto)
   const evidenceById = new Map(mappedSources.map((s) => [s.id, s]))
@@ -275,6 +277,7 @@ export function ReportView({
                           type="button"
                           variant="outline"
                           size="sm"
+                          disabled={isFollowingUp}
                           onClick={() => onFollowUp(suggestion)}
                         >
                           {suggestion}

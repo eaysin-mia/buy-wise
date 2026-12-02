@@ -37,6 +37,7 @@ import {
 import {
   applyClarificationAnswers,
   buildClarificationsForQuery,
+  buildFollowUpSearchQuery,
   buildReportSourceCitations,
   buildVerifiedNumbersMap,
   collectReportEvidenceIds,
@@ -398,11 +399,37 @@ export class ResearchService {
     const owned = await this.getOwnedSession(actor.userId, sessionId);
     const context = await this.collectFollowUpContext(owned, dto);
 
-    const aiReply = await this.ai.answerFollowUp(
+    let aiReply = await this.ai.answerFollowUp(
       dto.content,
       context.evidenceRecords,
       context.verifiedNumbers,
     );
+
+    if (
+      aiReply.data.evidenceIds.length === 0 &&
+      dto.content.trim().length >= 3 &&
+      typeof this.orchestrator.discoverFollowUpEvidence === 'function'
+    ) {
+      const searchQuery = buildFollowUpSearchQuery(owned.rawInput, dto.content);
+      const extraEvidence =
+        await this.orchestrator.discoverFollowUpEvidence(searchQuery);
+      if (extraEvidence.length > 0) {
+        const extraRecords: EvidenceRecordDto[] = extraEvidence.map((ev) => ({
+          id: ev.id,
+          source: ev.sourceType,
+          url: ev.url,
+          observedAt: ev.observedAt,
+          claim: ev.claim,
+          claimKind: ev.claimKind,
+          confidence: ev.confidence,
+        }));
+        aiReply = await this.ai.answerFollowUp(
+          dto.content,
+          [...context.evidenceRecords, ...extraRecords],
+          context.verifiedNumbers,
+        );
+      }
+    }
 
     const { userMessage, assistantMessage } =
       await this.persistConversationTurn(
@@ -460,13 +487,24 @@ export class ResearchService {
     owned: ResearchSessionDto,
     dto: CreateResearchMessageDto,
   ): Promise<FollowUpContextBundle> {
-    const report = await this.reports.findBySessionId(owned.id);
+    const [report, priorMessages] = await Promise.all([
+      this.reports.findBySessionId(owned.id),
+      this.messages.listBySession(owned.id, { limit: 50 }),
+    ]);
     const evidenceById = new Map<string, EvidenceDto>();
+    const contextEvidenceIds = new Set<string>(
+      report ? collectReportEvidenceIds(report) : [],
+    );
+    for (const msg of priorMessages.items) {
+      for (const id of msg.evidenceIds) {
+        contextEvidenceIds.add(id);
+      }
+    }
 
-    if (report) {
-      const storedEvidence = await this.evidence.findEvidenceByIds(
-        collectReportEvidenceIds(report),
-      );
+    if (contextEvidenceIds.size > 0) {
+      const storedEvidence = await this.evidence.findEvidenceByIds([
+        ...contextEvidenceIds,
+      ]);
       for (const ev of storedEvidence) {
         if (ev.status !== 'RETRACTED') {
           evidenceById.set(ev.id, ev);

@@ -112,4 +112,29 @@ describe('jsonld-product.parser', () => {
     expect(parsed?.availability).toBe('LOW_STOCK');
     expect(parsed?.sellerName).toBe('Fallback Store');
   });
+
+  it('falls back to OpenGraph meta tags and parses first price cleanly from ranges', () => {
+    const html = `
+      <html><head>
+        <meta property="og:title" content="Google Pixel 9 Pro" />
+        <meta property="product:price:amount" content="৳114,999 - ৳125,000" />
+        <meta property="product:price:currency" content="BDT" />
+        <meta property="product:availability" content="in stock" />
+      </head></html>
+    `;
+    const parsed = parseJsonLdProductPage({
+      html,
+      url: 'https://shop.example.com/p/pixel-9-pro',
+      sourceId: SOURCE_ID,
+      defaultCountry: 'BD',
+      defaultCurrency: 'BDT',
+      sellerNameFallback: 'Example Shop',
+    });
+
+    expect(parsed).not.toBeNull();
+    expect(parsed?.title).toBe('Google Pixel 9 Pro');
+    expect(parsed?.priceMinor).toBe(11499900);
+    expect(parsed?.currency).toBe('BDT');
+    expect(parsed?.availability).toBe('IN_STOCK');
+  });
 });

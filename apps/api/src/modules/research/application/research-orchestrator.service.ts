@@ -549,6 +549,14 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     }
   }
 
+  async discoverFollowUpEvidence(query: string): Promise<EvidenceDto[]> {
+    return this.fetchAndRecordSearchEvidence({
+      query,
+      limit: 4,
+      ingestRetailers: false,
+    });
+  }
+
   private async collectLiveWebEvidence(
     ctx: ResearchPipelineContext,
     options?: {
@@ -557,12 +565,46 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       readonly forcedClaimKind?: ClaimKind;
     },
   ): Promise<void> {
-    if (!this.searchPort || !this.sourcesService) return;
+    const recorded = await this.fetchAndRecordSearchEvidence({
+      query: options?.query ?? ctx.session.rawInput,
+      limit: options?.limit ?? 6,
+      forcedClaimKind: options?.forcedClaimKind,
+      ingestRetailers: !options?.forcedClaimKind,
+      country: ctx.session.intent.country,
+      currency: ctx.currency,
+      onProductIngested: async (productId) => {
+        if (ctx.products.some((p) => p.id === productId)) return;
+        const product = await this.catalog.findProductById(productId);
+        if (product && product.status === 'ACTIVE') {
+          ctx.products.push(product);
+          if (product.defaultVariantId) {
+            ctx.targetVariantIds.add(product.defaultVariantId);
+          }
+        }
+      },
+    });
+    for (const ev of recorded) {
+      ctx.evidenceById.set(ev.id, ev);
+    }
+  }
+
+  private async fetchAndRecordSearchEvidence(options: {
+    readonly query: string;
+    readonly limit: number;
+    readonly forcedClaimKind?: ClaimKind;
+    readonly ingestRetailers: boolean;
+    readonly country?: string;
+    readonly currency?: string;
+    readonly onProductIngested?: (productId: string) => Promise<void>;
+  }): Promise<EvidenceDto[]> {
+    if (!this.searchPort?.isConfigured() || !this.sourcesService) {
+      return [];
+    }
+    const recordedList: EvidenceDto[] = [];
     try {
-      const results = await this.searchPort.search(
-        options?.query ?? ctx.session.rawInput,
-        { limit: options?.limit ?? 6 },
-      );
+      const results = await this.searchPort.search(options.query, {
+        limit: options.limit,
+      });
       const nowIso = new Date().toISOString();
 
       for (const item of results) {
@@ -578,9 +620,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
           item.url,
           parsedUrl.hostname,
         );
-        if (!reachable) {
-          continue;
-        }
+        if (!reachable) continue;
 
         const source = this.sourcesService.ensureDiscoveredSource
           ? await this.sourcesService.ensureDiscoveredSource({
@@ -592,37 +632,28 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
             )) ?? (await this.sourcesService.ensureWebDiscoverySource()));
 
         if (
-          !options?.forcedClaimKind &&
+          options.ingestRetailers &&
           this.ingestUrlUseCase &&
+          options.country &&
+          options.currency &&
           (source.type === 'RETAILER' || source.type === 'OFFICIAL_RETAILER')
         ) {
           try {
             const ingested = await this.ingestUrlUseCase.ingestUrl({
               url: item.url,
-              country: ctx.session.intent.country,
-              currency: ctx.currency,
+              country: options.country,
+              currency: options.currency,
             });
-            if (
-              ingested.decision?.productId &&
-              !ctx.products.some((p) => p.id === ingested.decision?.productId)
-            ) {
-              const product = await this.catalog.findProductById(
-                ingested.decision.productId,
-              );
-              if (product && product.status === 'ACTIVE') {
-                ctx.products.push(product);
-                if (product.defaultVariantId) {
-                  ctx.targetVariantIds.add(product.defaultVariantId);
-                }
-              }
+            if (ingested.decision?.productId && options.onProductIngested) {
+              await options.onProductIngested(ingested.decision.productId);
             }
           } catch {
-            // Non-fatal: web pages without JSON-LD fall back to Tavily snippet evidence below
+            // Non-fatal: web pages without structured pricing fall back to snippet evidence below
           }
         }
 
         const claimKind: ClaimKind =
-          options?.forcedClaimKind ??
+          options.forcedClaimKind ??
           (source.type === 'COMMUNITY'
             ? 'COMMUNITY_OPINION'
             : source.type === 'RETAILER' ||
@@ -657,17 +688,18 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
           },
           extractedBy: 'PARSER',
         });
-        ctx.evidenceById.set(recorded.id, recorded);
+        recordedList.push(recorded);
       }
     } catch (err) {
       this.logger.warn(
         {
-          sessionId: ctx.sessionId,
+          query: options.query,
           error: err instanceof Error ? err.message : String(err),
         },
-        'Live Tavily web discovery failed; continuing with available evidence',
+        'Live web discovery failed; continuing with available evidence',
       );
     }
+    return recordedList;
   }
 
   private buildReviewExcerpts(
