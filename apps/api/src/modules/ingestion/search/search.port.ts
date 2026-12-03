@@ -1,9 +1,20 @@
 export const SEARCH_PORT = Symbol('SEARCH_PORT');
 
+export type SearchDepth = 'ultra-fast' | 'fast' | 'basic' | 'advanced';
+
 export type SearchOptions = {
   limit?: number;
   includeDomains?: string[];
   excludeDomains?: string[];
+  searchDepth?: SearchDepth;
+  chunksPerSource?: number;
+  country?: string;
+};
+
+export type ExtractOptions = {
+  query?: string;
+  chunksPerSource?: number;
+  extractDepth?: 'basic' | 'advanced';
 };
 
 export type NormalizedSearchResult = {
@@ -26,5 +37,8 @@ export interface SearchPort {
     query: string,
     opts?: SearchOptions,
   ): Promise<NormalizedSearchResult[]>;
-  extract?(urls: readonly string[]): Promise<ExtractedPageContent[]>;
+  extract?(
+    urls: readonly string[],
+    opts?: ExtractOptions,
+  ): Promise<ExtractedPageContent[]>;
 }

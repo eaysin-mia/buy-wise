@@ -79,7 +79,10 @@ describe('TavilySearchProvider', () => {
       fetchMock,
     );
 
-    const results = await provider.search('soundcore liberty 4', { limit: 3 });
+    const results = await provider.search('soundcore liberty 4', {
+      limit: 3,
+      country: 'BD',
+    });
 
     expect(fetchMock).toHaveBeenCalledWith(
       'https://api.tavily.com/search',
@@ -89,6 +92,14 @@ describe('TavilySearchProvider', () => {
         respectsRobotsTxt: false,
       }),
     );
+    const callBody = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body ?? '{}'),
+    ) as Record<string, unknown>;
+    expect(callBody).toMatchObject({
+      search_depth: 'advanced',
+      chunks_per_source: 3,
+      country: 'bangladesh',
+    });
     expect(results).toEqual([
       {
         title: 'Soundcore Liberty 4 Review',
@@ -98,6 +109,46 @@ describe('TavilySearchProvider', () => {
         score: 0.92,
       },
     ]);
+  });
+
+  it('sends targeted query and chunks_per_source in extract()', async () => {
+    const fetchMock = vi.fn<SafeFetcher['fetch']>(async () => ({
+      status: 200,
+      headers: new Headers(),
+      text: JSON.stringify({
+        results: [
+          {
+            url: 'https://www.startech.com.bd/keychron-m6-mouse',
+            raw_content: 'Price 6,500৳ In Stock',
+          },
+        ],
+      }),
+    }));
+
+    const provider = await createProvider(
+      { TAVILY_API_KEY: 'tvly-test-key' },
+      fetchMock,
+    );
+
+    const extracted = await provider.extract(
+      ['https://www.startech.com.bd/keychron-m6-mouse'],
+      { query: 'Keychron M6 price BDT', chunksPerSource: 3 },
+    );
+
+    expect(extracted).toEqual([
+      {
+        url: 'https://www.startech.com.bd/keychron-m6-mouse',
+        rawContent: 'Price 6,500৳ In Stock',
+      },
+    ]);
+    const callBody = JSON.parse(
+      String(fetchMock.mock.calls[0]?.[1]?.body ?? '{}'),
+    ) as Record<string, unknown>;
+    expect(callBody).toMatchObject({
+      query: 'Keychron M6 price BDT',
+      chunks_per_source: 3,
+      format: 'markdown',
+    });
   });
 
   it('translates 429 with Retry-After into SearchRateLimitError', async () => {

@@ -617,6 +617,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
                 query: `${name} price`,
                 limit: 5,
                 includeDomains: [...trustedRetailers],
+                searchDepth: 'advanced',
               }),
             );
           }
@@ -628,10 +629,23 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
                   : `${name} price specs review ${country}`,
               limit: 4,
               excludeDomains: NOISY_DISCOVERY_DOMAINS,
+              searchDepth: 'advanced',
             }),
           );
         }
       } else {
+        if (trustedRetailers.length > 0) {
+          const categorySubject =
+            ctx.session.intent.categoryText ?? ctx.session.rawInput;
+          searchTasks.push(
+            this.collectLiveWebEvidence(ctx, {
+              query: `${categorySubject} price`,
+              limit: 5,
+              includeDomains: [...trustedRetailers],
+              searchDepth: 'advanced',
+            }),
+          );
+        }
         searchTasks.push(
           this.collectLiveWebEvidence(ctx, {
             query:
@@ -640,6 +654,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
                 : `${ctx.session.rawInput} ${country}`,
             limit: 5,
             excludeDomains: NOISY_DISCOVERY_DOMAINS,
+            searchDepth: 'advanced',
           }),
         );
       }
@@ -649,6 +664,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
           query: ctx.session.rawInput,
           limit: 5,
           excludeDomains: NOISY_DISCOVERY_DOMAINS,
+          searchDepth: 'advanced',
         }),
       );
 
@@ -702,6 +718,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       readonly forcedClaimKind?: ClaimKind;
       readonly includeDomains?: string[];
       readonly excludeDomains?: string[];
+      readonly searchDepth?: 'ultra-fast' | 'fast' | 'basic' | 'advanced';
     },
   ): Promise<void> {
     const recorded = await this.fetchAndRecordSearchEvidence({
@@ -710,6 +727,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       forcedClaimKind: options?.forcedClaimKind,
       includeDomains: options?.includeDomains,
       excludeDomains: options?.excludeDomains,
+      searchDepth: options?.searchDepth,
       ingestRetailers: !options?.forcedClaimKind,
       country: ctx.session.intent.country,
       currency: ctx.currency,
@@ -749,6 +767,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     readonly forcedClaimKind?: ClaimKind;
     readonly includeDomains?: string[];
     readonly excludeDomains?: string[];
+    readonly searchDepth?: 'ultra-fast' | 'fast' | 'basic' | 'advanced';
     readonly ingestRetailers: boolean;
     readonly country?: string;
     readonly currency?: string;
@@ -763,6 +782,9 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         limit: options.limit,
         includeDomains: options.includeDomains,
         excludeDomains: options.excludeDomains,
+        searchDepth: options.searchDepth ?? 'advanced',
+        chunksPerSource: 3,
+        country: options.country,
       });
       const nowIso = new Date().toISOString();
       const preferredCurrency = options.currency ?? 'BDT';
@@ -839,13 +861,21 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       ).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
 
       const urlsNeedingExtract = prepared
-        .filter((e) => e.isRetailer && !e.extractedPrice)
+        .filter(
+          (e) =>
+            e.isRetailer && !e.extractedPrice && (e.item.score ?? 0.5) > 0.4,
+        )
         .map((e) => e.item.url);
 
       const extractedByUrl = new Map<string, string>();
       if (urlsNeedingExtract.length > 0 && this.searchPort.extract) {
-        const extractedPages =
-          await this.searchPort.extract(urlsNeedingExtract);
+        const extractedPages = await this.searchPort.extract(
+          urlsNeedingExtract,
+          {
+            query: `${options.query} price ${preferredCurrency}`,
+            chunksPerSource: 3,
+          },
+        );
         for (const page of extractedPages) {
           extractedByUrl.set(page.url, page.rawContent);
         }
