@@ -1,8 +1,9 @@
 import type { EmbeddingDto } from '@buywise/dtos/ai';
-import type { EmbeddingHydratedDocument } from './embedding.schema.js';
+import type { MappableDocument } from '#infra/database/lean-document.js';
+import type { EmbeddingDocument } from './embedding.schema.js';
 
 export function mapEmbeddingToDto(
-  doc: EmbeddingHydratedDocument,
+  doc: MappableDocument<EmbeddingDocument>,
 ): EmbeddingDto {
   return {
     id: doc._id.toHexString(),

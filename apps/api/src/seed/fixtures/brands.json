@@ -1,0 +1,12 @@
+[
+  { "name": "Samsung", "slug": "samsung", "aliases": ["Samsung Electronics"], "websiteUrl": "https://www.samsung.com" },
+  { "name": "Apple", "slug": "apple", "aliases": ["Apple Inc"], "websiteUrl": "https://www.apple.com" },
+  { "name": "Sony", "slug": "sony", "aliases": ["Sony Corporation"], "websiteUrl": "https://www.sony.com" },
+  { "name": "Bose", "slug": "bose", "aliases": ["Bose Corporation"], "websiteUrl": "https://www.bose.com" },
+  { "name": "Dell", "slug": "dell", "aliases": ["Dell Technologies"], "websiteUrl": "https://www.dell.com" },
+  { "name": "HP", "slug": "hp", "aliases": ["Hewlett-Packard"], "websiteUrl": "https://www.hp.com" },
+  { "name": "Lenovo", "slug": "lenovo", "aliases": [], "websiteUrl": "https://www.lenovo.com" },
+  { "name": "OnePlus", "slug": "oneplus", "aliases": [], "websiteUrl": "https://www.oneplus.com" },
+  { "name": "Google", "slug": "google", "aliases": ["Google Pixel"], "websiteUrl": "https://store.google.com" },
+  { "name": "Jabra", "slug": "jabra", "aliases": [], "websiteUrl": "https://www.jabra.com" }
+]

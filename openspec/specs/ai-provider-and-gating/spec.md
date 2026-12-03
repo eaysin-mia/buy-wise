@@ -63,3 +63,38 @@ When `LlmRouterService` bypasses the primary provider (due to 429, 5xx, or prima
 #### Scenario: Caller degrades on EmbeddingUnavailableError
 - **WHEN** `AiDomain.ensureProductEmbedding()` catches `EmbeddingUnavailableError`
 - **THEN** it falls back to MongoDB text search rather than propagating the error to the HTTP layer
+
+### Requirement: Prompt templates align strictly with Zod output contracts
+All AI prompt instructions (`query-parser`, `review-analyzer`, `alternative-engine`, `research-synthesizer`, `follow-up`) SHALL specify exact field names and enum literals (`ClaimSupport`: `SUPPORTED | PARTIAL | UNVERIFIED`, `ReportSectionKey`) matching their `@buywise/dtos/ai` Zod validation schemas.
+
+#### Scenario: Query parser, synthesizer, and follow-up prompts match schema keys
+- **WHEN** an LLM responds following `QUERY_PARSER_SYSTEM_PROMPT`, `RESEARCH_SYNTHESIZER_SYSTEM_PROMPT`, or `FOLLOW_UP_SYSTEM_PROMPT`
+- **THEN** the output validates cleanly against `QueryIntentSchema`, `ResearchSynthesizerOutputSchema`, and `FollowUpOutputSchema` without field-name or enum mismatches
+
+### Requirement: Clarification questions generated for ambiguous natural-language queries
+The AI and research domain SHALL detect ambiguous `NATURAL_LANGUAGE` queries lacking category/product specificity and key constraints (such as budget or primary use case) and emit 1–3 skippable clarification questions bounded by `ClarificationQuestionSchema`.
+
+#### Scenario: Underspecified natural-language input yields up to 3 clarification options
+- **WHEN** a `NATURAL_LANGUAGE` query omits budget and primary usage/constraints and has no attached product IDs
+- **THEN** ambiguity evaluation returns `1` to `3` skippable `ClarificationQuestionDto` items instead of guessing unstated constraints
+
+### Requirement: Out-of-scope query classification
+`QueryParser` SHALL classify non-shopping queries (such as essay writing or general coding homework) with `isOutOfScope: true`.
+
+#### Scenario: Out-of-scope query is flagged by QueryParser
+- **WHEN** a user submits `"Write my English assignment about climate change"`
+- **THEN** `QueryParser` returns `isOutOfScope: true`
+
+### Requirement: Conditional DEPENDS verdict with deciding condition
+`ResearchSynthesizer` SHALL support `ReportVerdict: DEPENDS` paired with a required `condition` claim whenever the right choice hinges on one setup or preference condition.
+
+#### Scenario: Conditional comparison emits DEPENDS verdict
+- **WHEN** comparing two variants where one adds Thunderbolt/KVM and the other does not
+- **THEN** the synthesizer outputs `verdict: "DEPENDS"` with a `condition` claim explaining the deciding factor
+
+### Requirement: EMI facts-only rules and typed value tokens
+`ResearchSynthesizer` and follow-up prompts SHALL label any calculated EMI or total-cost arithmetic as `ClaimKind: AI_DERIVED` without giving financial advice, and SHALL emit only typed value tokens (`{{money:...}}`, `{{count:...}}`, `{{spec:...}}`) without legacy untyped placeholders.
+
+#### Scenario: Financial EMI question returns facts and labelled inference
+- **WHEN** a user asks whether they can take EMI on a listed product
+- **THEN** the response states it is not financial advice, shows the seller's stated numbers, and labels any derived total as `AI_DERIVED`

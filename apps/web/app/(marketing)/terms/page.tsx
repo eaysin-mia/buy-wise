@@ -10,8 +10,8 @@ export const metadata: Metadata = {
 export default function TermsPage() {
   return (
     <div className="container max-w-3xl py-12 md:py-16">
-      <div className="space-y-6">
-        <div className="space-y-2">
+      <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-2">
           <h1 className="text-3xl font-semibold tracking-tight">
             Terms of Service
           </h1>
@@ -19,7 +19,7 @@ export default function TermsPage() {
             Please review these terms before using {siteConfig.name}.
           </p>
         </div>
-        <div className="space-y-4 text-sm leading-relaxed text-muted-foreground">
+        <div className="flex flex-col gap-4 text-sm leading-relaxed text-muted-foreground">
           <p>
             By accessing or creating an account on {siteConfig.name}, you agree
             to comply with applicable laws and use the service responsibly.

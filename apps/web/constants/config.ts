@@ -2,7 +2,6 @@ import { APP_ROUTES } from "@/constants/app-routes"
 
 export const siteConfig = {
   name: "BuyWise",
-  url: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
   description:
     "Evidence-backed product research, price intelligence, review analysis, and personalized trade-off synthesis.",
   links: {

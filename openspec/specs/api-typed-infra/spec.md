@@ -23,3 +23,50 @@ The global HTTP exception filter SHALL resolve HTTP status codes to `ErrorCode` 
 #### Scenario: Custom HttpException with invalid code falls back safely
 - **WHEN** an `HttpException` carries a non-standard `code` string not present in `ErrorCodeSchema`
 - **THEN** the exception filter ignores the unrecognized string and falls back to the mapped status `ErrorCode` or `ErrorCode.INTERNAL_ERROR`
+
+### Requirement: Request ID propagation across HTTP requests and error logs
+The API HTTP layer SHALL assign or preserve an `x-request-id` correlation header on every incoming request and outgoing response, and include the correlation ID when logging unhandled `500` server errors.
+
+#### Scenario: Missing request ID is generated and returned
+- **WHEN** a client sends an HTTP request without an `x-request-id` header
+- **THEN** the API generates a UUID `x-request-id` value, propagates it through the request lifecycle, and echoes it on the response `x-request-id` header
+
+#### Scenario: Incoming request ID is preserved in responses and error logs
+- **WHEN** a client sends an HTTP request with an `x-request-id` header and an unhandled exception occurs
+- **THEN** the API echoes the same `x-request-id` on the `500` error response and includes it in the structured error log
+
+### Requirement: Single shared MongoDB connection pool serves API and Better Auth
+The API backend SHALL share one configured MongoDB connection pool (`maxPoolSize: 5`) across application persistence and Better Auth session storage so connection limits and `/ready` health checks cover both.
+
+#### Scenario: Shared MongoClient is reused by Better Auth
+- **WHEN** the NestJS API application initializes
+- **THEN** Better Auth reuses the primary Mongoose connection's underlying `MongoClient` instead of opening a second connection pool to `MONGODB_URI`
+
+### Requirement: Typed domain errors translate via ErrorCode and semantic kind without HTTP coupling
+The global exception filter SHALL translate framework-agnostic domain errors carrying an `ErrorCode`, semantic error kind, and optional `retryAfterSeconds` into the standard HTTP status code, headers, and `{ error }` response body.
+
+#### Scenario: Pure domain error maps to HTTP status without HttpException inheritance
+- **WHEN** a pure domain or application operation throws a typed domain error with `ErrorCode.NOT_FOUND`, `ErrorCode.CONFLICT`, `ErrorCode.FORBIDDEN`, `ErrorCode.VALIDATION_ERROR`, or `ErrorCode.RATE_LIMIT_EXCEEDED`
+- **THEN** the global exception filter maps it to the corresponding HTTP status (`404`, `409`, `403`, `422`, or `429` with `Retry-After`) and standard `{ error }` JSON envelope
+
+#### Scenario: Upstream adapter errors preserve 429, 502, and 503 status codes
+- **WHEN** an AI or search provider adapter throws a domain error categorized as rate-limited (`429`), bad gateway (`502`, such as upstream auth/parse failure), or unavailable (`503`)
+- **THEN** the global exception filter preserves the semantic HTTP status (`429`, `502`, or `503`) alongside its typed `ErrorCode` and `{ error }` response body
+
+### Requirement: Mongo-backed shared rate limit guard on public and user routes
+The infra layer (`apps/api/src/infra/rate-limit/`) SHALL provide a Mongo-backed `RateLimitGuard` registered via `APP_GUARD` with `useExisting` after `AuthGuard` and `RolesGuard`, enforcing shared IP default, user, and canonical product limits (`X-RateLimit-*` + `Retry-After`) while exempting `@SkipRateLimit()` routes without touching Better Auth's internal `rateLimit` collection.
+
+#### Scenario: Exceeding endpoint rate limit returns 429 with Retry-After
+- **WHEN** a client or authenticated user exceeds a configured limit (`60 req/min` shared IP default, `10 req/min` resolve, `1/6h` canonical per-product refresh, `300 req/min` admin)
+- **THEN** the guard sets the `Retry-After` and `X-RateLimit-*` headers and rejects the request with `429 Too Many Requests` and `RATE_LIMIT_EXCEEDED`
+
+#### Scenario: Requests within window succeed atomically and probes bypass limits
+- **WHEN** concurrent requests arrive within the window or a request targets a `@SkipRateLimit()` route (`/health`, `/ready`, `/internal/jobs/*`)
+- **THEN** atomic MongoDB counter increments allow in-budget traffic and `@SkipRateLimit()` routes bypass rate limiting
+
+### Requirement: Extended query parsing configured at HTTP bootstrap
+The shared HTTP bootstrap helper SHALL configure Express 5 extended query parsing (`query parser` = `"extended"`) consistently across runtime and test applications.
+
+#### Scenario: Nested query syntax parses deterministically
+- **WHEN** the NestJS Express application initializes via the shared bootstrap helper
+- **THEN** extended query parsing is active alongside `StandardSchemaValidationPipe` and CORS configuration

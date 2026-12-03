@@ -1,12 +1,27 @@
-import { useMutation } from "@tanstack/react-query"
+import { useCallback, useEffect, useRef, useState } from "react"
 import type {
   CreateResearchDto,
   CreateResearchMessageDto,
+  SubmitClarificationDto,
+  SubmitResearchFeedbackDto,
 } from "@buywise/dtos/research"
+import { useMutation, useQueryClient } from "@tanstack/react-query"
 
-import { askResearchFollowUp, startResearch } from "@/features/research/lib/api"
+import { researchKeys } from "@/features/research/hooks/queries"
+import {
+  cancelResearchSession,
+  clarifyResearch,
+  deleteResearchSession,
+  regenerateResearch,
+  shareResearchSession,
+  startResearch,
+  streamResearchFollowUp,
+  submitResearchFeedback,
+  unshareResearchSession,
+} from "@/features/research/lib/api"
 
 export function useStartResearch() {
+  const queryClient = useQueryClient()
   return useMutation({
     mutationFn: ({
       input,
@@ -15,12 +30,166 @@ export function useStartResearch() {
       input: CreateResearchDto
       idempotencyKey: string
     }) => startResearch(input, idempotencyKey),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: researchKeys.all })
+    },
   })
 }
 
-export function useResearchFollowUp(sessionId: string) {
+export function useClarifyResearch(sessionId: string) {
+  const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: CreateResearchMessageDto) =>
-      askResearchFollowUp(sessionId, input),
+    mutationFn: (input: SubmitClarificationDto) =>
+      clarifyResearch(sessionId, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.session(sessionId),
+      })
+    },
+  })
+}
+
+export function useCancelResearch(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => cancelResearchSession(sessionId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.session(sessionId),
+      })
+    },
+  })
+}
+
+export function useRegenerateResearch(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => regenerateResearch(sessionId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.session(sessionId),
+      })
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.report(sessionId),
+      })
+    },
+  })
+}
+
+export function useDeleteResearch() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (sessionId: string) => deleteResearchSession(sessionId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: researchKeys.all })
+    },
+  })
+}
+
+export function useShareResearch(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => shareResearchSession(sessionId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.session(sessionId),
+      })
+    },
+  })
+}
+
+export function useUnshareResearch(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => unshareResearchSession(sessionId),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.session(sessionId),
+      })
+    },
+  })
+}
+
+export function useResearchFollowUpStream(sessionId: string) {
+  const queryClient = useQueryClient()
+  const abortRef = useRef<AbortController | null>(null)
+  const [isPending, setIsPending] = useState(false)
+  const [pendingUserContent, setPendingUserContent] = useState<string | null>(
+    null
+  )
+  const [streamingContent, setStreamingContent] = useState("")
+  const [streamError, setStreamError] = useState<Error | null>(null)
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+    }
+  }, [])
+
+  const abort = useCallback(() => {
+    abortRef.current?.abort()
+    abortRef.current = null
+  }, [])
+
+  const mutate = useCallback(
+    async (input: CreateResearchMessageDto) => {
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+
+      setIsPending(true)
+      setPendingUserContent(input.content)
+      setStreamingContent("")
+      setStreamError(null)
+
+      try {
+        await streamResearchFollowUp(sessionId, input, {
+          signal: controller.signal,
+          onDelta: (delta) => {
+            setStreamingContent((prev) => prev + delta)
+          },
+        })
+        await queryClient.invalidateQueries({
+          queryKey: researchKeys.messages(sessionId),
+        })
+      } catch (err) {
+        if (controller.signal.aborted) {
+          return
+        }
+        setStreamError(
+          err instanceof Error ? err : new Error("Failed to stream follow-up")
+        )
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null
+        }
+        setPendingUserContent(null)
+        setStreamingContent("")
+        setIsPending(false)
+      }
+    },
+    [queryClient, sessionId]
+  )
+
+  return {
+    mutate,
+    abort,
+    isPending,
+    pendingUserContent,
+    streamingContent,
+    error: streamError,
+  }
+}
+
+export function useSubmitResearchFeedback(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: SubmitResearchFeedbackDto) =>
+      submitResearchFeedback(sessionId, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.session(sessionId),
+      })
+    },
   })
 }

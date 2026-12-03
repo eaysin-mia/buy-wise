@@ -5,6 +5,7 @@ import "./typeset.css"
 import { Providers } from "@/components/providers"
 import { ThemeProvider } from "@/components/theme-provider"
 import { siteConfig } from "@/constants/config"
+import { env } from "@/lib/env"
 import { fontVariables } from "@/lib/fonts"
 import { cn } from "@workspace/ui/lib/utils"
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
     default: siteConfig.name,
     template: `%s - ${siteConfig.name}`,
   },
-  metadataBase: new URL(siteConfig.url),
+  metadataBase: new URL(env.NEXT_PUBLIC_SITE_URL),
   description: siteConfig.description,
   keywords: [
     "BuyWise",

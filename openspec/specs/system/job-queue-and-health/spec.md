@@ -1,0 +1,48 @@
+# system/job-queue-and-health Specification
+
+## Purpose
+
+Provide MongoDB-backed background job queuing with atomic lease claiming, retry backoff, and 30-day TTL retention alongside `/internal/jobs/tick` execution and `/health` and `/ready` system probes.
+
+## Requirements
+
+### Requirement: Atomic MongoDB job lease queue with exponential backoff
+The system SHALL store queued work in the `job` collection with unique partial `dedupeKey` (`isLive: true`), 30-day TTL on `expiresAt`, and atomic `findOneAndUpdate` claiming (`status = "QUEUED"`, `runAt <= now`) that sets `RUNNING` and `lockedUntil`.
+
+#### Scenario: Duplicate live job dedupes via dedupeKey
+- **WHEN** a caller enqueues a job with a `dedupeKey` while an active `QUEUED` or `RUNNING` (`isLive: true`) job already holds that key
+- **THEN** the system returns the existing live job without creating a duplicate row
+
+#### Scenario: Failed job retries with backoff and dead-letters after maxAttempts
+- **WHEN** a running job fails with `attempts < maxAttempts`
+- **THEN** its `status` returns to `QUEUED` with `runAt = now + 2^attempts * 30s` and cleared lease; once `attempts >= maxAttempts`, `status` becomes `DEAD` and `isLive` becomes `false`
+
+#### Scenario: Expired worker lease is recoverable
+- **WHEN** a `RUNNING` job's `lockedUntil` timestamp has passed due to a worker timeout or crash
+- **THEN** the claimer reclaims expired leases back to `QUEUED` (or `DEAD` if `attempts >= maxAttempts`) on subsequent ticks
+
+### Requirement: Internal tick cron endpoint guarded by internal secret
+The system SHALL expose `POST /internal/jobs/tick` guarded by `InternalSecretGuard` (`x-internal-secret` matching `INTERNAL_JOB_SECRET`) to claim and execute due `job` rows (including `ROLLUP_PRICES`, `REFRESH_LISTING`, and `RESEARCH_STAGE` recovery) and reap stale `RUNNING` research sessions within a 35-second per-tick budget.
+
+#### Scenario: Unauthorized tick request is rejected
+- **WHEN** a caller sends `POST /internal/jobs/tick` without a valid `x-internal-secret` header
+- **THEN** the API returns `401` or `403` and claims zero jobs
+
+#### Scenario: Valid tick request processes due jobs within budget
+- **WHEN** Cloud Scheduler calls `POST /internal/jobs/tick` with the valid `x-internal-secret` header
+- **THEN** the handler claims and executes due jobs until the queue empties or the tick time budget is reached and returns processed counts
+
+#### Scenario: Tick recovers stalled RESEARCH_STAGE jobs and reaps timed-out sessions
+- **WHEN** `/internal/jobs/tick` runs while a `RESEARCH_STAGE` job or stale `RUNNING` research session exists
+- **THEN** the handler reaps timed-out `RUNNING` sessions to `FAILED` and dispatches due `RESEARCH_STAGE` jobs to resume or finalize the session
+
+### Requirement: Public health and readiness endpoints
+The system SHALL expose `@Public()` `GET /health` (liveness, no database call) and `GET /ready` (readiness, verifying MongoDB connectivity via database ping) endpoints in `SystemModule`.
+
+#### Scenario: Liveness check succeeds without database access
+- **WHEN** a client requests `GET /health`
+- **THEN** the API returns `200 OK` without querying MongoDB
+
+#### Scenario: Readiness check verifies MongoDB connection
+- **WHEN** a client requests `GET /ready` while MongoDB responds to ping and shutdown is not in progress
+- **THEN** the API returns `200 OK`; if the database ping fails or `BeforeApplicationShutdown` has fired, it returns `503 Service Unavailable`

@@ -17,9 +17,18 @@ export type GenerateResult<T> = {
   modelInfo: ModelInfoDto;
 };
 
+export type StreamTextArgs = {
+  system: string;
+  input: unknown;
+  promptVersion: string;
+  temperature?: number;
+  signal?: AbortSignal;
+};
+
 export interface LlmPort {
   readonly name: string;
   isConfigured(): boolean;
   generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>>;
+  streamText?(args: StreamTextArgs): AsyncIterable<string>;
   embed(texts: string[]): Promise<number[][]>;
 }

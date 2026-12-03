@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 export const ResearchModeSchema = z.enum([
+  "QUICK",
   "PRODUCT",
   "COMPARE",
   "REQUIREMENTS",
@@ -11,10 +12,15 @@ export type ResearchMode = z.infer<typeof ResearchModeSchema>
 
 export const QueryInputTypeSchema = z.enum([
   "PRODUCT_NAME",
+  "MODEL_NUMBER",
   "URL",
   "NATURAL_LANGUAGE",
+  "CATEGORY",
 ])
 export type QueryInputType = z.infer<typeof QueryInputTypeSchema>
+
+export const MessageRoleSchema = z.enum(["USER", "ASSISTANT"])
+export type MessageRole = z.infer<typeof MessageRoleSchema>
 
 export const ResearchStatusSchema = z.enum([
   "NEEDS_CLARIFICATION",
@@ -59,10 +65,51 @@ export type RequirementType = z.infer<typeof RequirementTypeSchema>
 export const ReportVerdictSchema = z.enum([
   "BUY_NOW",
   "WAIT",
+  "DEPENDS",
   "CONSIDER_ALTERNATIVES",
   "INSUFFICIENT_DATA",
 ])
 export type ReportVerdict = z.infer<typeof ReportVerdictSchema>
+
+export const NoticeCodeSchema = z.enum([
+  "PRICES_UNDATED",
+  "NO_LOCAL_LISTINGS",
+  "HARD_CONSTRAINT_UNVERIFIED",
+  "PRICE_RISE",
+  "STALE_DATA",
+  "SOURCE_SKIPPED",
+  "LISTING_NEEDS_REVIEW",
+  "THIN_EVIDENCE",
+  "VARIANT_UNCLEAR",
+  "SOURCE_PARTIAL",
+  "OUT_OF_SCOPE",
+  "META_HELP",
+  "CANNOT_PREDICT",
+  "CANNOT_VERIFY",
+])
+export type NoticeCode = z.infer<typeof NoticeCodeSchema>
+
+export const FeedbackActionSchema = z.enum([
+  "NOT_INTERESTED",
+  "MORE_LIKE_THIS",
+])
+export type FeedbackAction = z.infer<typeof FeedbackActionSchema>
+
+export const ReportBlockTypeSchema = z.enum([
+  "verdict",
+  "notice",
+  "summary",
+  "price",
+  "sellers",
+  "specs",
+  "conflict",
+  "issues",
+  "alternatives",
+  "fit",
+  "needs_check",
+  "followups",
+])
+export type ReportBlockType = z.infer<typeof ReportBlockTypeSchema>
 
 export const ReportSectionKeySchema = z.enum([
   "EXECUTIVE_SUMMARY",
@@ -78,5 +125,6 @@ export const ReportSectionKeySchema = z.enum([
   "ALTERNATIVES",
   "WARRANTY",
   "TOTAL_COST",
+  "USER_ANALYSIS",
 ])
 export type ReportSectionKey = z.infer<typeof ReportSectionKeySchema>

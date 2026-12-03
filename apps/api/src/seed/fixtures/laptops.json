@@ -1,0 +1,97 @@
+[
+  {
+    "brandSlug": "apple",
+    "categorySlug": "laptops",
+    "name": "Apple MacBook Pro 14 M4",
+    "slug": "apple-macbook-pro-14-m4",
+    "aliases": ["MacBook Pro 14 M4"],
+    "modelNumber": "MW2U3",
+    "variants": [
+      {
+        "label": "Space Black / 16 GB / 512 GB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "space-black", "displayValue": "Space Black" },
+          { "key": "ram", "value": "16gb", "displayValue": "16 GB" },
+          { "key": "storage", "value": "512gb", "displayValue": "512 GB" }
+        ]
+      }
+    ]
+  },
+  {
+    "brandSlug": "dell",
+    "categorySlug": "laptops",
+    "name": "Dell XPS 15 9530",
+    "slug": "dell-xps-15-9530",
+    "aliases": ["XPS 15"],
+    "modelNumber": "XPS-9530",
+    "variants": [
+      {
+        "label": "Platinum Silver / 16 GB / 512 GB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "platinum-silver", "displayValue": "Platinum Silver" },
+          { "key": "ram", "value": "16gb", "displayValue": "16 GB" },
+          { "key": "storage", "value": "512gb", "displayValue": "512 GB" }
+        ]
+      }
+    ]
+  },
+  {
+    "brandSlug": "lenovo",
+    "categorySlug": "laptops",
+    "name": "Lenovo ThinkPad X1 Carbon Gen 12",
+    "slug": "lenovo-thinkpad-x1-carbon-gen-12",
+    "aliases": ["ThinkPad X1 Carbon G12"],
+    "modelNumber": "21KC",
+    "variants": [
+      {
+        "label": "Black / 32 GB / 1 TB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "black", "displayValue": "Black" },
+          { "key": "ram", "value": "32gb", "displayValue": "32 GB" },
+          { "key": "storage", "value": "1tb", "displayValue": "1 TB" }
+        ]
+      }
+    ]
+  },
+  {
+    "brandSlug": "hp",
+    "categorySlug": "laptops",
+    "name": "HP Spectre x360 14",
+    "slug": "hp-spectre-x360-14",
+    "aliases": ["Spectre x360 14"],
+    "modelNumber": "14-eu0013dx",
+    "variants": [
+      {
+        "label": "Nightfall Black / 16 GB / 1 TB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "nightfall-black", "displayValue": "Nightfall Black" },
+          { "key": "ram", "value": "16gb", "displayValue": "16 GB" },
+          { "key": "storage", "value": "1tb", "displayValue": "1 TB" }
+        ]
+      }
+    ]
+  },
+  {
+    "brandSlug": "lenovo",
+    "categorySlug": "laptops",
+    "name": "Lenovo IdeaPad Slim 5",
+    "slug": "lenovo-ideapad-slim-5",
+    "aliases": ["IdeaPad Slim 5"],
+    "modelNumber": "83DA",
+    "variants": [
+      {
+        "label": "Cloud Grey / 16 GB / 512 GB",
+        "isDefault": true,
+        "options": [
+          { "key": "color", "value": "cloud-grey", "displayValue": "Cloud Grey" },
+          { "key": "ram", "value": "16gb", "displayValue": "16 GB" },
+          { "key": "storage", "value": "512gb", "displayValue": "512 GB" }
+        ]
+      }
+    ]
+  }
+]

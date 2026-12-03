@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import { EmbeddingOwnerTypeSchema } from "./ai.enums.js"
 
-export const EmbeddingDtoSchema = z.object({
+export const EmbeddingSchema = z.object({
   id: z.string().min(1),
   ownerType: EmbeddingOwnerTypeSchema,
   ownerId: z.string().min(1),
@@ -13,4 +13,5 @@ export const EmbeddingDtoSchema = z.object({
   createdAt: z.string().datetime(),
 })
 
-export type EmbeddingDto = z.infer<typeof EmbeddingDtoSchema>
+export const EmbeddingDtoSchema = EmbeddingSchema
+export type EmbeddingDto = z.infer<typeof EmbeddingSchema>

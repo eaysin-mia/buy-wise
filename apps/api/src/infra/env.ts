@@ -1,3 +1,4 @@
+import type { ConfigService } from '@nestjs/config';
 import { SearchProviderSchema } from '@buywise/dtos';
 import { z } from 'zod';
 
@@ -12,7 +13,13 @@ export const apiEnvSchema = z
     BETTER_AUTH_URL: z.string().url().default('http://localhost:3000'),
     WEB_ORIGIN: z.string().default('http://localhost:3000'),
     INTERNAL_JOB_SECRET: z.string().optional(),
+    LLM_PRIMARY_PROVIDER: z.enum(['GEMINI', 'OPENROUTER']).default('GEMINI'),
+    LLM_FALLBACK_PROVIDER: z
+      .enum(['OPENROUTER', 'OPENAI_COMPATIBLE'])
+      .default('OPENROUTER'),
     GEMINI_API_KEY: z.string().optional(),
+    OPENROUTER_API_KEY: z.string().optional(),
+    OPENROUTER_MODEL: z.string().default('nvidia/nemotron-3.5-super-vl:free'),
     FALLBACK_LLM_API_KEY: z.string().optional(),
     FALLBACK_LLM_BASE_URL: z
       .string()
@@ -22,6 +29,10 @@ export const apiEnvSchema = z
     SEARCH_PROVIDER: SearchProviderSchema.default('TAVILY'),
     TAVILY_API_KEY: z.string().optional(),
     BREVO_API_KEY: z.string().optional(),
+    PUSH_PROVIDER: z.enum(['VAPID']).default('VAPID'),
+    VAPID_PUBLIC_KEY: z.string().optional(),
+    VAPID_PRIVATE_KEY: z.string().optional(),
+    VAPID_SUBJECT: z.string().optional(),
     SENTRY_DSN: z.string().optional(),
     OBSERVE_APP_KEY: z.string().optional(),
     OBSERVE_APP_SECRET: z.string().optional(),
@@ -32,7 +43,7 @@ export const apiEnvSchema = z
       (!data.BETTER_AUTH_SECRET || data.BETTER_AUTH_SECRET.length < 32)
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['BETTER_AUTH_SECRET'],
         message:
           'BETTER_AUTH_SECRET must be at least 32 characters in production',
@@ -49,4 +60,42 @@ export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
 export function validateEnv(config: Record<string, unknown>): ApiEnv {
   return apiEnvSchema.parse(config);
+}
+
+export function loadProcessEnv(): ApiEnv {
+  return validateEnv(process.env);
+}
+
+export function isProductionProcessEnv(): boolean {
+  return process.env.NODE_ENV === 'production';
+}
+
+export function apiEnvFromConfig(config: ConfigService<ApiEnv, true>): ApiEnv {
+  return {
+    NODE_ENV: config.get('NODE_ENV', { infer: true }),
+    PORT: config.get('PORT', { infer: true }),
+    MONGODB_URI: config.get('MONGODB_URI', { infer: true }),
+    BETTER_AUTH_SECRET: config.get('BETTER_AUTH_SECRET', { infer: true }),
+    BETTER_AUTH_URL: config.get('BETTER_AUTH_URL', { infer: true }),
+    WEB_ORIGIN: config.get('WEB_ORIGIN', { infer: true }),
+    INTERNAL_JOB_SECRET: config.get('INTERNAL_JOB_SECRET', { infer: true }),
+    LLM_PRIMARY_PROVIDER: config.get('LLM_PRIMARY_PROVIDER', { infer: true }),
+    LLM_FALLBACK_PROVIDER: config.get('LLM_FALLBACK_PROVIDER', { infer: true }),
+    GEMINI_API_KEY: config.get('GEMINI_API_KEY', { infer: true }),
+    OPENROUTER_API_KEY: config.get('OPENROUTER_API_KEY', { infer: true }),
+    OPENROUTER_MODEL: config.get('OPENROUTER_MODEL', { infer: true }),
+    FALLBACK_LLM_API_KEY: config.get('FALLBACK_LLM_API_KEY', { infer: true }),
+    FALLBACK_LLM_BASE_URL: config.get('FALLBACK_LLM_BASE_URL', { infer: true }),
+    FALLBACK_LLM_MODEL: config.get('FALLBACK_LLM_MODEL', { infer: true }),
+    SEARCH_PROVIDER: config.get('SEARCH_PROVIDER', { infer: true }),
+    TAVILY_API_KEY: config.get('TAVILY_API_KEY', { infer: true }),
+    BREVO_API_KEY: config.get('BREVO_API_KEY', { infer: true }),
+    PUSH_PROVIDER: config.get('PUSH_PROVIDER', { infer: true }),
+    VAPID_PUBLIC_KEY: config.get('VAPID_PUBLIC_KEY', { infer: true }),
+    VAPID_PRIVATE_KEY: config.get('VAPID_PRIVATE_KEY', { infer: true }),
+    VAPID_SUBJECT: config.get('VAPID_SUBJECT', { infer: true }),
+    SENTRY_DSN: config.get('SENTRY_DSN', { infer: true }),
+    OBSERVE_APP_KEY: config.get('OBSERVE_APP_KEY', { infer: true }),
+    OBSERVE_APP_SECRET: config.get('OBSERVE_APP_SECRET', { infer: true }),
+  };
 }

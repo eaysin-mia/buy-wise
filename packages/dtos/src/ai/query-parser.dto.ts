@@ -1,10 +1,7 @@
 import { z } from "zod"
 
-import {
-  CountryCodeSchema,
-  CurrencyCodeSchema,
-  ImportanceLevelSchema,
-} from "../enums.js"
+import { ImportanceLevelSchema } from "../enums.js"
+import { CountryCodeSchema, CurrencyCodeSchema } from "../primitives.js"
 import { RequirementTypeSchema } from "../research/research.enums.js"
 
 export const QueryParserInputSchema = z.object({
@@ -32,10 +29,20 @@ export const ParsedPrioritySchema = z.object({
 
 export type ParsedPriorityDto = z.infer<typeof ParsedPrioritySchema>
 
+export const SuggestedClarificationSchema = z.object({
+  key: z.string().min(1),
+  question: z.string().min(1),
+  options: z.array(z.string().min(1)).max(6).default([]),
+})
+
+export type SuggestedClarificationDto = z.infer<
+  typeof SuggestedClarificationSchema
+>
+
 export const QueryIntentSchema = z.object({
   categoryText: z.string().min(1).nullable(),
-  brandNames: z.array(z.string().min(1)).default([]),
-  productNames: z.array(z.string().min(1)).default([]),
+  brandNames: z.array(z.string().min(1)).max(20).default([]),
+  productNames: z.array(z.string().min(1)).max(20).default([]),
   budget: z
     .object({
       minMinor: z.number().int().nonnegative().optional(),
@@ -44,10 +51,13 @@ export const QueryIntentSchema = z.object({
     })
     .optional(),
   country: CountryCodeSchema,
-  usage: z.array(z.string().min(1)).default([]),
-  requirements: z.array(ParsedRequirementSchema).default([]),
-  priorities: z.array(ParsedPrioritySchema).default([]),
+  usage: z.array(z.string().min(1)).max(20).default([]),
+  requirements: z.array(ParsedRequirementSchema).max(20).default([]),
+  priorities: z.array(ParsedPrioritySchema).max(20).default([]),
   parseConfidence: z.number().min(0).max(1),
+  isOutOfScope: z.boolean().optional(),
+  isMetaHelp: z.boolean().optional(),
+  clarifications: z.array(SuggestedClarificationSchema).max(3).optional(),
 })
 
 export type QueryIntentDto = z.infer<typeof QueryIntentSchema>

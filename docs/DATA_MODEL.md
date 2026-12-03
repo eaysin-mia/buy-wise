@@ -33,47 +33,44 @@ Everything here comes from the PRD, re-checked against it. Where the design dive
 - Set `advanced.database.joins: true`. The adapter supports it and it speeds up `get-session` and similar endpoints.
 
 ```ts
-// auth.ts — zero-cost Mongo-only Better Auth config
+// apps/api/src/infra/auth/auth.instance.ts — zero-cost Mongo-only Better Auth config
 import { betterAuth } from "better-auth";
-import { admin, anonymous } from "better-auth/plugins";
-import { MongoClient } from "mongodb";
-import { mongodbAdapter } from "@better-auth/mongo-adapter";
-
-const client = new MongoClient(process.env.MONGODB_URI!);
-const db = client.db();
+import { mongodbAdapter } from "better-auth/adapters/mongodb";
+import { admin } from "better-auth/plugins/admin";
+import { adminAc, userAc } from "better-auth/plugins/admin/access";
+import { anonymous } from "better-auth/plugins/anonymous";
 
 export const auth = betterAuth({
   database: mongodbAdapter(db, { client }),
-  advanced: { database: { joins: true } },
-  emailAndPassword: { enabled: true, requireEmailVerification: true },
+  emailAndPassword: { enabled: true, requireEmailVerification: isProduction, revokeSessionsOnPasswordReset: true },
+  emailVerification: { sendOnSignUp: true, sendOnSignIn: true, autoSignInAfterVerification: true },
   session: {
-    cookieCache: { enabled: true, maxAge: 5 * 60 },
+    cookieCache: { enabled: true, maxAge: 60, strategy: "compact" },
   },
-  rateLimit: { enabled: true, storage: "database" }, // creates `rateLimit` collection
-  user: {
-    deleteUser: {
-      enabled: true /* + sendDeleteAccountVerification, afterDelete → purge job */,
+  account: { encryptOAuthTokens: true },
+  rateLimit: {
+    enabled: env.NODE_ENV !== "test",
+    storage: "database", // creates `rateLimit` collection
+    customRules: {
+      "/sign-in/email": { window: 60, max: 5 },
+      "/sign-up/email": { window: 60, max: 3 },
+      "/request-password-reset": { window: 60, max: 3 },
     },
   },
+  user: { deleteUser: { enabled: true } },
   plugins: [
-    anonymous({
-      onLinkAccount: async ({ anonymousUser, newUser }) => {
-        /* see 1.5 */
-      },
-    }),
-    admin({
-      /* ac + roles from 1.4 */
-    }),
+    anonymous({ emailDomainName: "anonymous.buywise.invalid" }), // `onLinkAccount` hook planned for Phase 2/3 user data migration
+    admin({ defaultRole: "user", adminRoles: ["admin"], roles: { user: userAc, editor: userAc, admin: adminAc } }),
   ],
 });
 ```
 
 Notes on the choices:
 
-- Sessions stay in MongoDB (Better Auth's default); `cookieCache` avoids DB reads on most `getSession` calls.
-- `cookieCache` means a revoked session can stay valid on other devices for up to `maxAge` (5 min here). Ban and revoke use the admin plugin; for sensitive actions pass `disableCookieCache`.
-- Rate limiting reads the client IP from `X-Forwarded-For` by default and clients can fake it. Set `advanced.ipAddress.ipAddressHeaders` or `trustedProxies` to match your proxy.
-- Better Auth does not encrypt `account.accessToken`, `refreshToken` or `idToken`. If you add OAuth providers, encrypt them in `databaseHooks.account.create.before`.
+- Sessions stay in MongoDB (Better Auth's default); `cookieCache` (`maxAge: 60s`) avoids DB reads on routine `getSession` calls.
+- Because `cookieCache` can cache a session briefly across devices, `AuthGuard` passes `query: { disableCookieCache: true }` on all `@Roles(...)` routes and explicitly rejects active `banned` accounts with `403` so role changes, bans, and revocations take effect immediately.
+- Rate limiting reads proxy headers via `advanced.ipAddress.ipAddressHeaders` (`["x-forwarded-for", "x-real-ip"]`, `ipv6Subnet: 64`).
+- `account.encryptOAuthTokens: true` encrypts stored OAuth tokens when OAuth providers are enabled.
 
 ### 1.2 Collections Better Auth owns
 
@@ -83,7 +80,9 @@ Notes on the choices:
 | `session`      | `id`, `userId`, `token` (unique), `expiresAt`, `ipAddress?`, `userAgent?`, `createdAt`, `updatedAt`. Admin plugin adds `impersonatedBy?`.                                                                                                        |
 | `account`      | `id`, `userId`, `accountId`, `providerId`, `accessToken?`, `refreshToken?`, `accessTokenExpiresAt?`, `refreshTokenExpiresAt?`, `scope?`, `idToken?`, `password?`, `createdAt`, `updatedAt`. Credential accounts use `providerId = "credential"`. |
 | `verification` | `id`, `identifier`, `value`, `expiresAt`, `createdAt`, `updatedAt`.                                                                                                                                                                              |
-| `rateLimit`    | `id`, `key` (unique string, e.g. `${ip}\|${path}`), `count` (integer), `lastRequest` (bigint epoch ms / timestamp). Cleaned up by the `daily` job (rows > 1 day old).                                                                            |
+| `rateLimit`    | `id`, `key` (unique string, e.g. `${ip}\|${path}`), `count` (integer), `lastRequest` (bigint epoch ms / timestamp). Owned by Better Auth. Cleaned up by the `daily` job (rows > 1 day old).                                                    |
+
+> **Application rate limiting (`apiRateLimit`):** API-level throttling (`RateLimitGuard` / `@RateLimit()`) writes to a separate `apiRateLimit` collection (`{ _id, bucketKey, count, expiresAt }`, unique `bucketKey`, TTL `expiresAt` with `expireAfterSeconds: 0`) so Better Auth's own `rateLimit` collection schema and indexes stay completely untouched.
 
 Don't add BuyWise fields to `user`. Profile and preferences go in `userPreference` (section 4.20). That keeps auth upgrades and exports clean.
 
@@ -200,7 +199,7 @@ Rules:
 | Country          | ISO 3166-1 alpha-2, uppercase (`BD`, `US`). Empty array on a source means global.                                                                                                  |
 | Language         | ISO 639-1 lowercase.                                                                                                                                                               |
 | Enums            | Strings, `UPPER_SNAKE`, defined in `@buywise/dtos` (Zod), validated by Mongoose schemas and `StandardSchemaValidationPipe`. Exception: Better Auth roles are lowercase.            |
-| Mapper rule      | Every repository passes raw Mongoose/BSON docs through `*.mapper.ts` so `ObjectId` and `Date` never leak outside `repositories/`.                                                  |
+| Mapper rule      | Every repository passes raw Mongoose/BSON docs and subdocuments through `*.mapper.ts` into plain DTO objects so `ObjectId`, `Date`, and Mongoose document state never leak outside `repositories/`. Domain layers pass ISO 8601 strings; repositories construct `Date` and `ObjectId` values at the persistence boundary. |
 | Deletion         | Catalog data: `status` (`ARCHIVED` / `MERGED`), never hard delete. User data: hard delete.                                                                                         |
 | Merges           | A merged entity keeps its row with `status = MERGED` and `mergedIntoId`, so old URLs, saved items and alerts resolve via redirect.                                                 |
 | Derived data     | Marked **derived** below. It can always be rebuilt from source collections. Never treat it as the source of truth.                                                                 |
@@ -395,7 +394,7 @@ AlertStatusReason =
   DELIVERY_FAILING;
 
 // ── Research ───────────────────────────────────────
-ResearchMode = PRODUCT | COMPARE | REQUIREMENTS | ALTERNATIVES | DEEP;
+ResearchMode = QUICK | PRODUCT | COMPARE | REQUIREMENTS | ALTERNATIVES | DEEP;
 QueryInputType =
   PRODUCT_NAME | MODEL_NUMBER | URL | NATURAL_LANGUAGE | CATEGORY | IMAGE; // IMAGE: Phase 3 only — do not implement in MVP or Phase 2
 ResearchStatus =
@@ -420,7 +419,24 @@ StageStatus = PENDING | RUNNING | DONE | SKIPPED | FAILED;
 RequirementType = HARD_CONSTRAINT | SOFT_PREFERENCE | EXCLUSION;
 MessageRole = USER | ASSISTANT;
 ClaimSupport = SUPPORTED | PARTIAL | UNVERIFIED;
-ReportVerdict = BUY_NOW | WAIT | CONSIDER_ALTERNATIVES | INSUFFICIENT_DATA;
+ReportVerdict = BUY_NOW | WAIT | DEPENDS | CONSIDER_ALTERNATIVES | INSUFFICIENT_DATA;
+NoticeCode =
+  PRICES_UNDATED |
+  NO_LOCAL_LISTINGS |
+  HARD_CONSTRAINT_UNVERIFIED |
+  PRICE_RISE |
+  STALE_DATA |
+  SOURCE_SKIPPED |
+  LISTING_NEEDS_REVIEW |
+  THIN_EVIDENCE |
+  VARIANT_UNCLEAR |
+  SOURCE_PARTIAL |
+  OUT_OF_SCOPE |
+  CANNOT_PREDICT |
+  CANNOT_VERIFY;
+ImportChannel = OFFICIAL_DISTRIBUTOR | UNOFFICIAL_IMPORT | UNKNOWN;
+SourceMonetization = NONE | AFFILIATE | SPONSORED | UNKNOWN;
+FeedbackAction = NOT_INTERESTED | MORE_LIKE_THIS;
 ReportSectionKey =
   EXECUTIVE_SUMMARY |
   PRODUCT_OVERVIEW |
@@ -704,7 +720,7 @@ One seller's offer for one variant on one source. Holds the current snapshot. Hi
            reasons: string[]; candidateVariantIds?: ObjectId[]; decidedBy?: "SYSTEM" | string; decidedAt?: Date },
   condition: Condition, country: string, currency: string,
   current: { priceMinor?: Minor; listPriceMinor?: Minor; shippingMinor?: Minor; estimatedTotalMinor?: Minor;
-             taxIncluded?: boolean; availability: Availability; lastChangedAt: Date },
+             taxIncluded?: boolean; availability: Availability; lastChangedAt: Date; capturedAtKnown?: boolean },
   warranty?: { provider: WarrantyProvider; months?: number; notes?: string },
   returnPolicy?: { returnable?: boolean; windowDays?: number; notes?: string },
   flags: { code: ListingFlag; severity: FlagSeverity; detail?: string; detectedAt: Date; evidenceId?: ObjectId }[],
@@ -797,7 +813,7 @@ One read for the product page's price block and "price status".
 
 Indexes: `{variantId:1, country:1, currency:1, condition:1}` unique · `{productId:1, country:1}`
 
-`status` is `INSUFFICIENT_DATA` until there are enough days of history and offers (`historyDays >= 14` and `offerCount >= 2` in config). Never show "good deal" on thin data.
+`status` is `INSUFFICIENT_DATA` until there are enough days of history and offers (`historyDays >= 14` and `offerCount >= 2` in config). Never show "good deal" on thin data. Each `changePct.d7` / `d30` / `d90` field is omitted (`undefined`) unless recorded daily series spans at least that full lookback window (`earliest.date <= cutoff(days)`). When all active matched offers go out of stock (`eligible.length === 0`), recompute clears `currentLowest` (`$unset`) and resets `offerCount: 0` / `inStockOfferCount: 0`.
 
 Recommended `PriceStatus` classification (evaluated once gated, using `d90` or falling back to `d30` if `d90.daysWithData < 14`):
 
@@ -828,7 +844,7 @@ Every significant claim points here. Specs, warranty, lifecycle dates, features,
   observedAt: Date,
   snapshot?: { storageKey?: string; contentHash: string; fetchedAt: Date },   // raw page lives in object storage
   extractedBy: ExtractionMethod, modelInfo?: ModelInfo,
-  dedupeKey: string,                                   // hash(sourceId|url|subject|subjectKey|value)
+  dedupeKey: string,                                   // SHA-256 hash of (sourceId|url|subject|subjectKey|productId|variantId|value-or-claim)
   createdAt, updatedAt }
 ```
 
@@ -836,7 +852,7 @@ Indexes: `{dedupeKey:1}` unique · `{productId:1, subject:1, subjectKey:1, statu
 
 Rules:
 
-- Re-seeing an unchanged claim updates `observedAt`; it does not insert (that's what `dedupeKey` is for). A changed value inserts a new row and marks the old one `SUPERSEDED`.
+- Re-seeing an unchanged `ACTIVE` claim updates `observedAt`; it does not insert (that's what `dedupeKey` is for). A changed value inserts a new `ACTIVE` row and marks prior `ACTIVE` rows from the same `(sourceId, subject, subjectKey, productId, variantId, sellerId, listingId)` tuple as `SUPERSEDED` (if a previously `SUPERSEDED` value recurs, it reactivates cleanly while `RETRACTED` rows stay retracted).
 - `claimKind` is how the UI separates facts, source claims, measurements, opinions and AI output (PRD §3.8).
 - **Spec resolution** rule (writes `product.specs`): independent sources agree, or manufacturer and measurement agree → `VERIFIED`; one source → `SINGLE_SOURCE`; sources disagree → `CONFLICTING` with both `claimed` and `measured` kept; only weak or AI-derived evidence → `UNVERIFIED`. If nothing exists the spec is simply absent, and the UI shows "Information not verified".
 
@@ -1083,24 +1099,27 @@ Don't copy the user's email here. Read it from Better Auth at send time. Stop se
   isShared: boolean,                                         // false by default; user opts in to share
   shareToken?: string,                                       // URL-safe random token; unique index; only set when isShared = true
   intent: {
-    categoryId?: ObjectId, categoryText?: string, brandIds: ObjectId[], productIds: ObjectId[], variantIds: ObjectId[],
+    categoryId?: ObjectId, categoryText?: string, brandIds: ObjectId[], brandNames: string[], productIds: ObjectId[], productNames: string[], variantIds: ObjectId[],
     budget?: { minMinor?: Minor; maxMinor?: Minor; currency: string },
     country: string, usage: string[],
     requirements: { key: string; label: string; type: RequirementType; value?: string | number | boolean; unit?: string }[],
     priorities: { attribute: string; level: ImportanceLevel }[],
     parsedBy: ModelInfo, parseConfidence: number },
   preferencesSnapshot?: Partial<UserPreferenceFields>,     // frozen so old reports stay explainable
+  idempotencyKey?: string,                                 // 24h replay dedup key (unique per userId)
+  quotaCharges: Date[],                                    // timestamps charged against AI research quota
   status: ResearchStatus,
   clarifications?: { key: string; question: string; options: string[]; answer?: string }[],
   stages: { key: ResearchStage; status: StageStatus; startedAt?: Date; finishedAt?: Date;
             counts?: Record<string, number>; error?: { code: IngestionErrorCode; message: string } }[],
   productIds: ObjectId[],                                  // products actually researched, max 20
+  feedback?: { productId: ObjectId; action: FeedbackAction; createdAt: Date }[],
   reportId?: ObjectId,
   failure?: { code: string; message: string },
   startedAt?: Date, completedAt?: Date, createdAt, updatedAt }
 ```
 
-Indexes: `{userId:1, createdAt:-1}` · `{status:1, updatedAt:1}` (reaper for stuck sessions) · `{productIds:1}` · `{shareToken:1}` (unique, partial `{shareToken:{$exists:true}}`)
+Indexes: `{userId:1, createdAt:-1}` · `{userId:1, quotaCharges:1}` · `{userId:1, idempotencyKey:1}` (unique, partial `{idempotencyKey:{$exists:true}}`) · `{status:1, updatedAt:1}` (partial `{status:'RUNNING'}` reaper) · `{productIds:1}` · `{shareToken:1}` (unique, partial `{shareToken:{$exists:true}}`)
 
 `stages` drives the progress UI from PRD §3.4. A reaper marks sessions `FAILED` when `RUNNING` and `updatedAt` is older than your timeout.
 - **Clarification rule:** `NEEDS_CLARIFICATION` is used only for ambiguous `NATURAL_LANGUAGE` queries (max 1 turn, 1–3 skippable questions; never for `PRODUCT_NAME`, `MODEL_NUMBER`, or `URL`) and does not consume research quota until queued.
@@ -1120,10 +1139,10 @@ Indexes: `{sessionId:1, createdAt:1}` · `{userId:1}`
 
 ```ts
 { _id, sessionId, userId: string,                                       // sessionId unique
-  schemaVersion: number,
+  schemaVersion: number,                                                  // v2 = blocks[] only (no legacy sections[])
   verdict?: ReportVerdict,
-  sections: { key: ReportSectionKey; title: string; body: string /*markdown, our words*/;
-              claims: { text: string; support: ClaimSupport; claimKind: ClaimKind; evidenceIds: ObjectId[] }[] }[],
+  blocks: ReportBlock[],                                                  // v2 canonical typed response blocks (IDs only for sources/listings; hydrated at read time)
+  notices: { code: NoticeCode; message?: string }[],                      // pipeline-time deterministic warnings (STALE_DATA derived at read time)
   fit: { productId: ObjectId; variantId: ObjectId; rank: number;
          passed:   { label: string; evidenceIds: ObjectId[] }[],       // "✓ within budget"
          tradeoffs:{ label: string; evidenceIds: ObjectId[] }[] }[],   // "✗ heavier than B"
@@ -1181,7 +1200,7 @@ Replaces BullMQ/Redis for zero-cost background execution via Mongo leases.
   createdAt, updatedAt, expiresAt: Date }
 ```
 
-Indexes: `{status:1, runAt:1}` · `{dedupeKey:1}` unique, partial `{isLive: true}` · `{lockedUntil:1}` · `{expiresAt:1}` TTL (30 days).
+Indexes: `{status:1, runAt:1}` · `{dedupeKey:1}` unique, partial `{isLive: true}` · `{status:1, lockedUntil:1}` partial `{status: "RUNNING"}` · `{expiresAt:1}` TTL (30 days).
 
 Claim atomically with `findOneAndUpdate({status:"QUEUED", runAt:{$lte:now}}, {$set:{status:"RUNNING", lockedBy, lockedUntil: now+leaseMs}, $inc:{attempts:1}}, {sort:{runAt:1}})`. Backoff: `runAt = now + 2^attempts × 30s`; after `maxAttempts`, mark `DEAD`.
 
@@ -1256,6 +1275,8 @@ Embedded array caps (enforce in code, one constant each):
 | `issueCluster.representative`                  | 5       |
 | `ingestionRun.errors`                          | 20      |
 | `researchSession.productIds`                   | 20      |
+| `researchSession.feedback`                     | 50      |
+| `researchReport.notices`                       | 10      |
 | `userPreference` brand lists                   | 50 each |
 
 Retention:
@@ -1266,7 +1287,8 @@ Retention:
 | `priceDaily`, `variantPriceSummary` | Forever (small)                                          |
 | `notification`                      | 90 days (TTL on `expiresAt`)                             |
 | `ingestionRun`                      | 30 days (TTL on `expiresAt`)                             |
-| `job`                               | 30 days (TTL on `expiresAt`)                             |
+| `job`                               | 30 days (TTL on `expiresAt`) — implemented                 |
+| `apiRateLimit`                      | TTL on `expiresAt` (per-window epoch bucket) — implemented |
 | `session`, `verification`           | TTL on `expiresAt` (1.2)                                 |
 | `rateLimit`                         | 1 day (cleaned by `daily` job)                           |
 | `evidence`                          | Kept; `SUPERSEDED` rows stay while any report cites them |
