@@ -4,6 +4,7 @@ import type { ApiEnv } from '#infra/env.js';
 import { parseRetryAfterMs } from '#infra/http/parse-retry-after.js';
 import { SafeFetcher } from '#infra/safe-fetcher.service.js';
 import type {
+  ExtractedPageContent,
   NormalizedSearchResult,
   SearchOptions,
   SearchPort,
@@ -13,9 +14,13 @@ import {
   SearchRateLimitError,
   SearchUnavailableError,
 } from '../search.errors.js';
-import { TavilySearchResponseSchema } from './tavily.schemas.js';
+import {
+  TavilyExtractResponseSchema,
+  TavilySearchResponseSchema,
+} from './tavily.schemas.js';
 
 const TAVILY_SEARCH_URL = 'https://api.tavily.com/search';
+const TAVILY_EXTRACT_URL = 'https://api.tavily.com/extract';
 const TAVILY_ALLOWED_HOSTS = ['api.tavily.com'] as const;
 
 @Injectable()
@@ -107,5 +112,54 @@ export class TavilySearchProvider implements SearchPort {
       publishedAt: item.published_date,
       score: item.score,
     }));
+  }
+
+  async extract(urls: readonly string[]): Promise<ExtractedPageContent[]> {
+    const cleanUrls = urls.slice(0, 5);
+    if (cleanUrls.length === 0) return [];
+
+    const apiKey = this.config.get('TAVILY_API_KEY', { infer: true });
+    if (!apiKey) {
+      throw new SearchAuthError('TAVILY_API_KEY is not configured');
+    }
+
+    let response: { status: number; headers: Headers; text: string };
+    try {
+      response = await this.safeFetcher.fetch(TAVILY_EXTRACT_URL, {
+        method: 'POST',
+        allowedHosts: TAVILY_ALLOWED_HOSTS,
+        respectsRobotsTxt: false,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({ urls: cleanUrls }),
+      });
+    } catch {
+      return [];
+    }
+
+    if (response.status < 200 || response.status >= 300) {
+      return [];
+    }
+
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(response.text);
+    } catch {
+      return [];
+    }
+
+    const parsed = TavilyExtractResponseSchema.safeParse(rawJson);
+    if (!parsed.success) {
+      return [];
+    }
+
+    return parsed.data.results
+      .filter((item) => Boolean(item.raw_content?.trim()))
+      .map((item) => ({
+        url: item.url,
+        rawContent: item.raw_content ?? '',
+      }));
   }
 }

@@ -14,6 +14,11 @@ export type NormalizedSearchResult = {
   score?: number;
 };
 
+export type ExtractedPageContent = {
+  url: string;
+  rawContent: string;
+};
+
 export interface SearchPort {
   readonly name: string;
   isConfigured(): boolean;
@@ -21,4 +26,5 @@ export interface SearchPort {
     query: string,
     opts?: SearchOptions,
   ): Promise<NormalizedSearchResult[]>;
+  extract?(urls: readonly string[]): Promise<ExtractedPageContent[]>;
 }

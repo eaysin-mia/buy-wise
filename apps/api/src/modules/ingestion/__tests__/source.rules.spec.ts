@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractPriceFromText } from '../domain/price-snippet.parser.js';
 import {
   classifyDiscoveredSource,
   getTrustedRetailerDomainsForCountry,
@@ -71,5 +72,21 @@ describe('source.rules', () => {
 
     expect(getTrustedRetailerDomainsForCountry('US')).toContain('amazon.com');
     expect(getTrustedRetailerDomainsForCountry('JP')).toEqual([]);
+  });
+
+  it('extracts BDT and USD prices from snippets using table-driven rules', () => {
+    expect(extractPriceFromText('Price: 12,200৳ at Star Tech', 'BDT')).toEqual({
+      amountMinor: 1220000,
+      currency: 'BDT',
+    });
+    expect(extractPriceFromText('Special Price Tk 10,900', 'BDT')).toEqual({
+      amountMinor: 1090000,
+      currency: 'BDT',
+    });
+    expect(extractPriceFromText('Available for $99.99 online', 'USD')).toEqual({
+      amountMinor: 9999,
+      currency: 'USD',
+    });
+    expect(extractPriceFromText('No price listed here', 'BDT')).toBeNull();
   });
 });

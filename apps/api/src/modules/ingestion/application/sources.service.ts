@@ -23,6 +23,7 @@ import {
   SourceKeyConflictError,
   SourceNotFoundError,
 } from '../domain/ingestion.errors.js';
+import { extractPriceFromText } from '../domain/price-snippet.parser.js';
 import {
   classifyDiscoveredSource,
   DEGRADED_FAILURE_THRESHOLD,
@@ -87,6 +88,13 @@ export class SourcesService {
 
   getTrustedRetailerDomains(country: string): readonly string[] {
     return getTrustedRetailerDomainsForCountry(country);
+  }
+
+  extractPriceFromSnippet(
+    text: string,
+    preferredCurrency = 'BDT',
+  ): { readonly amountMinor: number; readonly currency: string } | null {
+    return extractPriceFromText(text, preferredCurrency);
   }
 
   async ensureDiscoveredSource(input: {

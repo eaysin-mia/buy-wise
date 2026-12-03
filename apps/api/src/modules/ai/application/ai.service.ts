@@ -18,6 +18,7 @@ import {
   type ReviewAnalysisDto,
   ReviewAnalysisSchema,
   type ReviewExcerptInputDto,
+  SuggestedClarificationSchema,
   type SynthesizedClaimDto,
 } from '@buywise/dtos/ai';
 import { z } from 'zod';
@@ -70,6 +71,11 @@ const RawQueryIntentSchema = QueryIntentSchema.extend({
       maxMinor: z.number().int().nonnegative().nullable().optional(),
       currency: CurrencyCodeSchema.nullable().optional(),
     })
+    .nullable()
+    .optional(),
+  clarifications: z
+    .array(SuggestedClarificationSchema)
+    .max(3)
     .nullable()
     .optional(),
 });
@@ -170,6 +176,7 @@ export class AiService {
         country: raw.country ?? input.country,
         parseConfidence: raw.parseConfidence ?? 0.7,
         ...(raw.isOutOfScope ? { isOutOfScope: true } : {}),
+        ...(raw.clarifications ? { clarifications: raw.clarifications } : {}),
         budget: normalizedBudget,
       }),
     };

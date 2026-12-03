@@ -741,90 +741,159 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         excludeDomains: options.excludeDomains,
       });
       const nowIso = new Date().toISOString();
+      const preferredCurrency = options.currency ?? 'BDT';
 
-      for (const item of results) {
-        if (!item.snippet.trim()) continue;
-        let parsedUrl: URL;
-        try {
-          parsedUrl = new URL(item.url);
-        } catch {
-          continue;
-        }
-
-        const source = this.sourcesService.ensureDiscoveredSource
-          ? await this.sourcesService.ensureDiscoveredSource({
-              hostname: parsedUrl.hostname,
-              baseUrl: parsedUrl.origin,
-            })
-          : ((await this.sourcesService.findActiveByHostname(
-              parsedUrl.hostname,
-            )) ?? (await this.sourcesService.ensureWebDiscoverySource()));
-
-        if (
-          options.ingestRetailers &&
-          this.ingestUrlUseCase &&
-          options.country &&
-          options.currency &&
-          (source.type === 'RETAILER' || source.type === 'OFFICIAL_RETAILER')
-        ) {
-          const reachable = await this.isUrlReachable(
-            item.url,
-            parsedUrl.hostname,
-          );
-          if (reachable) {
+      const prepared = (
+        await Promise.all(
+          results.map(async (item) => {
+            if (!item.snippet.trim()) return null;
+            let parsedUrl: URL;
             try {
-              const ingested = await this.ingestUrlUseCase.ingestUrl({
-                url: item.url,
-                country: options.country,
-                currency: options.currency,
-              });
-              if (ingested.decision?.productId && options.onProductIngested) {
-                await options.onProductIngested(ingested.decision.productId);
-              }
+              parsedUrl = new URL(item.url);
             } catch {
-              // Non-fatal: web pages without structured pricing fall back to snippet evidence below
+              return null;
             }
-          }
+
+            const source = this.sourcesService?.ensureDiscoveredSource
+              ? await this.sourcesService.ensureDiscoveredSource({
+                  hostname: parsedUrl.hostname,
+                  baseUrl: parsedUrl.origin,
+                })
+              : ((await this.sourcesService?.findActiveByHostname(
+                  parsedUrl.hostname,
+                )) ?? (await this.sourcesService?.ensureWebDiscoverySource()));
+            if (!source) return null;
+
+            const isRetailer =
+              source.type === 'RETAILER' ||
+              source.type === 'OFFICIAL_RETAILER' ||
+              source.type === 'PRICE_AGGREGATOR';
+
+            if (
+              options.ingestRetailers &&
+              this.ingestUrlUseCase &&
+              options.country &&
+              options.currency &&
+              (source.type === 'RETAILER' ||
+                source.type === 'OFFICIAL_RETAILER')
+            ) {
+              const reachable = await this.isUrlReachable(
+                item.url,
+                parsedUrl.hostname,
+              );
+              if (reachable) {
+                try {
+                  const ingested = await this.ingestUrlUseCase.ingestUrl({
+                    url: item.url,
+                    country: options.country,
+                    currency: options.currency,
+                  });
+                  if (
+                    ingested.decision?.productId &&
+                    options.onProductIngested
+                  ) {
+                    await options.onProductIngested(
+                      ingested.decision.productId,
+                    );
+                  }
+                } catch {
+                  // Non-fatal: web pages without structured pricing fall back to snippet evidence below
+                }
+              }
+            }
+
+            const extractedPrice = isRetailer
+              ? (this.sourcesService?.extractPriceFromSnippet?.(
+                  item.snippet,
+                  preferredCurrency,
+                ) ?? null)
+              : null;
+
+            return { item, source, isRetailer, extractedPrice };
+          }),
+        )
+      ).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+      const urlsNeedingExtract = prepared
+        .filter((e) => e.isRetailer && !e.extractedPrice)
+        .map((e) => e.item.url);
+
+      const extractedByUrl = new Map<string, string>();
+      if (urlsNeedingExtract.length > 0 && this.searchPort.extract) {
+        const extractedPages =
+          await this.searchPort.extract(urlsNeedingExtract);
+        for (const page of extractedPages) {
+          extractedByUrl.set(page.url, page.rawContent);
         }
-
-        const claimKind: ClaimKind =
-          options.forcedClaimKind ??
-          (source.type === 'COMMUNITY'
-            ? 'COMMUNITY_OPINION'
-            : source.type === 'RETAILER' ||
-                source.type === 'OFFICIAL_RETAILER' ||
-                source.type === 'MARKETPLACE'
-              ? 'SOURCE_CLAIM'
-              : 'INDEPENDENT_MEASUREMENT');
-
-        const contentHash = createHash('sha256')
-          .update(`${item.url}\n${item.snippet}`)
-          .digest('hex');
-
-        const recorded = await this.evidence.recordEvidence({
-          subject: 'FEATURE',
-          subjectKey: source.domain.slice(0, 60) || 'web-search',
-          sourceId: source.id,
-          sourceType: source.type,
-          url: item.url,
-          title: item.title.slice(0, 200),
-          claimKind,
-          claim: `${item.title}: ${item.snippet}`.slice(0, 500),
-          value: {
-            type: 'TEXT',
-            text: item.snippet.slice(0, 500),
-            rawText: item.snippet.slice(0, 500),
-          },
-          confidence: Math.min(0.9, Math.max(0.5, item.score ?? 0.7)),
-          observedAt: item.publishedAt ?? nowIso,
-          snapshot: {
-            contentHash,
-            fetchedAt: nowIso,
-          },
-          extractedBy: 'PARSER',
-        });
-        recordedList.push(recorded);
       }
+
+      const recordedItems = await Promise.all(
+        prepared.map(async ({ item, source, isRetailer, extractedPrice }) => {
+          const rawPage = extractedByUrl.get(item.url);
+          const resolvedPrice =
+            extractedPrice ??
+            (isRetailer && rawPage
+              ? (this.sourcesService?.extractPriceFromSnippet?.(
+                  rawPage,
+                  preferredCurrency,
+                ) ?? null)
+              : null);
+
+          const claimKind: ClaimKind =
+            options.forcedClaimKind ??
+            (source.type === 'COMMUNITY'
+              ? 'COMMUNITY_OPINION'
+              : source.type === 'RETAILER' ||
+                  source.type === 'OFFICIAL_RETAILER' ||
+                  source.type === 'MARKETPLACE'
+                ? 'SOURCE_CLAIM'
+                : 'INDEPENDENT_MEASUREMENT');
+
+          const contentHash = createHash('sha256')
+            .update(`${item.url}\n${item.snippet}`)
+            .digest('hex');
+
+          const claimText = resolvedPrice
+            ? `${item.title} (${resolvedPrice.currency} ${Math.round(resolvedPrice.amountMinor / 100)}): ${item.snippet}`.slice(
+                0,
+                500,
+              )
+            : `${item.title}: ${item.snippet}`.slice(0, 500);
+
+          return this.evidence.recordEvidence({
+            subject: resolvedPrice ? 'PRICE' : 'FEATURE',
+            subjectKey: source.domain.slice(0, 60) || 'web-search',
+            sourceId: source.id,
+            sourceType: source.type,
+            url: item.url,
+            title: item.title.slice(0, 200),
+            claimKind,
+            claim: claimText,
+            value: resolvedPrice
+              ? {
+                  type: 'NUMBER',
+                  number: resolvedPrice.amountMinor,
+                  unit: resolvedPrice.currency,
+                  normalizedNumber: resolvedPrice.amountMinor,
+                  normalizedUnit: resolvedPrice.currency,
+                  rawText: `${resolvedPrice.currency} ${Math.round(resolvedPrice.amountMinor / 100)}`,
+                }
+              : {
+                  type: 'TEXT',
+                  text: item.snippet.slice(0, 500),
+                  rawText: item.snippet.slice(0, 500),
+                },
+            confidence: Math.min(0.9, Math.max(0.5, item.score ?? 0.7)),
+            observedAt: item.publishedAt ?? nowIso,
+            snapshot: {
+              contentHash,
+              fetchedAt: nowIso,
+            },
+            extractedBy: 'PARSER',
+          });
+        }),
+      );
+      recordedList.push(...recordedItems);
     } catch (err) {
       this.logger.warn(
         {

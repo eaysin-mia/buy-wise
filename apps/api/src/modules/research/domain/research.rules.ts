@@ -110,6 +110,14 @@ export function buildClarificationsForQuery(
     return [];
   }
 
+  if (input.parsedIntent.clarifications !== undefined) {
+    return input.parsedIntent.clarifications.slice(0, 3).map((item) => ({
+      key: item.key,
+      question: item.question,
+      options: item.options,
+    }));
+  }
+
   const questions: ClarificationQuestionDto[] = [];
   const hasBudget =
     input.parsedIntent.budget?.maxMinor !== undefined ||
@@ -120,6 +128,10 @@ export function buildClarificationsForQuery(
     input.explicitRequirements.length > 0;
   const hasCategory = Boolean(input.parsedIntent.categoryText);
   const lowConfidence = input.parsedIntent.parseConfidence < 0.7;
+
+  if (hasCategory && hasBudget) {
+    return [];
+  }
 
   if (!hasBudget && (lowConfidence || !hasConstraints)) {
     questions.push({

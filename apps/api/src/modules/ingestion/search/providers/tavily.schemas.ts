@@ -13,3 +13,12 @@ export const TavilySearchResponseSchema = z.object({
 });
 
 export type TavilySearchResponse = z.infer<typeof TavilySearchResponseSchema>;
+
+export const TavilyExtractResultItemSchema = z.object({
+  url: z.string().url(),
+  raw_content: z.string().nullable().optional(),
+});
+
+export const TavilyExtractResponseSchema = z.object({
+  results: z.array(TavilyExtractResultItemSchema),
+});

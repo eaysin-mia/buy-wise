@@ -54,7 +54,9 @@ function matchFallbackRule(domain: string): {
 export function getTrustedRetailerDomainsForCountry(
   country: string,
 ): readonly string[] {
-  return TRUSTED_RETAILER_DOMAINS_BY_COUNTRY[country.trim().toUpperCase()] ?? [];
+  return (
+    TRUSTED_RETAILER_DOMAINS_BY_COUNTRY[country.trim().toUpperCase()] ?? []
+  );
 }
 
 export function classifyDiscoveredSource(hostname: string): {
