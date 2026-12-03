@@ -581,33 +581,54 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
             : [];
 
       const country = ctx.session.intent.country;
-      const queries =
-        namedProducts.length > 0
-          ? namedProducts.map((name) =>
-              country === 'BD'
-                ? `${name} price in Bangladesh`
-                : `${name} price buy ${country}`,
-            )
-          : [
+      const trustedRetailers =
+        this.sourcesService?.getTrustedRetailerDomains?.(country) ?? [];
+
+      const searchTasks: Promise<void>[] = [];
+      if (namedProducts.length > 0) {
+        for (const name of namedProducts) {
+          if (trustedRetailers.length > 0) {
+            searchTasks.push(
+              this.collectLiveWebEvidence(ctx, {
+                query: `${name} price`,
+                limit: 5,
+                includeDomains: [...trustedRetailers],
+              }),
+            );
+          }
+          searchTasks.push(
+            this.collectLiveWebEvidence(ctx, {
+              query:
+                country === 'BD'
+                  ? `${name} price in Bangladesh specs review`
+                  : `${name} price specs review ${country}`,
+              limit: 4,
+              excludeDomains: NOISY_DISCOVERY_DOMAINS,
+            }),
+          );
+        }
+      } else {
+        searchTasks.push(
+          this.collectLiveWebEvidence(ctx, {
+            query:
               country === 'BD'
                 ? `${ctx.session.rawInput} Bangladesh`
                 : `${ctx.session.rawInput} ${country}`,
-            ];
-
-      await Promise.all([
-        ...queries.map((query) =>
-          this.collectLiveWebEvidence(ctx, {
-            query,
             limit: 5,
             excludeDomains: NOISY_DISCOVERY_DOMAINS,
           }),
-        ),
+        );
+      }
+
+      searchTasks.push(
         this.collectLiveWebEvidence(ctx, {
           query: ctx.session.rawInput,
           limit: 5,
           excludeDomains: NOISY_DISCOVERY_DOMAINS,
         }),
-      ]);
+      );
+
+      await Promise.all(searchTasks);
     }
 
     return {
@@ -655,6 +676,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       readonly query?: string;
       readonly limit?: number;
       readonly forcedClaimKind?: ClaimKind;
+      readonly includeDomains?: string[];
       readonly excludeDomains?: string[];
     },
   ): Promise<void> {
@@ -662,6 +684,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       query: options?.query ?? ctx.session.rawInput,
       limit: options?.limit ?? 6,
       forcedClaimKind: options?.forcedClaimKind,
+      includeDomains: options?.includeDomains,
       excludeDomains: options?.excludeDomains,
       ingestRetailers: !options?.forcedClaimKind,
       country: ctx.session.intent.country,
@@ -700,6 +723,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     readonly query: string;
     readonly limit: number;
     readonly forcedClaimKind?: ClaimKind;
+    readonly includeDomains?: string[];
     readonly excludeDomains?: string[];
     readonly ingestRetailers: boolean;
     readonly country?: string;
@@ -713,6 +737,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     try {
       const results = await this.searchPort.search(options.query, {
         limit: options.limit,
+        includeDomains: options.includeDomains,
         excludeDomains: options.excludeDomains,
       });
       const nowIso = new Date().toISOString();

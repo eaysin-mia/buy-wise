@@ -26,6 +26,7 @@ import {
 import {
   classifyDiscoveredSource,
   DEGRADED_FAILURE_THRESHOLD,
+  getTrustedRetailerDomainsForCountry,
   hostnameMatchesDomain,
 } from '../domain/source.rules.js';
 import { IngestionRunRepository } from '../repositories/ingestion-run/ingestion-run.repository.js';
@@ -82,6 +83,10 @@ export class SourcesService {
 
   async findActiveByHostname(hostname: string): Promise<SourceDto | null> {
     return this.sources.findActiveByHostname(hostname);
+  }
+
+  getTrustedRetailerDomains(country: string): readonly string[] {
+    return getTrustedRetailerDomainsForCountry(country);
   }
 
   async ensureDiscoveredSource(input: {

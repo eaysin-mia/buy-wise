@@ -368,8 +368,15 @@ export function computeReportNotices(
   const notices: ReportNoticeDto[] = [];
 
   const hasLocalEvidence = input.evidence.some((ev) => {
+    if (
+      ev.sourceType === 'RETAILER' ||
+      ev.sourceType === 'OFFICIAL_RETAILER' ||
+      ev.sourceType === 'PRICE_AGGREGATOR'
+    ) {
+      return true;
+    }
     const text = `${ev.url} ${ev.claim}`.toLowerCase();
-    return /\.(bd|com\.bd)\b|bangladesh|\bbdt\b|৳|\btaka\b|mobiledokan|bdstall|startech|dazzle|ryans|techlandbd|applegadgetsbd|gadgetandgear/.test(
+    return /\.(bd|com\.bd)\b|bangladesh|\bbdt\b|৳|\btaka\b|mobiledokan|bdstall|startech|dazzle|ryans|techlandbd|applegadgetsbd|gadgetandgear|pickaboo|sumashtech|mcsolution|pchouse|binarylogic|skyland|transcomdigital|waltonplaza|kryinternational|rangsemart|othoba/.test(
       text,
     );
   });

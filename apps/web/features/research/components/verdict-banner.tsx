@@ -67,7 +67,7 @@ export function VerdictBanner({
       <AlertTitle>{MESSAGES.verdict[verdict]}</AlertTitle>
       <AlertDescription>
         {(verdict === "DEPENDS" || verdict === "CONSIDER_ALTERNATIVES") &&
-          conditionText
+        conditionText
           ? conditionText
           : VERDICT_DESCRIPTION[verdict]}
       </AlertDescription>
