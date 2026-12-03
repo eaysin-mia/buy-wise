@@ -1,7 +1,7 @@
 import { z, type ZodType } from 'zod';
 import { AiOutputInvalidError, AiProviderError } from '../domain/ai.errors.js';
 
-export const DEFAULT_LLM_TIMEOUT_MS = 30_000;
+export const DEFAULT_LLM_TIMEOUT_MS = 60_000;
 
 export async function fetchLlmWithTimeout(
   url: string,
