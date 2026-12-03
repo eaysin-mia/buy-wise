@@ -9,13 +9,13 @@ import {
   AiRateLimitError,
 } from '#modules/ai/domain/ai.errors.js';
 import {
+  fetchLlmWithTimeout,
   formatUntrustedInputBlock,
   parseAndValidateLlmJson,
 } from '../llm.helpers.js';
 import type { GenerateArgs, GenerateResult, LlmPort } from '../llm.port.js';
 
 const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
-const OPENROUTER_TIMEOUT_MS = 30_000;
 
 const OpenRouterChatResponseSchema = z.object({
   choices: z
@@ -117,10 +117,9 @@ export class OpenRouterProvider implements LlmPort {
           };
         };
   }): Promise<Response> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), OPENROUTER_TIMEOUT_MS);
-    try {
-      return await fetch(OPENROUTER_CHAT_URL, {
+    return fetchLlmWithTimeout(
+      OPENROUTER_CHAT_URL,
+      {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -140,16 +139,9 @@ export class OpenRouterProvider implements LlmPort {
             },
           ],
         }),
-        signal: controller.signal,
-      });
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : 'Network error';
-      throw new AiProviderError(`OpenRouter request failed: ${detail}`, {
-        retryable: true,
-      });
-    } finally {
-      clearTimeout(timer);
-    }
+      },
+      'OpenRouter',
+    );
   }
 
   async embed(_texts: string[]): Promise<number[][]> {

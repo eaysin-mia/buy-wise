@@ -9,6 +9,7 @@ import {
   AiRateLimitError,
 } from '#modules/ai/domain/ai.errors.js';
 import {
+  fetchLlmWithTimeout,
   formatUntrustedInputBlock,
   parseAndValidateLlmJson,
 } from '../llm.helpers.js';
@@ -51,22 +52,26 @@ export class OpenAiCompatibleProvider implements LlmPort {
       .replace(/\/+$/, '');
     const model = this.config.get('FALLBACK_LLM_MODEL', { infer: true });
 
-    const response = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
+    const response = await fetchLlmWithTimeout(
+      `${baseUrl}/chat/completions`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: args.temperature ?? 0.1,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: args.system },
+            { role: 'user', content: formatUntrustedInputBlock(args.input) },
+          ],
+        }),
       },
-      body: JSON.stringify({
-        model,
-        temperature: args.temperature ?? 0.1,
-        response_format: { type: 'json_object' },
-        messages: [
-          { role: 'system', content: args.system },
-          { role: 'user', content: formatUntrustedInputBlock(args.input) },
-        ],
-      }),
-    });
+      'Fallback LLM',
+    );
 
     if (!response.ok) {
       const body = await response.text().catch(() => '');

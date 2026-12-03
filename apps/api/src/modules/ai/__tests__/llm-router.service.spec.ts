@@ -12,6 +12,7 @@ import {
 import {
   parseAndValidateLlmJson,
   stripMarkdownFences,
+  toGeminiResponseSchema,
 } from '../llm/llm.helpers.js';
 import type { LlmPort } from '../llm/llm.port.js';
 import { LlmRouterService } from '../llm/llm.router.js';
@@ -53,6 +54,19 @@ describe('stripMarkdownFences & parseAndValidateLlmJson', () => {
     expect(() =>
       parseAndValidateLlmJson('{"ok":"not-a-bool"}', schema, 'Test'),
     ).toThrow(AiOutputInvalidError);
+  });
+
+  it('converts Zod schema to Gemini responseSchema without $schema or additionalProperties', () => {
+    const nested = z.object({
+      items: z.array(z.object({ id: z.string() })),
+    });
+    const converted = toGeminiResponseSchema(nested);
+    expect(converted).not.toHaveProperty('$schema');
+    expect(converted).not.toHaveProperty('additionalProperties');
+    const items = (converted['properties'] as Record<string, unknown>)[
+      'items'
+    ] as Record<string, unknown>;
+    expect(items['items']).not.toHaveProperty('additionalProperties');
   });
 });
 
@@ -119,6 +133,149 @@ describe('Provider Retry-After & Error Normalization', () => {
     ).rejects.toMatchObject({
       retryAfterMs: undefined,
     });
+  });
+
+  it('sends responseSchema and AbortSignal in GeminiProvider and normalizes network errors', async () => {
+    const config = new ConfigService<ApiEnv, true>({
+      GEMINI_API_KEY: 'test-gemini-key',
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockRejectedValueOnce(new TypeError('fetch failed'));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const provider = new GeminiProvider(config);
+    const result = await provider.generate({
+      schema: z.object({ ok: z.boolean() }),
+      system: 'test',
+      input: {},
+      promptVersion: 'v1',
+    });
+    expect(result.data).toEqual({ ok: true });
+
+    const firstCallInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(firstCallInit.signal).toBeInstanceOf(AbortSignal);
+    const body = JSON.parse(firstCallInit.body as string) as {
+      generationConfig: Record<string, unknown>;
+    };
+    expect(body.generationConfig['responseSchema']).toBeDefined();
+
+    await expect(
+      provider.generate({
+        schema: z.object({ ok: z.boolean() }),
+        system: 'test',
+        input: {},
+        promptVersion: 'v1',
+      }),
+    ).rejects.toMatchObject({
+      retryable: true,
+    } satisfies Partial<AiProviderError>);
+  });
+
+  it('falls back to plain JSON mode in GeminiProvider when responseSchema triggers 400', async () => {
+    const config = new ConfigService<ApiEnv, true>({
+      GEMINI_API_KEY: 'test-gemini-key',
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('bad schema', { status: 400 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const provider = new GeminiProvider(config);
+    const result = await provider.generate({
+      schema: z.object({ ok: z.boolean() }),
+      system: 'test',
+      input: {},
+      promptVersion: 'v1',
+    });
+
+    expect(result.data).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondCallInit = fetchMock.mock.calls[1]?.[1] as
+      RequestInit | undefined;
+    const secondRawBody =
+      typeof secondCallInit?.body === 'string' ? secondCallInit.body : '{}';
+    const secondBody = JSON.parse(secondRawBody) as {
+      generationConfig: Record<string, unknown>;
+    };
+    expect(secondBody.generationConfig['responseSchema']).toBeUndefined();
+  });
+
+  it('normalizes network errors into retryable AiProviderError in OpenAiCompatibleProvider', async () => {
+    const config = new ConfigService<ApiEnv, true>({
+      FALLBACK_LLM_API_KEY: 'test-fallback-key',
+      FALLBACK_LLM_BASE_URL: 'https://api.groq.com/openai/v1',
+      FALLBACK_LLM_MODEL: 'llama-3.3-70b-versatile',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockRejectedValue(new TypeError('network down')),
+    );
+
+    const provider = new OpenAiCompatibleProvider(config);
+    await expect(
+      provider.generate({
+        schema: z.object({ ok: z.boolean() }),
+        system: 'test',
+        input: {},
+        promptVersion: 'v1',
+      }),
+    ).rejects.toMatchObject({
+      retryable: true,
+    } satisfies Partial<AiProviderError>);
+  });
+
+  it('falls back to plain JSON mode in GeminiProvider when responseSchema triggers 400', async () => {
+    const config = new ConfigService<ApiEnv, true>({
+      GEMINI_API_KEY: 'test-gemini-key',
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('bad schema', { status: 400 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '{"ok":true}' }] } }],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const provider = new GeminiProvider(config);
+    const result = await provider.generate({
+      schema: z.object({ ok: z.boolean() }),
+      system: 'test',
+      input: {},
+      promptVersion: 'v1',
+    });
+
+    expect(result.data).toEqual({ ok: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const secondCallInit = fetchMock.mock.calls[1]?.[1] as
+      RequestInit | undefined;
+    const secondRawBody =
+      typeof secondCallInit?.body === 'string' ? secondCallInit.body : '{}';
+    const secondBody = JSON.parse(secondRawBody) as {
+      generationConfig: Record<string, unknown>;
+    };
+    expect(secondBody.generationConfig['responseSchema']).toBeUndefined();
   });
 });
 
@@ -229,5 +386,85 @@ describe('LlmRouterService', () => {
       EmbeddingUnavailableError,
     );
     expect(fallbackEmbed).not.toHaveBeenCalled();
+  });
+
+  it('retries fallback provider on transient errors and falls back on AiOutputInvalidError', async () => {
+    const noopSleep = vi.fn(async () => {});
+    const warnSpy = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+
+    const primaryGenerate = vi
+      .fn()
+      .mockRejectedValue(new AiOutputInvalidError('Malformed JSON'));
+    const fallbackGenerate = vi
+      .fn()
+      .mockRejectedValueOnce(new AiProviderError('502', { retryable: true }))
+      .mockResolvedValueOnce({
+        data: { ok: true },
+        modelInfo: {
+          provider: 'openrouter',
+          model: 'test-model',
+          promptVersion: 'test.v1',
+        },
+      });
+
+    const primary = createMockPort('gemini', { generate: primaryGenerate });
+    const fallback = createMockPort('openrouter', {
+      generate: fallbackGenerate,
+    });
+
+    const router = new LlmRouterService(primary, fallback, noopSleep);
+    const result = await router.generate({
+      schema,
+      system: 'test',
+      input: { query: 'laptop' },
+      promptVersion: 'test.v1',
+    });
+
+    expect(result.data).toEqual({ ok: true });
+    expect(primaryGenerate).toHaveBeenCalledTimes(4);
+    expect(fallbackGenerate).toHaveBeenCalledTimes(2);
+    warnSpy.mockRestore();
+  });
+
+  it('falls back immediately without retrying primary on non-retryable AiProviderError (e.g. 403)', async () => {
+    const noopSleep = vi.fn(async () => {});
+    const warnSpy = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+
+    const primaryGenerate = vi
+      .fn()
+      .mockRejectedValue(
+        new AiProviderError('Upstream 403', { retryable: false }),
+      );
+    const fallbackGenerate = vi.fn().mockResolvedValue({
+      data: { ok: true },
+      modelInfo: {
+        provider: 'openrouter',
+        model: 'test-model',
+        promptVersion: 'test.v1',
+      },
+    });
+
+    const primary = createMockPort('gemini', { generate: primaryGenerate });
+    const fallback = createMockPort('openrouter', {
+      generate: fallbackGenerate,
+    });
+
+    const router = new LlmRouterService(primary, fallback, noopSleep);
+    const result = await router.generate({
+      schema,
+      system: 'test',
+      input: { query: 'laptop' },
+      promptVersion: 'test.v1',
+    });
+
+    expect(result.data).toEqual({ ok: true });
+    expect(primaryGenerate).toHaveBeenCalledTimes(1);
+    expect(noopSleep).not.toHaveBeenCalled();
+    expect(fallbackGenerate).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
   });
 });

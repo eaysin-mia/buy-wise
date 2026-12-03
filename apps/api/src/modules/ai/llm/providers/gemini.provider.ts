@@ -10,8 +10,10 @@ import {
   AiRateLimitError,
 } from '#modules/ai/domain/ai.errors.js';
 import {
+  fetchLlmWithTimeout,
   formatUntrustedInputBlock,
   parseAndValidateLlmJson,
+  toGeminiResponseSchema,
 } from '../llm.helpers.js';
 import type { GenerateArgs, GenerateResult, LlmPort } from '../llm.port.js';
 
@@ -61,24 +63,40 @@ export class GeminiProvider implements LlmPort {
       );
     }
 
-    const url = `${GEMINI_BASE_URL}/models/${GEMINI_GENERATE_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: args.system }] },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: formatUntrustedInputBlock(args.input) }],
+    const url = `${GEMINI_BASE_URL}/models/${GEMINI_GENERATE_MODEL}:generateContent`;
+    const postGenerate = (includeSchema: boolean) =>
+      fetchLlmWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-goog-api-key': apiKey,
           },
-        ],
-        generationConfig: {
-          temperature: args.temperature ?? 0.1,
-          responseMimeType: 'application/json',
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: args.system }] },
+            contents: [
+              {
+                role: 'user',
+                parts: [{ text: formatUntrustedInputBlock(args.input) }],
+              },
+            ],
+            generationConfig: {
+              temperature: args.temperature ?? 0.1,
+              responseMimeType: 'application/json',
+              ...(includeSchema
+                ? { responseSchema: toGeminiResponseSchema(args.schema) }
+                : {}),
+            },
+          }),
         },
-      }),
-    });
+        'Gemini',
+      );
+
+    let response = await postGenerate(true);
+    if (response.status === 400) {
+      response = await postGenerate(false);
+    }
 
     if (!response.ok) {
       await this.throwNormalizedError(response, 'Gemini API error');
@@ -111,17 +129,24 @@ export class GeminiProvider implements LlmPort {
       );
     }
 
-    const url = `${GEMINI_BASE_URL}/models/${GEMINI_EMBED_MODEL}:batchEmbedContents?key=${encodeURIComponent(apiKey)}`;
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        requests: texts.map((text) => ({
-          model: `models/${GEMINI_EMBED_MODEL}`,
-          content: { parts: [{ text }] },
-        })),
-      }),
-    });
+    const url = `${GEMINI_BASE_URL}/models/${GEMINI_EMBED_MODEL}:batchEmbedContents`;
+    const response = await fetchLlmWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-goog-api-key': apiKey,
+        },
+        body: JSON.stringify({
+          requests: texts.map((text) => ({
+            model: `models/${GEMINI_EMBED_MODEL}`,
+            content: { parts: [{ text }] },
+          })),
+        }),
+      },
+      'Gemini',
+    );
 
     if (!response.ok) {
       await this.throwNormalizedError(response, 'Gemini embed error');

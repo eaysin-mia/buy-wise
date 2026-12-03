@@ -1,5 +1,79 @@
-import type { ZodType } from 'zod';
-import { AiOutputInvalidError } from '../domain/ai.errors.js';
+import { z, type ZodType } from 'zod';
+import { AiOutputInvalidError, AiProviderError } from '../domain/ai.errors.js';
+
+export const DEFAULT_LLM_TIMEOUT_MS = 30_000;
+
+export async function fetchLlmWithTimeout(
+  url: string,
+  init: RequestInit,
+  providerLabel: string,
+  timeoutMs = DEFAULT_LLM_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (controller.signal.aborted) {
+      throw new AiProviderError(
+        `${providerLabel} request timed out after ${timeoutMs}ms`,
+        { retryable: true },
+      );
+    }
+    const detail = err instanceof Error ? err.message : 'Network error';
+    throw new AiProviderError(`${providerLabel} request failed: ${detail}`, {
+      retryable: true,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const GEMINI_UNSUPPORTED_SCHEMA_KEYS = new Set([
+  '$schema',
+  'additionalProperties',
+]);
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function stripUnsupportedGeminiSchemaKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripUnsupportedGeminiSchemaKeys);
+  }
+  if (isPlainRecord(value)) {
+    return cleanGeminiSchemaObject(value);
+  }
+  return value;
+}
+
+function cleanGeminiSchemaObject(
+  obj: Record<string, unknown>,
+): Record<string, unknown> {
+  const cleaned: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(obj)) {
+    if (!GEMINI_UNSUPPORTED_SCHEMA_KEYS.has(key)) {
+      cleaned[key] = stripUnsupportedGeminiSchemaKeys(entry);
+    }
+  }
+  return cleaned;
+}
+
+/**
+ * Converts a Zod schema into a Gemini-compatible `responseSchema` object by
+ * removing JSON Schema keywords (`$schema`, `additionalProperties`) that
+ * Gemini's `v1beta` `generationConfig` rejects.
+ */
+export function toGeminiResponseSchema(
+  schema: ZodType<unknown>,
+): Record<string, unknown> {
+  const jsonSchema = z.toJSONSchema(schema);
+  return cleanGeminiSchemaObject(jsonSchema);
+}
 
 export function stripMarkdownFences(raw: string): string {
   const trimmed = raw.trim();

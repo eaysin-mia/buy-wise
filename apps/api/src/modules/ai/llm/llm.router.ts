@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import {
+  AiOutputInvalidError,
   AiProviderError,
   AiProviderUnavailableError,
   AiRateLimitError,
@@ -61,7 +62,7 @@ export class LlmRouterService {
     }
 
     if (this.fallback.isConfigured()) {
-      return this.fallback.generate(args);
+      return this.withRetry(() => this.fallback.generate(args));
     }
 
     throw new AiProviderUnavailableError('No LLM provider is configured');
@@ -106,11 +107,12 @@ export class LlmRouterService {
 
   private isRetryable(error: unknown): boolean {
     if (error instanceof AiRateLimitError) return true;
+    if (error instanceof AiOutputInvalidError) return true;
     if (error instanceof AiProviderError) return error.retryable;
     return false;
   }
 
   private shouldFallback(error: unknown): boolean {
-    return this.isRetryable(error);
+    return this.isRetryable(error) || error instanceof AiProviderError;
   }
 }
