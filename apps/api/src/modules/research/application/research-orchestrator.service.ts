@@ -58,6 +58,15 @@ import { ResearchReportRepository } from '../repositories/research-report/resear
 import { ResearchSessionRepository } from '../repositories/research-session/research-session.repository.js';
 
 const FAST_PATH_LEASE_MS = 60_000;
+const NOISY_DISCOVERY_DOMAINS = [
+  'youtube.com',
+  'linkedin.com',
+  'facebook.com',
+  'instagram.com',
+  'tiktok.com',
+  'pinterest.com',
+  'note.com',
+];
 
 interface StageExecutionResult {
   readonly skipped?: boolean;
@@ -212,8 +221,14 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     }
 
     if (ctx.products.length > 0 && ctx.listings.length === 0) {
-      await this.collectListings(ctx);
-      await this.collectPriceSummaries(ctx);
+      const listingsRes = await this.collectListings(ctx);
+      const pricesRes = await this.collectPriceSummaries(ctx);
+      this.markStageFromResult(ctx, 'IDENTIFY_PRODUCT', {
+        skipped: false,
+        counts: { products: ctx.products.length },
+      });
+      this.markStageFromResult(ctx, 'FIND_SELLERS', listingsRes);
+      this.markStageFromResult(ctx, 'COLLECT_PRICES', pricesRes);
     }
 
     const reviewExcerpts = this.buildReviewExcerpts(ctx.evidenceById);
@@ -558,32 +573,39 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     }
 
     if (ctx.evidenceById.size === 0 && this.searchPort?.isConfigured()) {
-      const hasNamedProduct =
-        ctx.session.intent.productNames.length > 0 ||
-        ctx.session.productIds.length > 0 ||
-        ctx.session.intent.productIds.length > 0;
-      const subject = hasNamedProduct
-        ? (ctx.session.intent.productNames[0] ??
-          ctx.products[0]?.name ??
-          ctx.session.rawInput)
-        : ctx.session.rawInput;
-      const localQuery =
-        ctx.session.intent.country === 'BD'
-          ? hasNamedProduct
-            ? `${subject} price in Bangladesh official unofficial`
-            : `${subject} Bangladesh`
-          : hasNamedProduct
-            ? `${subject} price buy ${ctx.session.intent.country}`
-            : `${subject} ${ctx.session.intent.country}`;
+      const namedProducts =
+        ctx.session.intent.productNames.length > 0
+          ? ctx.session.intent.productNames.slice(0, 4)
+          : ctx.products.length > 0
+            ? ctx.products.slice(0, 4).map((p) => p.name)
+            : [];
+
+      const country = ctx.session.intent.country;
+      const queries =
+        namedProducts.length > 0
+          ? namedProducts.map((name) =>
+              country === 'BD'
+                ? `${name} price in Bangladesh`
+                : `${name} price buy ${country}`,
+            )
+          : [
+              country === 'BD'
+                ? `${ctx.session.rawInput} Bangladesh`
+                : `${ctx.session.rawInput} ${country}`,
+            ];
 
       await Promise.all([
-        this.collectLiveWebEvidence(ctx, {
-          query: localQuery,
-          limit: 6,
-        }),
+        ...queries.map((query) =>
+          this.collectLiveWebEvidence(ctx, {
+            query,
+            limit: 5,
+            excludeDomains: NOISY_DISCOVERY_DOMAINS,
+          }),
+        ),
         this.collectLiveWebEvidence(ctx, {
           query: ctx.session.rawInput,
           limit: 5,
+          excludeDomains: NOISY_DISCOVERY_DOMAINS,
         }),
       ]);
     }
@@ -633,12 +655,14 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       readonly query?: string;
       readonly limit?: number;
       readonly forcedClaimKind?: ClaimKind;
+      readonly excludeDomains?: string[];
     },
   ): Promise<void> {
     const recorded = await this.fetchAndRecordSearchEvidence({
       query: options?.query ?? ctx.session.rawInput,
       limit: options?.limit ?? 6,
       forcedClaimKind: options?.forcedClaimKind,
+      excludeDomains: options?.excludeDomains,
       ingestRetailers: !options?.forcedClaimKind,
       country: ctx.session.intent.country,
       currency: ctx.currency,
@@ -658,10 +682,25 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     }
   }
 
+  private markStageFromResult(
+    ctx: ResearchPipelineContext,
+    key: ResearchStage,
+    result: StageExecutionResult,
+  ): void {
+    const stage = ctx.stages.find((s) => s.key === key);
+    if (!stage) return;
+    stage.status = result.skipped ? 'SKIPPED' : 'DONE';
+    stage.finishedAt = new Date().toISOString();
+    if (result.counts) {
+      stage.counts = result.counts;
+    }
+  }
+
   private async fetchAndRecordSearchEvidence(options: {
     readonly query: string;
     readonly limit: number;
     readonly forcedClaimKind?: ClaimKind;
+    readonly excludeDomains?: string[];
     readonly ingestRetailers: boolean;
     readonly country?: string;
     readonly currency?: string;
@@ -674,6 +713,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     try {
       const results = await this.searchPort.search(options.query, {
         limit: options.limit,
+        excludeDomains: options.excludeDomains,
       });
       const nowIso = new Date().toISOString();
 
@@ -685,12 +725,6 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         } catch {
           continue;
         }
-
-        const reachable = await this.isUrlReachable(
-          item.url,
-          parsedUrl.hostname,
-        );
-        if (!reachable) continue;
 
         const source = this.sourcesService.ensureDiscoveredSource
           ? await this.sourcesService.ensureDiscoveredSource({
@@ -708,17 +742,23 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
           options.currency &&
           (source.type === 'RETAILER' || source.type === 'OFFICIAL_RETAILER')
         ) {
-          try {
-            const ingested = await this.ingestUrlUseCase.ingestUrl({
-              url: item.url,
-              country: options.country,
-              currency: options.currency,
-            });
-            if (ingested.decision?.productId && options.onProductIngested) {
-              await options.onProductIngested(ingested.decision.productId);
+          const reachable = await this.isUrlReachable(
+            item.url,
+            parsedUrl.hostname,
+          );
+          if (reachable) {
+            try {
+              const ingested = await this.ingestUrlUseCase.ingestUrl({
+                url: item.url,
+                country: options.country,
+                currency: options.currency,
+              });
+              if (ingested.decision?.productId && options.onProductIngested) {
+                await options.onProductIngested(ingested.decision.productId);
+              }
+            } catch {
+              // Non-fatal: web pages without structured pricing fall back to snippet evidence below
             }
-          } catch {
-            // Non-fatal: web pages without structured pricing fall back to snippet evidence below
           }
         }
 

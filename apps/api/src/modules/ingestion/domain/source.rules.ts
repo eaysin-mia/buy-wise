@@ -78,6 +78,10 @@ export function classifyDiscoveredSource(hostname: string): {
     type = 'PRICE_AGGREGATOR';
   } else if (
     domain.endsWith('.com.bd') ||
+    domain === 'ryans.com' ||
+    domain.endsWith('.ryans.com') ||
+    domain === 'gadgetandgear.com' ||
+    domain.endsWith('.gadgetandgear.com') ||
     domain.includes('shop') ||
     domain.includes('store') ||
     domain.includes('gadgets') ||

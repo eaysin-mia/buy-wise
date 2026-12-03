@@ -1,11 +1,17 @@
 "use client"
 
+import type { ComponentProps } from "react"
 import type { NoticeCode, ReportNoticeDto } from "@buywise/dtos/research"
 import {
   Alert,
   AlertDescription,
   AlertTitle,
 } from "@workspace/ui/components/alert"
+import {
+  Marker,
+  MarkerContent,
+  MarkerIcon,
+} from "@workspace/ui/components/marker"
 import {
   AlertTriangleIcon,
   ClockIcon,
@@ -28,9 +34,9 @@ const NOTICE_META: Record<
     icon: ClockIcon,
   },
   NO_LOCAL_LISTINGS: {
-    title: "No active local listings",
+    title: "Local stock unverified",
     fallbackMessage:
-      "No active local seller listings were found for this query.",
+      "Live local store stock wasn't verified automatically—check local retailers directly or paste a store URL to track it.",
     icon: InfoIcon,
   },
   HARD_CONSTRAINT_UNVERIFIED: {
@@ -101,6 +107,27 @@ const NOTICE_META: Record<
   },
 }
 
+type AlertVariant = NonNullable<ComponentProps<typeof Alert>["variant"]>
+
+const NOTICE_VARIANT: Partial<Record<NoticeCode, AlertVariant>> = {
+  PRICE_RISE: "warning",
+  STALE_DATA: "warning",
+  HARD_CONSTRAINT_UNVERIFIED: "warning",
+  LISTING_NEEDS_REVIEW: "warning",
+  VARIANT_UNCLEAR: "warning",
+  NO_LOCAL_LISTINGS: "info",
+  THIN_EVIDENCE: "info",
+  OUT_OF_SCOPE: "info",
+  CANNOT_PREDICT: "info",
+  CANNOT_VERIFY: "info",
+}
+
+const COMPACT_NOTICE_CODES = new Set<NoticeCode>([
+  "PRICES_UNDATED",
+  "SOURCE_PARTIAL",
+  "SOURCE_SKIPPED",
+])
+
 export interface NoticeBarProps {
   readonly notices: readonly ReportNoticeDto[]
 }
@@ -110,19 +137,39 @@ export function NoticeBar({ notices }: NoticeBarProps) {
     return null
   }
 
+  const alertNotices = notices.filter((n) => !COMPACT_NOTICE_CODES.has(n.code))
+  const compactNotices = notices.filter((n) => COMPACT_NOTICE_CODES.has(n.code))
+
   return (
     <div className="flex flex-col gap-2">
-      {notices.map((notice) => {
+      {alertNotices.map((notice) => {
         const meta = NOTICE_META[notice.code]
         const Icon = meta.icon
         return (
-          <Alert key={notice.code} variant="default">
+          <Alert
+            key={notice.code}
+            variant={NOTICE_VARIANT[notice.code] ?? "default"}
+          >
             <Icon aria-hidden="true" />
             <AlertTitle>{meta.title}</AlertTitle>
             <AlertDescription>
               {notice.message ?? meta.fallbackMessage}
             </AlertDescription>
           </Alert>
+        )
+      })}
+      {compactNotices.map((notice) => {
+        const meta = NOTICE_META[notice.code]
+        const Icon = meta.icon
+        return (
+          <Marker key={notice.code}>
+            <MarkerIcon>
+              <Icon aria-hidden="true" />
+            </MarkerIcon>
+            <MarkerContent>
+              {notice.message ?? meta.fallbackMessage}
+            </MarkerContent>
+          </Marker>
         )
       })}
     </div>

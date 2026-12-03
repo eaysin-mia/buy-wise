@@ -1,3 +1,4 @@
+import type { ComponentProps } from "react"
 import type { ReportVerdict } from "@buywise/dtos/research"
 import {
   Alert,
@@ -13,6 +14,8 @@ import {
 
 import { MESSAGES } from "@/constants/messages"
 
+type AlertVariant = NonNullable<ComponentProps<typeof Alert>["variant"]>
+
 const VERDICT_DESCRIPTION: Record<ReportVerdict, string> = {
   BUY_NOW:
     "Verified pricing and evidence support buying now; check trade-offs below.",
@@ -25,19 +28,25 @@ const VERDICT_DESCRIPTION: Record<ReportVerdict, string> = {
     "Not enough verified evidence or pricing history yet for a strong call.",
 }
 
+const VERDICT_VARIANT: Record<ReportVerdict, AlertVariant> = {
+  BUY_NOW: "success",
+  WAIT: "warning",
+  DEPENDS: "info",
+  CONSIDER_ALTERNATIVES: "info",
+  INSUFFICIENT_DATA: "default",
+}
+
 function VerdictIcon({ verdict }: { readonly verdict: ReportVerdict }) {
   switch (verdict) {
     case "BUY_NOW":
-      return <CheckCircle2Icon className="text-positive" aria-hidden="true" />
+      return <CheckCircle2Icon aria-hidden="true" />
     case "WAIT":
-      return <ClockIcon className="text-warning" aria-hidden="true" />
+      return <ClockIcon aria-hidden="true" />
     case "DEPENDS":
     case "CONSIDER_ALTERNATIVES":
-      return <SplitIcon className="text-info" aria-hidden="true" />
+      return <SplitIcon aria-hidden="true" />
     case "INSUFFICIENT_DATA":
-      return (
-        <HelpCircleIcon className="text-muted-foreground" aria-hidden="true" />
-      )
+      return <HelpCircleIcon aria-hidden="true" />
   }
 }
 
@@ -53,11 +62,12 @@ export function VerdictBanner({
   className,
 }: VerdictBannerProps) {
   return (
-    <Alert className={className}>
+    <Alert variant={VERDICT_VARIANT[verdict]} className={className}>
       <VerdictIcon verdict={verdict} />
       <AlertTitle>{MESSAGES.verdict[verdict]}</AlertTitle>
       <AlertDescription>
-        {verdict === "DEPENDS" && conditionText
+        {(verdict === "DEPENDS" || verdict === "CONSIDER_ALTERNATIVES") &&
+          conditionText
           ? conditionText
           : VERDICT_DESCRIPTION[verdict]}
       </AlertDescription>
