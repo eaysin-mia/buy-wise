@@ -229,6 +229,30 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       });
       this.markStageFromResult(ctx, 'FIND_SELLERS', listingsRes);
       this.markStageFromResult(ctx, 'COLLECT_PRICES', pricesRes);
+    } else if (ctx.evidenceById.size > 0) {
+      const allWebEvidence = [...ctx.evidenceById.values()];
+      const webRetailerCount = allWebEvidence.filter(
+        (ev) =>
+          ev.sourceType === 'RETAILER' ||
+          ev.sourceType === 'OFFICIAL_RETAILER' ||
+          ev.sourceType === 'PRICE_AGGREGATOR' ||
+          ev.sourceType === 'MARKETPLACE',
+      ).length;
+      const webPriceCount = allWebEvidence.filter(
+        (ev) => ev.subject === 'PRICE',
+      ).length;
+      if (webRetailerCount > 0) {
+        this.markStageFromResult(ctx, 'FIND_SELLERS', {
+          skipped: false,
+          counts: { listings: webRetailerCount },
+        });
+      }
+      if (webPriceCount > 0) {
+        this.markStageFromResult(ctx, 'COLLECT_PRICES', {
+          skipped: false,
+          counts: { summaries: webPriceCount },
+        });
+      }
     }
 
     const reviewExcerpts = this.buildReviewExcerpts(ctx.evidenceById);

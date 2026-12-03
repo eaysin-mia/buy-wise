@@ -199,8 +199,9 @@ export function ResearchProgress({
       setOpen(false)
     }
   }, [isActive])
-  const doneCount = session.stages.filter((s) => s.status === "DONE").length
-  const totalCount = session.stages.length
+  const visibleStages = session.stages.filter((s) => s.status !== "SKIPPED")
+  const doneCount = visibleStages.filter((s) => s.status === "DONE").length
+  const totalCount = visibleStages.length
 
   const summaryLabel = isActive
     ? `Researching verified sources (${doneCount}/${totalCount})`
@@ -238,7 +239,7 @@ export function ResearchProgress({
         </div>
         <TraceCollapsibleContent className="pt-2 pl-2">
           <div className="flex flex-col gap-2">
-            {session.stages.map((stage) => (
+            {visibleStages.map((stage) => (
               <TraceLine key={stage.key} status={toTraceStatus(stage.status)}>
                 <TraceIcon>
                   <StageStatusIcon status={stage.status} />
