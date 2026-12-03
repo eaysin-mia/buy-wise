@@ -45,6 +45,7 @@ import {
   extractUrlHostname,
   GUEST_QUOTA_WINDOW_MS,
   REGISTERED_QUOTA_WINDOW_MS,
+  REPORT_STALE_WINDOW_MS,
   RESEARCH_STALE_TIMEOUT_MS,
 } from '../domain/research.rules.js';
 import { ResearchMessageRepository } from '../repositories/research-message/research-message.repository.js';
@@ -193,7 +194,7 @@ export class ResearchService {
         fit: [],
         priceSnapshot: [],
         dataSnapshotAt: now,
-        staleAfter: now,
+        staleAfter: new Date(nowMs + REPORT_STALE_WINDOW_MS),
         modelInfo: parsed.modelInfo,
       });
       return {

@@ -200,6 +200,10 @@ export function ResearchProgress({
     }
   }, [isActive])
   const visibleStages = session.stages.filter((s) => s.status !== "SKIPPED")
+  const hasAnyStartedStage = visibleStages.some((s) => s.status !== "PENDING")
+  if (!isActive && !hasAnyStartedStage) {
+    return null
+  }
   const doneCount = visibleStages.filter((s) => s.status === "DONE").length
   const totalCount = visibleStages.length
 

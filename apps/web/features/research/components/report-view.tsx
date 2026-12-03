@@ -87,7 +87,19 @@ export function ReportView({
 
   const versionMismatch = !isReportVersionCurrent(report)
   const dataStale = isReportDataStale(report)
+  const isOutOfScope = report.notices.some((n) => n.code === "OUT_OF_SCOPE")
+  const hasStaleNotice = report.notices.some((n) => n.code === "STALE_DATA")
   const verdictBlock = report.blocks.find((b) => b.type === "verdict")
+
+  if (isOutOfScope) {
+    return (
+      <div className="flex flex-col gap-4">
+        <NoticeBar
+          notices={report.notices.filter((n) => n.code === "OUT_OF_SCOPE")}
+        />
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -162,7 +174,7 @@ export function ReportView({
         </Alert>
       ) : null}
 
-      {versionMismatch || dataStale ? (
+      {versionMismatch || (dataStale && !hasStaleNotice) ? (
         <Alert>
           <AlertTriangleIcon aria-hidden="true" />
           <AlertTitle>Report notice</AlertTitle>
