@@ -422,4 +422,139 @@ describe('ResearchService', () => {
       new Date(fixedNow),
     );
   });
+
+  it('completes meta-help queries immediately with META_HELP notice and skips orchestrator', async () => {
+    const completedSession = makeSession({
+      inputType: 'NATURAL_LANGUAGE',
+      rawInput: 'How does BuyWise work?',
+      status: 'COMPLETED',
+    });
+    const createWithIdempotency = vi.fn(async () => ({
+      session: completedSession,
+      replayed: false,
+    }));
+    const capturedNoticeCodes: string[] = [];
+    const upsertBySessionId = vi.fn(
+      async (input: { notices: readonly { code: string }[] }) => {
+        capturedNoticeCodes.push(...input.notices.map((n) => n.code));
+        return {} as never;
+      },
+    );
+    const enqueueAndTrigger = vi.fn(async () => ({}) as never);
+    const realAi = new AiService({} as never, {} as never);
+
+    const service = await buildService({
+      sessions: {
+        findActiveIdempotencyMatch: vi.fn(async () => null),
+        countQuotaChargesSince: vi.fn(async () => 0),
+        createWithIdempotency,
+      },
+      reports: { upsertBySessionId },
+      ai: {
+        parseQuery: vi.fn(async () => ({
+          data: {
+            categoryText: null,
+            brandNames: [],
+            productNames: [],
+            country: 'BD',
+            usage: [],
+            requirements: [],
+            priorities: [],
+            parseConfidence: 0.9,
+            isMetaHelp: true,
+          },
+          modelInfo: completedSession.intent.parsedBy,
+        })),
+        assertWithinQuota: realAi.assertWithinQuota.bind(realAi),
+      },
+      orchestrator: { enqueueAndTrigger },
+    });
+
+    const created = await service.createResearch(
+      makeAuthSession('user-1', false),
+      'idem-meta',
+      {
+        rawInput: 'How does BuyWise work?',
+        inputType: 'NATURAL_LANGUAGE',
+        mode: 'PRODUCT',
+        country: 'BD',
+        currency: 'BDT',
+      },
+    );
+
+    expect(created.status).toBe('COMPLETED');
+    expect(enqueueAndTrigger).not.toHaveBeenCalled();
+    expect(upsertBySessionId).toHaveBeenCalledTimes(1);
+    expect(capturedNoticeCodes).toContain('META_HELP');
+  });
+
+  it('streams grounded follow-up deltas and persists user/assistant messages', async () => {
+    const session = makeSession({ status: 'COMPLETED' });
+    const report: ResearchReportDto = {
+      id: 'rep-1',
+      sessionId: session.id,
+      userId: session.userId,
+      schemaVersion: 2,
+      verdict: 'BUY_NOW',
+      blocks: [],
+      fit: [],
+      notices: [],
+      priceSnapshot: [],
+      sources: [],
+      dataSnapshotAt: '2026-12-01T10:00:00.000Z',
+      modelInfo: session.intent.parsedBy,
+      staleAfter: '2026-12-02T00:00:00.000Z',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      updatedAt: '2026-12-01T10:00:00.000Z',
+    };
+    const createMessage = vi.fn(
+      async (input: {
+        sessionId: string;
+        userId: string;
+        role: 'USER' | 'ASSISTANT';
+        content: string;
+        evidenceIds: string[];
+      }) => ({
+        id: input.role === 'USER' ? 'msg-u' : 'msg-a',
+        sessionId: input.sessionId,
+        userId: input.userId,
+        role: input.role,
+        content: input.content,
+        evidenceIds: input.evidenceIds,
+        createdAt: '2026-12-01T10:01:00.000Z',
+      }),
+    );
+
+    const service = await buildService({
+      sessions: { findById: vi.fn(async () => session) },
+      reports: { findBySessionId: vi.fn(async () => report) },
+      messages: {
+        listBySession: vi.fn(async () => ({ items: [], nextCursor: null })),
+        create: createMessage,
+      },
+      evidence: { findEvidenceByIds: vi.fn(async () => []) },
+      ai: {
+        async *streamFollowUpAnswer() {
+          yield 'Battery ';
+          yield 'lasts 30h.';
+        },
+      },
+    });
+
+    const deltas: string[] = [];
+    const controller = new AbortController();
+    const result = await service.streamFollowUpMessage({
+      authSession: makeAuthSession('user-1'),
+      sessionId: session.id,
+      dto: { content: 'How is battery life?' },
+      signal: controller.signal,
+      onDelta: (delta) => {
+        deltas.push(delta);
+      },
+    });
+
+    expect(deltas).toEqual(['Battery ', 'lasts 30h.']);
+    expect(result?.answer).toBe('Battery lasts 30h.');
+    expect(createMessage).toHaveBeenCalledTimes(2);
+  });
 });

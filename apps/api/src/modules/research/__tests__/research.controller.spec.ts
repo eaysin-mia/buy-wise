@@ -23,6 +23,7 @@ describe('ResearchController (HTTP pipeline)', () => {
     regenerateReport: vi.fn(),
     listMessages: vi.fn(),
     postFollowUpMessage: vi.fn(),
+    streamFollowUpMessage: vi.fn(),
     shareSession: vi.fn(),
     unshareSession: vi.fn(),
     deleteSession: vi.fn(),
@@ -189,6 +190,28 @@ describe('ResearchController (HTTP pipeline)', () => {
       .set('x-test-user-id', 'user-1')
       .send({ content: 'How is battery life?' });
     expect(msg.status).toBe(201);
+
+    mockService.streamFollowUpMessage.mockImplementationOnce(
+      async (params: { onDelta: (text: string) => void }) => {
+        params.onDelta('Hello ');
+        params.onDelta('world');
+        return {
+          userMessage: { id: 'm1' },
+          assistantMessage: { id: 'm2' },
+          answer: 'Hello world',
+          evidenceIds: [],
+          claims: [],
+        };
+      },
+    );
+    const streamRes = await request(app.getHttpServer())
+      .post('/v1/research/65f1a2b3c4d5e6f7a8b9c001/messages/stream')
+      .set('x-test-user-id', 'user-1')
+      .send({ content: 'How is battery life?' });
+    expect(streamRes.status).toBe(200);
+    expect(streamRes.headers['content-type']).toContain('text/event-stream');
+    expect(streamRes.text).toContain('"type":"delta","text":"Hello "');
+    expect(streamRes.text).toContain('"type":"done"');
 
     mockService.deleteSession.mockResolvedValueOnce(undefined);
     const del = await request(app.getHttpServer())

@@ -56,6 +56,7 @@ export const QueryIntentSchema = z.object({
   priorities: z.array(ParsedPrioritySchema).max(20).default([]),
   parseConfidence: z.number().min(0).max(1),
   isOutOfScope: z.boolean().optional(),
+  isMetaHelp: z.boolean().optional(),
   clarifications: z.array(SuggestedClarificationSchema).max(3).optional(),
 })
 

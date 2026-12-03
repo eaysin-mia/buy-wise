@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { CursorPaginationQueryDto } from '@buywise/dtos';
+import type { ModelInfoDto } from '@buywise/dtos/ai';
 import type { AuthSessionDto } from '@buywise/dtos/auth';
 import type { EvidenceDto, EvidenceRecordDto } from '@buywise/dtos/evidence';
 import type { PublicListingItemDto } from '@buywise/dtos/listings';
@@ -115,9 +116,14 @@ export class ResearchService {
 
     const explicitRequirements = dto.requirements ?? [];
     const attachedProductIds = dto.productIds ?? [];
+    const isMetaHelp =
+      Boolean(parsed.data.isMetaHelp) && attachedProductIds.length === 0;
     const isOutOfScope =
-      Boolean(parsed.data.isOutOfScope) && attachedProductIds.length === 0;
-    const clarifications = isOutOfScope
+      !isMetaHelp &&
+      Boolean(parsed.data.isOutOfScope) &&
+      attachedProductIds.length === 0;
+    const skipPipeline = isMetaHelp || isOutOfScope;
+    const clarifications = skipPipeline
       ? []
       : buildClarificationsForQuery({
           inputType: dto.inputType,
@@ -128,7 +134,7 @@ export class ResearchService {
         });
 
     const needsClarification = clarifications.length > 0;
-    if (!needsClarification && !isOutOfScope) {
+    if (!needsClarification && !skipPipeline) {
       await this.assertWithinQuota(actor, nowMs);
     }
 
@@ -162,7 +168,7 @@ export class ResearchService {
         inputType: dto.inputType,
         rawInput: dto.rawInput,
         intent,
-        status: isOutOfScope
+        status: skipPipeline
           ? 'COMPLETED'
           : needsClarification
             ? 'NEEDS_CLARIFICATION'
@@ -170,12 +176,73 @@ export class ResearchService {
         ...(needsClarification ? { clarifications } : {}),
         stages: createInitialStages(),
         productIds: attachedProductIds,
-        ...(needsClarification || isOutOfScope
+        ...(needsClarification || skipPipeline
           ? {}
           : { quotaChargedAt: new Date(nowMs) }),
       },
       nowMs,
     );
+
+    if (isMetaHelp) {
+      const now = new Date(nowMs);
+      const metaHelpNotice = {
+        code: 'META_HELP' as const,
+        message:
+          'BuyWise is an evidence-grounded shopping research assistant. Ask about any product, price in Bangladesh, side-by-side comparison, or budget recommendation.',
+      };
+      const report = await this.reports.upsertBySessionId({
+        sessionId: session.id,
+        userId: actor.userId,
+        schemaVersion: 2,
+        verdict: 'DEPENDS',
+        notices: [metaHelpNotice],
+        blocks: [
+          { type: 'notice', ...metaHelpNotice },
+          {
+            type: 'summary',
+            title: 'How BuyWise Works',
+            claims: [
+              {
+                text: '1. Understands your query (product name, comparison, or budget/requirements in English, Bangla, or Banglish) and asks 1–3 quick clarifications only when needed.',
+                support: 'SUPPORTED',
+                claimKind: 'SYSTEM_OBSERVATION',
+                evidenceIds: [],
+              },
+              {
+                text: '2. Searches trusted Bangladeshi retailers (Star Tech, Ryans, TechLand BD, Pickaboo, Gadget & Gear, etc.), independent reviews, and community feedback.',
+                support: 'SUPPORTED',
+                claimKind: 'SYSTEM_OBSERVATION',
+                evidenceIds: [],
+              },
+              {
+                text: '3. Synthesizes an evidence-cited buying report where every price and claim links back to verified sources—then lets you ask follow-up questions.',
+                support: 'SUPPORTED',
+                claimKind: 'SYSTEM_OBSERVATION',
+                evidenceIds: [],
+              },
+            ],
+          },
+          {
+            type: 'followups',
+            suggestions: [
+              'Compare Logitech MX Master 3S vs Keychron M6',
+              'Best 27-inch 1440p monitor for coding and design',
+              '30000 takar moddhe valo phone suggest koro',
+            ],
+          },
+        ],
+        fit: [],
+        priceSnapshot: [],
+        dataSnapshotAt: now,
+        staleAfter: new Date(nowMs + REPORT_STALE_WINDOW_MS),
+        modelInfo: parsed.modelInfo,
+      });
+      return {
+        id: session.id,
+        status: 'COMPLETED',
+        report,
+      };
+    }
 
     if (isOutOfScope) {
       const now = new Date(nowMs);
@@ -486,6 +553,82 @@ export class ResearchService {
       answer: aiReply.data.answer,
       evidenceIds: aiReply.data.evidenceIds,
       claims: aiReply.data.claims,
+    };
+  }
+
+  async streamFollowUpMessage(params: {
+    authSession: AuthSessionDto | null;
+    sessionId: string;
+    dto: CreateResearchMessageDto;
+    signal: AbortSignal;
+    onDelta: (text: string) => void;
+  }): Promise<PostResearchMessageResponseDto | null> {
+    const actor = this.requireActor(params.authSession);
+    const owned = await this.getOwnedSession(actor.userId, params.sessionId);
+    const context = await this.collectFollowUpContext(owned, params.dto);
+
+    let fullText = '';
+    for await (const delta of this.ai.streamFollowUpAnswer(
+      params.dto.content,
+      context.evidenceRecords,
+      context.verifiedNumbers,
+      params.signal,
+    )) {
+      if (params.signal.aborted) {
+        return null;
+      }
+      fullText += delta;
+      params.onDelta(delta);
+    }
+
+    if (params.signal.aborted || !fullText.trim()) {
+      return null;
+    }
+
+    const answer = fullText.trim().slice(0, 4000);
+    const evidenceIds = context.evidenceRecords
+      .filter((ev) => {
+        if (answer.includes(ev.id)) return true;
+        if (!ev.url) return false;
+        try {
+          const host = new URL(ev.url).hostname.replace(/^www\./, '');
+          return answer.toLowerCase().includes(host.toLowerCase());
+        } catch {
+          return false;
+        }
+      })
+      .map((ev) => ev.id)
+      .slice(0, 20);
+
+    const modelInfo: ModelInfoDto = {
+      provider: 'streaming',
+      model: owned.intent.parsedBy.model,
+      promptVersion: 'follow-up-stream.v1',
+    };
+
+    const { userMessage, assistantMessage } =
+      await this.persistConversationTurn(
+        params.sessionId,
+        actor.userId,
+        params.dto.content,
+        answer,
+        evidenceIds,
+        modelInfo,
+      );
+
+    return {
+      userMessage,
+      assistantMessage,
+      answer,
+      evidenceIds,
+      claims: [
+        {
+          text: answer.slice(0, 500),
+          support: evidenceIds.length > 0 ? 'SUPPORTED' : 'PARTIAL',
+          claimKind: 'AI_DERIVED',
+          evidenceIds,
+        },
+      ],
     };
   }
 

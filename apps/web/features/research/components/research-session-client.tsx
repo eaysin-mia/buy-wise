@@ -36,7 +36,7 @@ import {
   useClarifyResearch,
   useDeleteResearch,
   useRegenerateResearch,
-  useResearchFollowUp,
+  useResearchFollowUpStream,
   useShareResearch,
   useSubmitResearchFeedback,
   useUnshareResearch,
@@ -82,7 +82,7 @@ export function ResearchSessionClient({
   const shareMutation = useShareResearch(sessionId)
   const unshareMutation = useUnshareResearch(sessionId)
   const deleteMutation = useDeleteResearch()
-  const followUpMutation = useResearchFollowUp(sessionId)
+  const followUpMutation = useResearchFollowUpStream(sessionId)
   const feedbackMutation = useSubmitResearchFeedback(sessionId)
 
   if (sessionQuery.isLoading) {
@@ -283,6 +283,7 @@ export function ResearchSessionClient({
                           <>
                             <ReportView
                               report={reportQuery.data}
+                              mode={session.mode}
                               isShared={session.isShared}
                               shareUrl={shareUrl}
                               feedback={session.feedback}
@@ -291,7 +292,9 @@ export function ResearchSessionClient({
                                 feedbackMutation.mutate({ productId, action })
                               }}
                               onFollowUp={(question) => {
-                                followUpMutation.mutate({ content: question })
+                                void followUpMutation.mutate({
+                                  content: question,
+                                })
                               }}
                               isFollowingUp={followUpMutation.isPending}
                             />
@@ -312,6 +315,9 @@ export function ResearchSessionClient({
                     sources={reportQuery.data?.sources ?? []}
                     isLoading={messagesQuery.isLoading}
                     isSending={followUpMutation.isPending}
+                    pendingUserContent={followUpMutation.pendingUserContent}
+                    streamingContent={followUpMutation.streamingContent}
+                    streamError={followUpMutation.error}
                     error={messagesQuery.error}
                   />
                 ) : null}
@@ -345,7 +351,7 @@ export function ResearchSessionClient({
                   if (!canLoadReport) {
                     return
                   }
-                  followUpMutation.mutate({
+                  await followUpMutation.mutate({
                     content: rawInput,
                     productIds,
                     variantIds,

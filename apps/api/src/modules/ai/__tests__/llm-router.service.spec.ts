@@ -467,4 +467,52 @@ describe('LlmRouterService', () => {
     expect(fallbackGenerate).toHaveBeenCalledTimes(1);
     warnSpy.mockRestore();
   });
+
+  it('streams text deltas and falls back on primary pre-chunk error with telemetry', async () => {
+    const warnSpy = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => {});
+
+    const primary = createMockPort('gemini', {
+      streamText() {
+        return {
+          [Symbol.asyncIterator]() {
+            return {
+              next() {
+                return Promise.reject(
+                  new AiProviderError('Upstream 403', { retryable: false }),
+                );
+              },
+            };
+          },
+        };
+      },
+    });
+    const fallback = createMockPort('openrouter', {
+      async *streamText() {
+        yield 'Hello ';
+        yield 'world!';
+      },
+    });
+
+    const router = new LlmRouterService(primary, fallback);
+    const chunks: string[] = [];
+    for await (const delta of router.streamText({
+      system: 'sys',
+      input: { q: 'hi' },
+      promptVersion: 'follow-up.v1',
+    })) {
+      chunks.push(delta);
+    }
+
+    expect(chunks.join('')).toBe('Hello world!');
+    expect(warnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'llm_primary_bypass',
+        provider: 'gemini',
+        fallbackUsed: true,
+      }),
+    );
+    warnSpy.mockRestore();
+  });
 });

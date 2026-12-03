@@ -53,6 +53,29 @@ describe('AiService.parseQuery', () => {
     expect(result.data.country).toBe('US');
   });
 
+  it('classifies system-help questions as isMetaHelp and off-topic prompts as isOutOfScope in deterministic fallback', async () => {
+    const generate = vi
+      .fn()
+      .mockRejectedValue(new AiRateLimitError('Rate limited'));
+    const service = await makeAiService(generate);
+
+    const helpResult = await service.parseQuery({
+      rawInput: 'How does this system work?',
+      country: 'BD',
+      currency: 'BDT',
+    });
+    expect(helpResult.data.isMetaHelp).toBe(true);
+    expect(helpResult.data.isOutOfScope).toBeFalsy();
+
+    const poemResult = await service.parseQuery({
+      rawInput: 'Write a poem about cats',
+      country: 'BD',
+      currency: 'BDT',
+    });
+    expect(poemResult.data.isOutOfScope).toBe(true);
+    expect(poemResult.data.isMetaHelp).toBeFalsy();
+  });
+
   it('fills input.currency when LLM omits budget.currency for a numeric budget', async () => {
     const generate = vi.fn().mockResolvedValueOnce({
       modelInfo: {

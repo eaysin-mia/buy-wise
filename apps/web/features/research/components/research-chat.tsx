@@ -24,6 +24,9 @@ export interface ResearchChatProps {
   readonly sources?: readonly ReportSourceCitationDto[]
   readonly isLoading?: boolean
   readonly isSending?: boolean
+  readonly pendingUserContent?: string | null
+  readonly streamingContent?: string
+  readonly streamError?: Error | null
   readonly error?: unknown
 }
 
@@ -32,6 +35,9 @@ export function ResearchChat({
   sources = [],
   isLoading = false,
   isSending = false,
+  pendingUserContent = null,
+  streamingContent = "",
+  streamError = null,
   error,
 }: ResearchChatProps) {
   const evidenceById = new Map(
@@ -51,7 +57,12 @@ export function ResearchChat({
     )
   }
 
-  if (messages.length === 0 && !isSending) {
+  if (
+    messages.length === 0 &&
+    !isSending &&
+    !pendingUserContent &&
+    !streamError
+  ) {
     return null
   }
 
@@ -95,16 +106,32 @@ export function ResearchChat({
           </MessageScrollerItem>
         )
       })}
-      {isSending ? (
-        <Message align="start">
-          <MessageContent>
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Spinner />
-              <span>Checking verified session evidence...</span>
-            </div>
+      {pendingUserContent ? (
+        <Message align="end">
+          <MessageContent className="items-end gap-2">
+            <Bubble variant="muted" align="end">
+              <BubbleContent>
+                <p className="whitespace-pre-line">{pendingUserContent}</p>
+              </BubbleContent>
+            </Bubble>
           </MessageContent>
         </Message>
       ) : null}
+      {isSending ? (
+        <Message align="start">
+          <MessageContent className="gap-3">
+            {streamingContent ? (
+              <MarkdownContent content={streamingContent} />
+            ) : (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Spinner />
+                <span>Checking verified session evidence...</span>
+              </div>
+            )}
+          </MessageContent>
+        </Message>
+      ) : null}
+      {streamError ? <ErrorState error={streamError} /> : null}
     </div>
   )
 }

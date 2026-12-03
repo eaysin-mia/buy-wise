@@ -12,6 +12,7 @@ import {
   LLM_FALLBACK_PORT,
   LLM_PRIMARY_PORT,
   type LlmPort,
+  type StreamTextArgs,
 } from './llm.port.js';
 
 export type SleepFn = (ms: number) => Promise<void>;
@@ -66,6 +67,53 @@ export class LlmRouterService {
     }
 
     throw new AiProviderUnavailableError('No LLM provider is configured');
+  }
+
+  async *streamText(args: StreamTextArgs): AsyncGenerator<string> {
+    if (this.primary.isConfigured() && this.primary.streamText) {
+      const startedAt = Date.now();
+      let emittedChunk = false;
+      try {
+        for await (const delta of this.primary.streamText(args)) {
+          emittedChunk = true;
+          yield delta;
+        }
+        return;
+      } catch (error) {
+        if (
+          emittedChunk ||
+          !this.shouldFallback(error) ||
+          !this.fallback.isConfigured() ||
+          !this.fallback.streamText
+        ) {
+          throw error;
+        }
+        this.logger.warn({
+          event: 'llm_primary_bypass',
+          provider: this.primary.name,
+          reason: error instanceof Error ? error.message : String(error),
+          latencyMs: Date.now() - startedAt,
+          fallbackUsed: true,
+        });
+      }
+    } else if (this.fallback.isConfigured() && this.fallback.streamText) {
+      this.logger.warn({
+        event: 'llm_primary_bypass',
+        provider: this.primary.name,
+        reason: 'Primary provider not configured for streaming',
+        latencyMs: 0,
+        fallbackUsed: true,
+      });
+    }
+
+    if (this.fallback.isConfigured() && this.fallback.streamText) {
+      yield* this.fallback.streamText(args);
+      return;
+    }
+
+    throw new AiProviderUnavailableError(
+      'No streaming LLM provider is configured',
+    );
   }
 
   async embed(texts: string[]): Promise<number[][]> {

@@ -74,6 +74,30 @@ export const ORDERED_RESEARCH_STAGES: readonly ResearchStage[] = [
   'BUILD_REPORT',
 ];
 
+export interface PipelineModeConfig {
+  readonly runReviews: boolean;
+  readonly runCommunity: boolean;
+  readonly runAlternatives: boolean;
+}
+
+const PIPELINE_MODES: Readonly<Record<string, PipelineModeConfig>> = {
+  QUICK: {
+    runReviews: false,
+    runCommunity: false,
+    runAlternatives: false,
+  },
+};
+
+const DEFAULT_PIPELINE_MODE_CONFIG: PipelineModeConfig = {
+  runReviews: true,
+  runCommunity: true,
+  runAlternatives: true,
+};
+
+export function getPipelineModeConfig(mode: string): PipelineModeConfig {
+  return PIPELINE_MODES[mode] ?? DEFAULT_PIPELINE_MODE_CONFIG;
+}
+
 export function createInitialStages(): ResearchStageStateDto[] {
   return ORDERED_RESEARCH_STAGES.map((key) => ({
     key,

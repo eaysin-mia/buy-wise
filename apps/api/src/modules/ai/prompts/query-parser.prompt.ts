@@ -12,10 +12,12 @@ Return strictly valid JSON matching QueryIntentSchema:
   "priorities": [{ "attribute": string, "level": "LOW" | "MEDIUM" | "HIGH" }],
   "parseConfidence": number (between 0 and 1),
   "isOutOfScope": boolean,
+  "isMetaHelp": boolean,
   "clarifications": [{ "key": string, "question": string, "options": string[] }]
 }
 Rules:
-- Set "isOutOfScope": true ONLY when the query is clearly not about shopping, products, prices, sellers, warranties, or buying decisions (e.g. writing an essay, general coding homework). Set false for all shopping-related queries.
+- Set "isMetaHelp": true (and "isOutOfScope": false) ONLY when the user is asking how BuyWise / this system works, what it can do, or how to use it (e.g. "How does this system work?", "What can BuyWise do?").
+- Set "isOutOfScope": true ONLY when the query is clearly not about shopping, products, prices, sellers, warranties, buying decisions, or how BuyWise works (e.g. writing a poem, general coding homework). Set false for all shopping-related and meta-help queries.
 - Convert any monetary budget to integer minor units (e.g. $1000 -> 100000 in USD, BDT 50000 -> 5000000 in BDT).
 - If no budget is mentioned, set "budget": null (do NOT return an empty {} object). Whenever minMinor or maxMinor is present, "currency" MUST be a 3-letter ISO 4217 code (e.g. "BDT" or "USD").
 - Never invent constraints not implied by the input.

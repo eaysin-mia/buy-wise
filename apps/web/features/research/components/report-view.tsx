@@ -3,6 +3,7 @@
 import type {
   FeedbackAction,
   ResearchFeedbackDto,
+  ResearchMode,
   ResearchReportDto,
 } from "@buywise/dtos/research"
 import {
@@ -53,6 +54,7 @@ import {
 
 export interface ReportViewProps {
   readonly report: ResearchReportDto
+  readonly mode?: ResearchMode
   readonly isShared?: boolean
   readonly shareUrl?: string
   readonly onShare?: () => void
@@ -69,6 +71,7 @@ export interface ReportViewProps {
 
 export function ReportView({
   report,
+  mode,
   isShared = false,
   shareUrl,
   onShare,
@@ -88,6 +91,7 @@ export function ReportView({
   const versionMismatch = !isReportVersionCurrent(report)
   const dataStale = isReportDataStale(report)
   const isOutOfScope = report.notices.some((n) => n.code === "OUT_OF_SCOPE")
+  const isMetaHelp = report.notices.some((n) => n.code === "META_HELP")
   const hasStaleNotice = report.notices.some((n) => n.code === "STALE_DATA")
   const verdictBlock = report.blocks.find((b) => b.type === "verdict")
 
@@ -100,6 +104,96 @@ export function ReportView({
       </div>
     )
   }
+
+  if (isMetaHelp) {
+    const summaryBlocks = report.blocks.filter((b) => b.type === "summary")
+    const followupBlocks = report.blocks.filter((b) => b.type === "followups")
+
+    return (
+      <div className="flex flex-col gap-5">
+        <NoticeBar
+          notices={report.notices.filter((n) => n.code === "META_HELP")}
+        />
+        {summaryBlocks.map((block, idx) => (
+          <section
+            key={`meta-summary-${idx}`}
+            className="flex flex-col gap-2.5"
+          >
+            {block.title ? (
+              <h3 className="text-base font-semibold tracking-tight text-foreground">
+                {block.title}
+              </h3>
+            ) : null}
+            {block.body ? <MarkdownContent content={block.body} /> : null}
+            {block.claims.length > 0 ? (
+              <ul className="flex flex-col gap-1.5 border-l-2 border-border/70 pl-3.5 text-sm text-muted-foreground">
+                {block.claims.map((claim, cIdx) => (
+                  <li key={`meta-claim-${idx}-${cIdx}`}>{claim.text}</li>
+                ))}
+              </ul>
+            ) : null}
+          </section>
+        ))}
+        {followupBlocks.map((block, idx) =>
+          block.suggestions.length > 0 ? (
+            <section
+              key={`meta-followups-${idx}`}
+              className="flex flex-col gap-2"
+            >
+              <h3 className="text-sm font-semibold tracking-tight text-foreground">
+                Try asking
+              </h3>
+              {onFollowUp ? (
+                <div className="flex flex-wrap gap-2">
+                  {block.suggestions.map((suggestion, sIdx) => (
+                    <Button
+                      key={`meta-followup-${sIdx}`}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isFollowingUp}
+                      onClick={() => onFollowUp(suggestion)}
+                    >
+                      {suggestion}
+                    </Button>
+                  ))}
+                </div>
+              ) : (
+                <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
+                  {block.suggestions.map((suggestion, sIdx) => (
+                    <li key={`meta-followup-${sIdx}`}>• {suggestion}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null
+        )}
+      </div>
+    )
+  }
+
+  const getBlockPriority = (type: string): number => {
+    if (type === "followups") return 9
+    if (mode === "QUICK") {
+      if (type === "price") return 0
+      if (type === "specs") return 1
+      return 2
+    }
+    if (mode === "COMPARE") {
+      if (type === "specs") return 0
+      if (type === "pros_cons") return 1
+      if (type === "summary") return 2
+      return 3
+    }
+    return 0
+  }
+
+  const orderedBlocks =
+    mode === "QUICK" || mode === "COMPARE"
+      ? [...report.blocks].sort(
+          (a, b) => getBlockPriority(a.type) - getBlockPriority(b.type)
+        )
+      : report.blocks
 
   return (
     <div className="flex flex-col gap-6">
@@ -249,7 +343,7 @@ export function ReportView({
         </div>
       ) : null}
 
-      {report.blocks.map((block, blockIdx) => {
+      {orderedBlocks.map((block, blockIdx) => {
         if (
           block.type === "notice" ||
           block.type === "verdict" ||

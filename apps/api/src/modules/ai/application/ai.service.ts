@@ -38,7 +38,10 @@ import {
 } from '../domain/evidence-gate.rules.js';
 import { LlmRouterService } from '../llm/llm.router.js';
 import { ALTERNATIVE_ENGINE_SYSTEM_PROMPT } from '../prompts/alternative-engine.prompt.js';
-import { FOLLOW_UP_SYSTEM_PROMPT } from '../prompts/follow-up.prompt.js';
+import {
+  FOLLOW_UP_STREAM_SYSTEM_PROMPT,
+  FOLLOW_UP_SYSTEM_PROMPT,
+} from '../prompts/follow-up.prompt.js';
 import { QUERY_PARSER_SYSTEM_PROMPT } from '../prompts/query-parser.prompt.js';
 import { RESEARCH_SYNTHESIZER_SYSTEM_PROMPT } from '../prompts/research-synthesizer.prompt.js';
 import { REVIEW_ANALYZER_SYSTEM_PROMPT } from '../prompts/review-analyzer.prompt.js';
@@ -65,6 +68,7 @@ const RawQueryIntentSchema = QueryIntentSchema.extend({
   country: CountryCodeSchema.nullable().optional(),
   parseConfidence: z.number().min(0).max(1).nullable().optional(),
   isOutOfScope: z.boolean().nullable().optional(),
+  isMetaHelp: z.boolean().nullable().optional(),
   budget: z
     .object({
       minMinor: z.number().int().nonnegative().nullable().optional(),
@@ -168,6 +172,9 @@ export class AiService {
           }
         : undefined;
 
+    const isMetaHelp = Boolean(raw.isMetaHelp);
+    const isOutOfScope = !isMetaHelp && Boolean(raw.isOutOfScope);
+
     return {
       modelInfo,
       data: QueryIntentSchema.parse({
@@ -175,7 +182,8 @@ export class AiService {
         categoryText: raw.categoryText ?? null,
         country: raw.country ?? input.country,
         parseConfidence: raw.parseConfidence ?? 0.7,
-        ...(raw.isOutOfScope ? { isOutOfScope: true } : {}),
+        ...(isMetaHelp ? { isMetaHelp: true } : {}),
+        ...(isOutOfScope ? { isOutOfScope: true } : {}),
         ...(raw.clarifications ? { clarifications: raw.clarifications } : {}),
         budget: normalizedBudget,
       }),
@@ -269,6 +277,25 @@ export class AiService {
       modelInfo,
       data: applyFollowUpGate(raw, validIds, verifiedNumbers),
     };
+  }
+
+  async *streamFollowUpAnswer(
+    question: string,
+    sessionEvidence: EvidenceRecordDto[],
+    verifiedNumbers?: Record<string, string | number>,
+    signal?: AbortSignal,
+  ): AsyncGenerator<string> {
+    yield* this.llmRouter.streamText({
+      system: FOLLOW_UP_STREAM_SYSTEM_PROMPT,
+      input: {
+        question,
+        evidence: sessionEvidence,
+        ...(verifiedNumbers ? { verifiedNumbers } : {}),
+      },
+      promptVersion: 'follow-up-stream.v1',
+      temperature: 0.2,
+      signal,
+    });
   }
 
   async ensureProductEmbedding(

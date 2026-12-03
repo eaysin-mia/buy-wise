@@ -83,6 +83,7 @@ export const NoticeCodeSchema = z.enum([
   "VARIANT_UNCLEAR",
   "SOURCE_PARTIAL",
   "OUT_OF_SCOPE",
+  "META_HELP",
   "CANNOT_PREDICT",
   "CANNOT_VERIFY",
 ])

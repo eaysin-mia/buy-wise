@@ -351,3 +351,19 @@ export const ShareResearchResponseSchema = z.object({
 export type ShareResearchResponseDto = z.infer<
   typeof ShareResearchResponseSchema
 >
+
+export const ResearchStreamEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("delta"),
+    text: z.string(),
+  }),
+  z.object({
+    type: z.literal("done"),
+    data: PostResearchMessageResponseSchema,
+  }),
+  z.object({
+    type: z.literal("error"),
+    message: z.string().min(1),
+  }),
+])
+export type ResearchStreamEventDto = z.infer<typeof ResearchStreamEventSchema>

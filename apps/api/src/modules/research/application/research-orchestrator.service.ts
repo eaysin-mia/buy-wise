@@ -48,6 +48,7 @@ import {
   buildReportBlocks,
   buildVerifiedNumbersMap,
   computeReportNotices,
+  getPipelineModeConfig,
   isWithinFreshness,
   PRICE_FRESHNESS_MS,
   REPORT_SCHEMA_VERSION,
@@ -255,10 +256,13 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       }
     }
 
-    const reviewExcerpts = this.buildReviewExcerpts(ctx.evidenceById);
+    const modeConfig = getPipelineModeConfig(ctx.session.mode);
+    const reviewExcerpts = modeConfig.runReviews
+      ? this.buildReviewExcerpts(ctx.evidenceById)
+      : [];
     if (
       !(await this.runStage(ctx, 'COLLECT_REVIEWS', async () => ({
-        skipped: reviewExcerpts.length === 0,
+        skipped: !modeConfig.runReviews || reviewExcerpts.length === 0,
         counts: { reviews: reviewExcerpts.length },
       })))
     ) {
@@ -267,6 +271,9 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
 
     if (
       !(await this.runStage(ctx, 'COLLECT_COMMUNITY', async () => {
+        if (!modeConfig.runCommunity) {
+          return { skipped: true, counts: { posts: 0 } };
+        }
         let communityCount = [...ctx.evidenceById.values()].filter(
           (ev) => ev.claimKind === 'COMMUNITY_OPINION',
         ).length;
@@ -292,14 +299,18 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     const validEvidenceIds = new Set(ctx.evidenceById.keys());
     if (
       !(await this.runStage(ctx, 'FIND_ALTERNATIVES', () =>
-        this.analyzeAlternatives(ctx, validEvidenceIds),
+        modeConfig.runAlternatives
+          ? this.analyzeAlternatives(ctx, validEvidenceIds)
+          : Promise.resolve({ skipped: true, counts: { candidates: 0 } }),
       ))
     ) {
       return;
     }
     if (
       !(await this.runStage(ctx, 'ANALYZE', () =>
-        this.analyzeReviews(ctx, reviewExcerpts, validEvidenceIds),
+        modeConfig.runReviews
+          ? this.analyzeReviews(ctx, reviewExcerpts, validEvidenceIds)
+          : Promise.resolve({ skipped: true, counts: { themes: 0 } }),
       ))
     ) {
       return;

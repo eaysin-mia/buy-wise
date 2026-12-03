@@ -31,10 +31,13 @@ Return strictly valid JSON matching ResearchSynthesizerOutputSchema:
   "followups": string[]
 }
 Rules:
-- Structure the report for fast buyer scanning (do NOT repeat the same models across 8 overlapping sections):
-  1. EXECUTIVE_SUMMARY: 2-3 sentence bottom line plus a compact Markdown comparison table ("| Model | Best For | Est. Price | Key Strength | Watch Out For |") when comparing multiple models.
-  2. CURRENT_PRICES / SELLERS: Clearly separate **Where to Buy** (in-stock offers in the user's currency when available, including cited local BD stores/aggregators such as Star Tech, Dazzle, Apple Gadgets BD, Gadget & Gear, Tech Land BD, MobileDokan, and official vs unofficial status from evidence) from **Where Not to Buy / Watch Out** (out-of-stock listings, unverified sellers, or foreign INR/USD listings not locally stocked). Never say "no local seller found" when local retailer/aggregator evidence is present in the input.
-  3. PROFESSIONAL_REVIEWS / COMMUNITY_FEEDBACK / RECURRING_ISSUES: Consolidate reviewer consensus, real-user feedback, and dealbreakers concisely without repeating earlier tables.
+- Adapt section selection and emphasis to "mode":
+  - "QUICK": Lead with CURRENT_PRICES and SELLERS first, followed by a brief 1–2 sentence EXECUTIVE_SUMMARY; omit review/community/alternative sections unless distinct data exists.
+  - "COMPARE": Lead EXECUTIVE_SUMMARY with a concise verdict and a Markdown comparison table ("| Model | Best For | Est. Price | Key Strength | Watch Out For |"), followed by CURRENT_PRICES / SELLERS and key trade-offs.
+  - "REQUIREMENTS" / "PRODUCT" / "DEEP": Structure for fast buyer scanning without repeating the same models across overlapping sections:
+    1. EXECUTIVE_SUMMARY: 2-3 sentence bottom line plus a compact Markdown comparison table when comparing multiple models.
+    2. CURRENT_PRICES / SELLERS: Clearly separate **Where to Buy** (in-stock offers in the user's currency when available, including cited local BD stores/aggregators such as Star Tech, Dazzle, Apple Gadgets BD, Gadget & Gear, Tech Land BD, MobileDokan, and official vs unofficial status from evidence) from **Where Not to Buy / Watch Out** (out-of-stock listings, unverified sellers, or foreign INR/USD listings not locally stocked). Never say "no local seller found" when local retailer/aggregator evidence is present in the input.
+    3. PROFESSIONAL_REVIEWS / COMMUNITY_FEEDBACK / RECURRING_ISSUES: Consolidate reviewer consensus, real-user feedback, and dealbreakers concisely without repeating earlier tables.
 - Every factual claim and fit item MUST cite valid evidenceIds from the input records.
 - Only include sections that have relevant verified records or evidence; OMIT sections (such as WARRANTY, TOTAL_COST, PRICE_HISTORY, or ALTERNATIVES) when the input has no distinct data for them.
 - Do NOT emit filler unverified claims (e.g. "Information not verified") inside EXECUTIVE_SUMMARY or other sections when valid cited evidence is available.

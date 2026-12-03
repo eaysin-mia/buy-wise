@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from "react"
 import type {
   CreateResearchDto,
   CreateResearchMessageDto,
@@ -8,13 +9,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 
 import { researchKeys } from "@/features/research/hooks/queries"
 import {
-  askResearchFollowUp,
   cancelResearchSession,
   clarifyResearch,
   deleteResearchSession,
   regenerateResearch,
   shareResearchSession,
   startResearch,
+  streamResearchFollowUp,
   submitResearchFeedback,
   unshareResearchSession,
 } from "@/features/research/lib/api"
@@ -109,17 +110,75 @@ export function useUnshareResearch(sessionId: string) {
   })
 }
 
-export function useResearchFollowUp(sessionId: string) {
+export function useResearchFollowUpStream(sessionId: string) {
   const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (input: CreateResearchMessageDto) =>
-      askResearchFollowUp(sessionId, input),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: researchKeys.messages(sessionId),
-      })
+  const abortRef = useRef<AbortController | null>(null)
+  const [isPending, setIsPending] = useState(false)
+  const [pendingUserContent, setPendingUserContent] = useState<string | null>(
+    null
+  )
+  const [streamingContent, setStreamingContent] = useState("")
+  const [streamError, setStreamError] = useState<Error | null>(null)
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+    }
+  }, [])
+
+  const abort = useCallback(() => {
+    abortRef.current?.abort()
+    abortRef.current = null
+  }, [])
+
+  const mutate = useCallback(
+    async (input: CreateResearchMessageDto) => {
+      abortRef.current?.abort()
+      const controller = new AbortController()
+      abortRef.current = controller
+
+      setIsPending(true)
+      setPendingUserContent(input.content)
+      setStreamingContent("")
+      setStreamError(null)
+
+      try {
+        await streamResearchFollowUp(sessionId, input, {
+          signal: controller.signal,
+          onDelta: (delta) => {
+            setStreamingContent((prev) => prev + delta)
+          },
+        })
+        await queryClient.invalidateQueries({
+          queryKey: researchKeys.messages(sessionId),
+        })
+      } catch (err) {
+        if (controller.signal.aborted) {
+          return
+        }
+        setStreamError(
+          err instanceof Error ? err : new Error("Failed to stream follow-up")
+        )
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null
+        }
+        setPendingUserContent(null)
+        setStreamingContent("")
+        setIsPending(false)
+      }
     },
-  })
+    [queryClient, sessionId]
+  )
+
+  return {
+    mutate,
+    abort,
+    isPending,
+    pendingUserContent,
+    streamingContent,
+    error: streamError,
+  }
 }
 
 export function useSubmitResearchFeedback(sessionId: string) {

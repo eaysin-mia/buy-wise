@@ -13,6 +13,7 @@ import {
   collectReportEvidenceIds,
   computeReportNotices,
   extractUrlHostname,
+  getPipelineModeConfig,
   isWithinFreshness,
   PRICE_FRESHNESS_MS,
 } from '../domain/research.rules.js';
@@ -361,5 +362,27 @@ describe('research.rules (pure domain)', () => {
       expect(verdictBlock.verdict).toBe('DEPENDS');
       expect(verdictBlock.condition?.text).toContain('Thunderbolt 4');
     }
+  });
+
+  it('routes pipeline stages by mode via getPipelineModeConfig', () => {
+    const quick = getPipelineModeConfig('QUICK');
+    expect(quick.runReviews).toBe(false);
+    expect(quick.runCommunity).toBe(false);
+    expect(quick.runAlternatives).toBe(false);
+
+    const compare = getPipelineModeConfig('COMPARE');
+    expect(compare.runReviews).toBe(true);
+    expect(compare.runCommunity).toBe(true);
+    expect(compare.runAlternatives).toBe(true);
+
+    const product = getPipelineModeConfig('PRODUCT');
+    expect(product.runReviews).toBe(true);
+    expect(product.runCommunity).toBe(true);
+    expect(product.runAlternatives).toBe(true);
+
+    const reqs = getPipelineModeConfig('REQUIREMENTS');
+    expect(reqs.runReviews).toBe(true);
+    expect(reqs.runCommunity).toBe(true);
+    expect(reqs.runAlternatives).toBe(true);
   });
 });

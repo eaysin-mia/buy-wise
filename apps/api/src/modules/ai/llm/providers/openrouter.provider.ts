@@ -9,11 +9,18 @@ import {
   AiRateLimitError,
 } from '#modules/ai/domain/ai.errors.js';
 import {
+  extractOpenAiSseDelta,
   fetchLlmWithTimeout,
   formatUntrustedInputBlock,
   parseAndValidateLlmJson,
+  parseSseTextStream,
 } from '../llm.helpers.js';
-import type { GenerateArgs, GenerateResult, LlmPort } from '../llm.port.js';
+import type {
+  GenerateArgs,
+  GenerateResult,
+  LlmPort,
+  StreamTextArgs,
+} from '../llm.port.js';
 
 const OPENROUTER_CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
 
@@ -99,6 +106,54 @@ export class OpenRouterProvider implements LlmPort {
         promptVersion: args.promptVersion,
       },
     };
+  }
+
+  async *streamText(args: StreamTextArgs): AsyncGenerator<string> {
+    const apiKey = this.config.get('OPENROUTER_API_KEY', { infer: true });
+    if (!apiKey) {
+      throw new AiProviderUnavailableError(
+        'OPENROUTER_API_KEY is not configured',
+        true,
+      );
+    }
+
+    const model = this.config.get('OPENROUTER_MODEL', { infer: true });
+    const webOrigin = this.config.get('WEB_ORIGIN', { infer: true });
+    const referer = webOrigin.split(',')[0]?.trim() || 'http://localhost:3000';
+
+    const response = await fetchLlmWithTimeout(
+      OPENROUTER_CHAT_URL,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+          'HTTP-Referer': referer,
+          'X-Title': 'BuyWise',
+        },
+        signal: args.signal,
+        body: JSON.stringify({
+          model,
+          stream: true,
+          temperature: args.temperature ?? 0.2,
+          messages: [
+            { role: 'system', content: args.system },
+            { role: 'user', content: formatUntrustedInputBlock(args.input) },
+          ],
+        }),
+      },
+      'OpenRouter',
+    );
+
+    if (!response.ok) {
+      await this.throwNormalizedError(response, model);
+    }
+
+    yield* parseSseTextStream(
+      response.body,
+      extractOpenAiSseDelta,
+      args.signal,
+    );
   }
 
   private async postChatCompletion<T>(params: {

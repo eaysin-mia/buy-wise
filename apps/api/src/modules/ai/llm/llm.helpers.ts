@@ -11,12 +11,28 @@ export async function fetchLlmWithTimeout(
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const callerSignal = init.signal;
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      clearTimeout(timer);
+      throw new AiProviderError(`${providerLabel} request aborted`, {
+        retryable: false,
+      });
+    }
+    callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
   try {
     return await fetch(url, {
       ...init,
       signal: controller.signal,
     });
   } catch (err) {
+    if (callerSignal?.aborted) {
+      throw new AiProviderError(`${providerLabel} request aborted`, {
+        retryable: false,
+      });
+    }
     if (controller.signal.aborted) {
       throw new AiProviderError(
         `${providerLabel} request timed out after ${timeoutMs}ms`,
@@ -29,6 +45,7 @@ export async function fetchLlmWithTimeout(
     });
   } finally {
     clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', onCallerAbort);
   }
 }
 
@@ -115,4 +132,61 @@ export function parseAndValidateLlmJson<T>(
   }
 
   return validated.data;
+}
+
+const OpenAiSseChunkSchema = z.object({
+  choices: z
+    .array(
+      z.object({
+        delta: z
+          .object({ content: z.string().nullable().optional() })
+          .optional(),
+      }),
+    )
+    .optional(),
+});
+
+export function extractOpenAiSseDelta(parsed: unknown): string | undefined {
+  const res = OpenAiSseChunkSchema.safeParse(parsed);
+  const delta = res.success ? res.data.choices?.[0]?.delta?.content : undefined;
+  return typeof delta === 'string' && delta.length > 0 ? delta : undefined;
+}
+
+export async function* parseSseTextStream(
+  body: ReadableStream<Uint8Array> | null,
+  extractDelta: (parsed: unknown) => string | undefined,
+  signal?: AbortSignal,
+): AsyncGenerator<string> {
+  if (!body) return;
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  try {
+    while (true) {
+      if (signal?.aborted) break;
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith('data:')) continue;
+        const payload = trimmed.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        try {
+          const parsed: unknown = JSON.parse(payload);
+          const delta = extractDelta(parsed);
+          if (delta) yield delta;
+        } catch {
+          // Ignore partial or non-JSON SSE keepalive lines
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }

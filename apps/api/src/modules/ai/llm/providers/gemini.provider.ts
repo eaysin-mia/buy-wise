@@ -13,9 +13,15 @@ import {
   fetchLlmWithTimeout,
   formatUntrustedInputBlock,
   parseAndValidateLlmJson,
+  parseSseTextStream,
   toGeminiResponseSchema,
 } from '../llm.helpers.js';
-import type { GenerateArgs, GenerateResult, LlmPort } from '../llm.port.js';
+import type {
+  GenerateArgs,
+  GenerateResult,
+  LlmPort,
+  StreamTextArgs,
+} from '../llm.port.js';
 
 const GEMINI_GENERATE_MODEL = 'gemini-2.5-flash';
 const GEMINI_EMBED_MODEL = 'text-embedding-004';
@@ -116,6 +122,58 @@ export class GeminiProvider implements LlmPort {
         promptVersion: args.promptVersion,
       },
     };
+  }
+
+  async *streamText(args: StreamTextArgs): AsyncGenerator<string> {
+    const apiKey = this.config.get('GEMINI_API_KEY', { infer: true });
+    if (!apiKey) {
+      throw new AiProviderUnavailableError(
+        'GEMINI_API_KEY is not configured',
+        true,
+      );
+    }
+
+    const url = `${GEMINI_BASE_URL}/models/${GEMINI_GENERATE_MODEL}:streamGenerateContent?alt=sse`;
+    const response = await fetchLlmWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-goog-api-key': apiKey,
+        },
+        signal: args.signal,
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: args.system }] },
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: formatUntrustedInputBlock(args.input) }],
+            },
+          ],
+          generationConfig: {
+            temperature: args.temperature ?? 0.2,
+          },
+        }),
+      },
+      'Gemini',
+    );
+
+    if (!response.ok) {
+      await this.throwNormalizedError(response, 'Gemini stream error');
+    }
+
+    yield* parseSseTextStream(
+      response.body,
+      (parsed) => {
+        const res = GeminiGenerateResponseSchema.safeParse(parsed);
+        const text = res.success
+          ? res.data.candidates?.[0]?.content?.parts?.[0]?.text
+          : undefined;
+        return typeof text === 'string' && text.length > 0 ? text : undefined;
+      },
+      args.signal,
+    );
   }
 
   async embed(texts: string[]): Promise<number[][]> {

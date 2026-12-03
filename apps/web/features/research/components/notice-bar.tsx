@@ -93,6 +93,12 @@ const NOTICE_META: Record<
       "BuyWise researches products to buy (prices, specs, reviews, and alternatives). Try asking a shopping question.",
     icon: InfoIcon,
   },
+  META_HELP: {
+    title: "How BuyWise works",
+    fallbackMessage:
+      "BuyWise verifies product prices, specs, reviews, and community discussions before giving a recommendation.",
+    icon: InfoIcon,
+  },
   CANNOT_PREDICT: {
     title: "Cannot predict future prices",
     fallbackMessage:

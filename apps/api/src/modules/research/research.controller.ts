@@ -8,9 +8,10 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
 } from '@nestjs/common';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import {
   type CursorPaginationQueryDto,
   CursorPaginationQuerySchema,
@@ -152,6 +153,57 @@ export class ResearchController {
     body: CreateResearchMessageDto,
   ): Promise<PostResearchMessageResponseDto> {
     return this.researchService.postFollowUpMessage(session, id, body);
+  }
+
+  @Post(':id/messages/stream')
+  @HttpCode(HttpStatus.OK)
+  async streamFollowUpMessage(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @Body({ schema: CreateResearchMessageSchema })
+    body: CreateResearchMessageDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const controller = new AbortController();
+    const onClose = () => controller.abort();
+    req.on('close', onClose);
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+
+    try {
+      const done = await this.researchService.streamFollowUpMessage({
+        authSession: session,
+        sessionId: id,
+        dto: body,
+        signal: controller.signal,
+        onDelta: (text) => {
+          if (!res.writableEnded) {
+            res.write(`data: ${JSON.stringify({ type: 'delta', text })}\n\n`);
+          }
+        },
+      });
+      if (done && !res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ type: 'done', data: done })}\n\n`);
+      }
+    } catch (error) {
+      if (!res.writableEnded) {
+        const message =
+          error instanceof Error
+            ? error.message
+            : 'Failed to stream follow-up answer';
+        res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`);
+      }
+    } finally {
+      req.off('close', onClose);
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
   }
 
   @Post(':id/share')

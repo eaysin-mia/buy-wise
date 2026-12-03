@@ -87,6 +87,8 @@ export const API_ROUTES = {
     `/v1/research/${encodeURIComponent(id)}/regenerate`,
   RESEARCH_MESSAGES: (id: string) =>
     `/v1/research/${encodeURIComponent(id)}/messages`,
+  RESEARCH_MESSAGES_STREAM: (id: string) =>
+    `/v1/research/${encodeURIComponent(id)}/messages/stream`,
   RESEARCH_SHARE: (id: string) =>
     `/v1/research/${encodeURIComponent(id)}/share`,
   RESEARCH_SHARED_REPORT: (token: string) =>

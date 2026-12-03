@@ -8,6 +8,9 @@ import {
 const OUT_OF_SCOPE_RE =
   /\b(assignment|essay|homework|write\s+my\s+code|solve\s+this\s+equation|poem|recipe|horoscope)\b/i;
 
+const META_HELP_RE =
+  /\b(how\s+(?:does\s+|do\s+)?(?:this|buywise|the)\s+(?:system|app|site|bot|tool)\s+works?|how\s+this\s+system\s+work|what\s+can\s+(?:you|buywise)\s+do|how\s+to\s+use\s+(?:this|buywise))\b/i;
+
 const SHOPPING_HINT_RE =
   /\b(buy|price|cost|budget|phone|mobile|smartphone|laptop|monitor|headphone|earbud|chair|ac|air\s+conditioner|emi|warranty|official|unofficial|compare|alternative|review|spec|taka|bdt|usd)\b/i;
 
@@ -107,8 +110,12 @@ export function buildDeterministicQueryIntent(input: QueryParserInputDto): {
   modelInfo: ModelInfoDto;
 } {
   const rawInput = input.rawInput.trim();
+  const isMetaHelp =
+    META_HELP_RE.test(rawInput) && !SHOPPING_HINT_RE.test(rawInput);
   const isOutOfScope =
-    OUT_OF_SCOPE_RE.test(rawInput) && !SHOPPING_HINT_RE.test(rawInput);
+    !isMetaHelp &&
+    OUT_OF_SCOPE_RE.test(rawInput) &&
+    !SHOPPING_HINT_RE.test(rawInput);
 
   const categoryText =
     CATEGORY_RULES.find((r) => r.pattern.test(rawInput))?.category ?? null;
@@ -130,6 +137,7 @@ export function buildDeterministicQueryIntent(input: QueryParserInputDto): {
     maxMinor !== undefined ? { maxMinor, currency: input.currency } : undefined;
 
   const hasSpecificSignal =
+    isMetaHelp ||
     isOutOfScope ||
     maxMinor !== undefined ||
     requirements.length > 0 ||
@@ -151,6 +159,7 @@ export function buildDeterministicQueryIntent(input: QueryParserInputDto): {
       requirements,
       priorities: [],
       parseConfidence: hasSpecificSignal ? 0.75 : 0.45,
+      ...(isMetaHelp ? { isMetaHelp: true } : {}),
       ...(isOutOfScope ? { isOutOfScope: true } : {}),
     }),
   };

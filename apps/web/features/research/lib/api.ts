@@ -9,11 +9,11 @@ import {
   type PaginatedResearchSessionsDto,
   PaginatedResearchSessionsSchema,
   type PostResearchMessageResponseDto,
-  PostResearchMessageResponseSchema,
   type ResearchReportDto,
   ResearchReportSchema,
   type ResearchSessionDto,
   ResearchSessionSchema,
+  ResearchStreamEventSchema,
   type ShareResearchResponseDto,
   ShareResearchResponseSchema,
   type SubmitClarificationDto,
@@ -23,6 +23,7 @@ import { z } from "zod"
 
 import { API_ROUTES } from "@/constants/api-routes"
 import { apiClient } from "@/lib/api-client"
+import { parseApiErrorResponse } from "@/lib/api-errors"
 
 function buildPaginationPath(
   basePath: string,
@@ -147,15 +148,95 @@ export function listResearchMessages(
   )
 }
 
-export function askResearchFollowUp(
+export async function streamResearchFollowUp(
   sessionId: string,
-  input: CreateResearchMessageDto
+  input: CreateResearchMessageDto,
+  options: {
+    onDelta: (text: string) => void
+    signal?: AbortSignal
+  }
 ): Promise<PostResearchMessageResponseDto> {
-  return apiClient(API_ROUTES.RESEARCH_MESSAGES(sessionId), {
+  const response = await fetch(API_ROUTES.RESEARCH_MESSAGES_STREAM(sessionId), {
     method: "POST",
-    body: input,
-    schema: PostResearchMessageResponseSchema,
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    },
+    body: JSON.stringify(input),
+    credentials: "include",
+    signal: options.signal,
   })
+
+  if (!response.ok) {
+    throw await parseApiErrorResponse(response, "Failed to stream follow-up")
+  }
+
+  if (!response.body) {
+    throw new Error("Streaming response body is unavailable")
+  }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  let donePayload: PostResearchMessageResponseDto | null = null
+
+  const processFrame = (frame: string): void => {
+    const lines = frame.split(/\r?\n/)
+    for (const line of lines) {
+      if (!line.startsWith("data:")) {
+        continue
+      }
+      const rawJson = line.slice(5).trim()
+      if (!rawJson) {
+        continue
+      }
+      let parsedJson: unknown
+      try {
+        parsedJson = JSON.parse(rawJson)
+      } catch {
+        continue
+      }
+      const event = ResearchStreamEventSchema.safeParse(parsedJson)
+      if (!event.success) {
+        continue
+      }
+      if (event.data.type === "delta") {
+        options.onDelta(event.data.text)
+      } else if (event.data.type === "error") {
+        throw new Error(event.data.message)
+      } else if (event.data.type === "done") {
+        donePayload = event.data.data
+      }
+    }
+  }
+
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) {
+        break
+      }
+      buffer += decoder.decode(value, { stream: true })
+      const frames = buffer.split(/\r?\n\r?\n/)
+      buffer = frames.pop() ?? ""
+      for (const frame of frames) {
+        processFrame(frame)
+      }
+    }
+
+    buffer += decoder.decode()
+    if (buffer.trim()) {
+      processFrame(buffer)
+    }
+  } finally {
+    reader.releaseLock()
+  }
+
+  if (!donePayload) {
+    throw new Error("Follow-up stream ended before completion")
+  }
+
+  return donePayload
 }
 
 export function submitResearchFeedback(
