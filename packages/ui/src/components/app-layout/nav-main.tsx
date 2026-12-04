@@ -99,16 +99,20 @@ function NavMainCollapsible({
 export function NavMain({
   items,
   renderLink,
+  label = "Platform",
+  className,
+  ...props
 }: {
   items: NavMainItem[]
   renderLink?: (url: string) => React.ReactElement
-}) {
+  label?: string
+} & React.ComponentPropsWithoutRef<typeof SidebarGroup>) {
   const { state, isMobile } = useSidebar()
   const isCollapsed = state === "collapsed" && !isMobile
 
   return (
-    <SidebarGroup>
-      <SidebarGroupLabel>Platform</SidebarGroupLabel>
+    <SidebarGroup className={className} {...props}>
+      <SidebarGroupLabel>{label}</SidebarGroupLabel>
       <SidebarMenu>
         {items.map((item) => {
           if (item.items && item.items.length > 0) {

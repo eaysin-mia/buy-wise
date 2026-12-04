@@ -28,7 +28,7 @@ export default async function AppLayout({
       <SidebarInset className="h-svh overflow-y-auto pb-20 md:h-[calc(100svh-1rem)] md:max-h-[calc(100svh-1rem)] md:pb-0 md:peer-data-[variant=inset]:overflow-y-auto">
         {children}
       </SidebarInset>
-      <MobileBottomNav />
+      <MobileBottomNav isAdmin={isAdmin} />
     </SidebarProvider>
   )
 }

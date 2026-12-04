@@ -1,12 +1,14 @@
 import { createElement } from "react"
 import type { LucideIcon } from "lucide-react"
 import {
-  BookOpenIcon,
+  BellIcon,
   BookmarkIcon,
   GitCompareIcon,
   SearchIcon,
   Settings2Icon,
-  SparklesIcon,
+  ShieldIcon,
+  SlidersHorizontalIcon,
+  UserIcon,
 } from "lucide-react"
 
 import { APP_ROUTES } from "@/constants/app-routes"
@@ -36,28 +38,42 @@ export interface AppSecondaryItem {
   icon: LucideIcon
 }
 
-export const appNavigation = {
+export interface AppNavigationConfig {
+  navMain: AppNavItem[]
+  library: AppNavItem[]
+  admin: AppNavItem[]
+  settings: AppNavItem[]
+  projects: AppProjectItem[]
+  navSecondary: AppSecondaryItem[]
+  mobileDock: readonly string[]
+}
+
+export const appNavigation: AppNavigationConfig = {
   navMain: [
+    {
+      title: "Notifications",
+      url: APP_ROUTES.SETTINGS_NOTIFICATIONS,
+      icon: BellIcon,
+    },
     {
       title: "Search",
       url: APP_ROUTES.SEARCH,
       icon: SearchIcon,
     },
     {
-      title: "Research",
-      url: APP_ROUTES.RESEARCH,
-      icon: SparklesIcon,
-    },
-    {
       title: "Compare",
       url: APP_ROUTES.COMPARE,
       icon: GitCompareIcon,
     },
+  ],
+  library: [
     {
       title: "Watchlist",
       url: APP_ROUTES.WATCHLIST,
       icon: BookmarkIcon,
     },
+  ],
+  admin: [
     {
       title: "Admin",
       url: APP_ROUTES.ADMIN_USERS,
@@ -70,25 +86,32 @@ export const appNavigation = {
         },
       ],
     },
+  ],
+  settings: [
     {
-      title: "Settings",
+      title: "Account",
       url: APP_ROUTES.ACCOUNT,
-      icon: BookOpenIcon,
-      items: [
-        {
-          title: "Account",
-          url: APP_ROUTES.ACCOUNT,
-        },
-        {
-          title: "Security",
-          url: APP_ROUTES.SETTINGS_SECURITY,
-        },
-      ],
+      icon: UserIcon,
     },
-  ] satisfies AppNavItem[],
-
-  projects: [] as AppProjectItem[],
-  navSecondary: [] as AppSecondaryItem[],
+    {
+      title: "Security",
+      url: APP_ROUTES.SETTINGS_SECURITY,
+      icon: ShieldIcon,
+    },
+    {
+      title: "Preferences",
+      url: APP_ROUTES.SETTINGS_PREFERENCES,
+      icon: SlidersHorizontalIcon,
+    },
+  ],
+  projects: [],
+  navSecondary: [],
+  mobileDock: [
+    APP_ROUTES.SEARCH,
+    APP_ROUTES.COMPARE,
+    APP_ROUTES.WATCHLIST,
+    APP_ROUTES.SETTINGS_NOTIFICATIONS,
+  ],
 }
 
 /**
@@ -101,15 +124,20 @@ export function matchesNavUrl(pathname: string, url: string): boolean {
   )
 }
 
-/**
- * Builds active-aware navigation data shared by AppSidebar and MobileBottomNav.
- */
-export function getAppNavigationItems(
+type MappedNavItem = {
+  title: string
+  url: string
+  icon: ReturnType<typeof createElement>
+  isActive: boolean
+  items?: Array<{ title: string; url: string; isActive: boolean }>
+}
+
+function mapNavItems(
+  items: AppNavItem[],
   pathname: string,
-  options?: { isAdmin?: boolean }
-) {
-  const isAdmin = options?.isAdmin ?? false
-  const navMain = (appNavigation.navMain as AppNavItem[])
+  isAdmin: boolean
+): MappedNavItem[] {
+  return items
     .filter((item) => !item.requiresAdmin || isAdmin)
     .map((item) => {
       const Icon = item.icon
@@ -122,13 +150,39 @@ export function getAppNavigationItems(
         url: item.url,
         icon: createElement(Icon),
         isActive: isSelfActive || isChildActive,
-        items: item.items?.map((sub) => ({
-          ...sub,
-          isActive: matchesNavUrl(pathname, sub.url),
-        })),
+        ...(item.items
+          ? {
+              items: item.items.map((sub) => ({
+                ...sub,
+                isActive: matchesNavUrl(pathname, sub.url),
+              })),
+            }
+          : {}),
       }
     })
+}
 
+function mapSecondaryItems(items: AppSecondaryItem[], pathname: string) {
+  return items.map((item) => {
+    const Icon = item.icon
+    return {
+      title: item.title,
+      url: item.url,
+      icon: createElement(Icon),
+      isActive: matchesNavUrl(pathname, item.url),
+    }
+  })
+}
+
+export function getAppNavigationItems(
+  pathname: string,
+  options?: { isAdmin?: boolean }
+) {
+  const isAdmin = options?.isAdmin ?? false
+  const navMain = mapNavItems(appNavigation.navMain, pathname, isAdmin)
+  const library = mapNavItems(appNavigation.library, pathname, isAdmin)
+  const admin = mapNavItems(appNavigation.admin, pathname, isAdmin)
+  const settings = mapNavItems(appNavigation.settings, pathname, isAdmin)
   const projects = appNavigation.projects.map((item) => {
     const Icon = item.icon
     return {
@@ -138,16 +192,41 @@ export function getAppNavigationItems(
       isActive: matchesNavUrl(pathname, item.url),
     }
   })
+  const navSecondary = mapSecondaryItems(appNavigation.navSecondary, pathname)
 
-  const navSecondary = appNavigation.navSecondary.map((item) => {
-    const Icon = item.icon
-    return {
-      title: item.title,
-      url: item.url,
-      icon: createElement(Icon),
-      isActive: matchesNavUrl(pathname, item.url),
-    }
-  })
+  return { navMain, library, admin, settings, projects, navSecondary }
+}
 
-  return { navMain, projects, navSecondary }
+export function getMobileDockItems(
+  pathname: string,
+  options?: { isAdmin?: boolean }
+) {
+  const { navMain, library } = getAppNavigationItems(pathname, options)
+  const dockCandidates = [...navMain, ...library]
+  return appNavigation.mobileDock
+    .map((url) => dockCandidates.find((item) => item.url === url))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+}
+
+export function isMoreNavActive(
+  pathname: string,
+  options?: { isAdmin?: boolean }
+) {
+  const { admin, settings, navSecondary, projects } = getAppNavigationItems(
+    pathname,
+    options
+  )
+  const groups: Array<{
+    isActive: boolean
+    items?: Array<{ isActive: boolean }>
+  }> = [...admin, ...settings, ...navSecondary]
+  const isRecentResearchSession = pathname.startsWith(`${APP_ROUTES.RESEARCH}/`)
+  return (
+    isRecentResearchSession ||
+    groups.some(
+      (item) =>
+        item.isActive || (item.items?.some((sub) => sub.isActive) ?? false)
+    ) ||
+    projects.some((item) => item.isActive)
+  )
 }

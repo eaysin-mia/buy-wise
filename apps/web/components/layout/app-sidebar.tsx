@@ -6,8 +6,6 @@ import { usePathname } from "next/navigation"
 import { GalleryVerticalEndIcon } from "lucide-react"
 
 import { NavMain } from "@workspace/ui/components/app-layout/nav-main"
-import { NavProjects } from "@workspace/ui/components/app-layout/nav-projects"
-import { NavSecondary } from "@workspace/ui/components/app-layout/nav-secondary"
 import { NavUser } from "@workspace/ui/components/app-layout/nav-user"
 import {
   Sidebar,
@@ -21,6 +19,7 @@ import {
   useSidebar,
 } from "@workspace/ui/components/sidebar"
 import { getAppNavigationItems } from "@/constants/navigation"
+import { NavRecentResearch } from "@/components/layout/nav-recent-research"
 
 export function AppSidebar({
   isAdmin = false,
@@ -32,7 +31,7 @@ export function AppSidebar({
   const { isMobile, setOpenMobile } = useSidebar()
 
   // Compute active state synchronously during SSR & client render - zero flicker
-  const { navMain, projects, navSecondary } = React.useMemo(
+  const { navMain, library, admin, settings } = React.useMemo(
     () => getAppNavigationItems(pathname, { isAdmin }),
     [pathname, isAdmin]
   )
@@ -69,11 +68,16 @@ export function AppSidebar({
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain items={navMain} renderLink={renderLink} />
-        <NavProjects projects={projects} renderLink={renderLink} />
-        <NavSecondary
-          items={navSecondary}
+        <NavMain items={navMain} renderLink={renderLink} label="Research" />
+        <NavRecentResearch renderLink={renderLink} />
+        <NavMain items={library} renderLink={renderLink} label="Library" />
+        {admin.length > 0 ? (
+          <NavMain items={admin} renderLink={renderLink} label="Admin" />
+        ) : null}
+        <NavMain
+          items={settings}
           renderLink={renderLink}
+          label="Settings"
           className="mt-auto"
         />
       </SidebarContent>

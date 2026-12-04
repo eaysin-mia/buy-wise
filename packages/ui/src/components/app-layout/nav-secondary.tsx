@@ -5,6 +5,7 @@ import * as React from "react"
 import {
   SidebarGroup,
   SidebarGroupContent,
+  SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -20,13 +21,16 @@ export interface NavSecondaryItem {
 export function NavSecondary({
   items,
   renderLink,
+  label,
   ...props
 }: {
   items: NavSecondaryItem[]
   renderLink?: (url: string) => React.ReactElement
+  label?: string
 } & React.ComponentPropsWithoutRef<typeof SidebarGroup>) {
   return (
     <SidebarGroup {...props}>
+      {label ? <SidebarGroupLabel>{label}</SidebarGroupLabel> : null}
       <SidebarGroupContent>
         <SidebarMenu>
           {items.map((item) => (

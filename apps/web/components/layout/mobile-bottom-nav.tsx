@@ -6,8 +6,6 @@ import { usePathname } from "next/navigation"
 import { MoreHorizontalIcon } from "lucide-react"
 
 import { NavMain } from "@workspace/ui/components/app-layout/nav-main"
-import { NavProjects } from "@workspace/ui/components/app-layout/nav-projects"
-import { NavSecondary } from "@workspace/ui/components/app-layout/nav-secondary"
 import { UserButton } from "@workspace/ui/components/auth/user/user-button"
 import { Button, buttonVariants } from "@workspace/ui/components/button"
 import {
@@ -22,12 +20,14 @@ import { Separator } from "@workspace/ui/components/separator"
 import { useIsMobile } from "@workspace/ui/hooks/use-mobile"
 import { cn } from "@workspace/ui/lib/utils"
 import {
-  appNavigation,
   getAppNavigationItems,
+  getMobileDockItems,
+  isMoreNavActive,
   matchesNavUrl,
 } from "@/constants/navigation"
+import { NavRecentResearch } from "@/components/layout/nav-recent-research"
 
-export function MobileBottomNav() {
+export function MobileBottomNav({ isAdmin = false }: { isAdmin?: boolean }) {
   const pathname = usePathname()
   const isMobile = useIsMobile()
   const [moreOpen, setMoreOpen] = React.useState(false)
@@ -36,12 +36,10 @@ export function MobileBottomNav() {
     setMoreOpen(false)
   }, [])
 
-  // Close drawer on browser back/forward navigation
   React.useEffect(() => {
     closeDrawer()
   }, [pathname, closeDrawer])
 
-  // Close mobile drawer if viewport resizes to desktop
   React.useEffect(() => {
     if (!isMobile) {
       closeDrawer()
@@ -49,30 +47,19 @@ export function MobileBottomNav() {
   }, [isMobile, closeDrawer])
 
   const dockItems = React.useMemo(
-    () => appNavigation.navMain.filter((item) => !item.items?.length),
-    []
+    () => getMobileDockItems(pathname, { isAdmin }),
+    [pathname, isAdmin]
   )
 
-  const { navMain, projects, navSecondary } = React.useMemo(
-    () => getAppNavigationItems(pathname),
-    [pathname]
+  const { library, admin, settings } = React.useMemo(
+    () => getAppNavigationItems(pathname, { isAdmin }),
+    [pathname, isAdmin]
   )
 
-  const isMoreActive = React.useMemo(() => {
-    const inNested = appNavigation.navMain.some(
-      (item) =>
-        item.items?.length &&
-        (matchesNavUrl(pathname, item.url) ||
-          item.items.some((sub) => matchesNavUrl(pathname, sub.url)))
-    )
-    const inProjects = appNavigation.projects.some((p) =>
-      matchesNavUrl(pathname, p.url)
-    )
-    const inSecondary = appNavigation.navSecondary.some((s) =>
-      matchesNavUrl(pathname, s.url)
-    )
-    return inNested || inProjects || inSecondary
-  }, [pathname])
+  const isMoreActive = React.useMemo(
+    () => isMoreNavActive(pathname, { isAdmin }),
+    [pathname, isAdmin]
+  )
 
   const renderDrawerLink = React.useCallback(
     (url: string) => <Link href={url} onClick={closeDrawer} />,
@@ -84,7 +71,6 @@ export function MobileBottomNav() {
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-1 border-t border-border bg-background/95 px-3 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] backdrop-blur supports-backdrop-filter:bg-background/80 md:hidden"
     >
-      {/* Left: Compact pill UserButton (avatar + @username/name) opening upward */}
       <UserButton
         size="pill"
         variant="outline"
@@ -94,10 +80,9 @@ export function MobileBottomNav() {
         className="extend-touch-target max-w-[48vw]"
       />
 
-      {/* Right cluster: Primary 1-tap route icons + More drawer */}
       <div className="flex shrink-0 items-center gap-1">
         {dockItems.map((item) => {
-          const isActive = matchesNavUrl(pathname, item.url)
+          const isActive = item.isActive
           const Icon = item.icon
           return (
             <Link
@@ -114,12 +99,11 @@ export function MobileBottomNav() {
                 isActive && "text-foreground"
               )}
             >
-              <Icon />
+              {Icon}
             </Link>
           )
         })}
 
-        {/* More button opening bottom Drawer reusing NavMain, NavProjects, and NavSecondary */}
         <Drawer
           open={moreOpen}
           onOpenChange={setMoreOpen}
@@ -148,12 +132,24 @@ export function MobileBottomNav() {
             </DrawerHeader>
 
             <div className="flex flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-              <NavMain items={navMain} renderLink={renderDrawerLink} />
-              <NavProjects projects={projects} renderLink={renderDrawerLink} />
-              <Separator className="my-1 bg-sidebar-border" />
-              <NavSecondary
-                items={navSecondary}
+              <NavRecentResearch renderLink={renderDrawerLink} />
+              <NavMain
+                items={library}
                 renderLink={renderDrawerLink}
+                label="Library"
+              />
+              {admin.length > 0 ? (
+                <NavMain
+                  items={admin}
+                  renderLink={renderDrawerLink}
+                  label="Admin"
+                />
+              ) : null}
+              <Separator className="my-1 bg-sidebar-border" />
+              <NavMain
+                items={settings}
+                renderLink={renderDrawerLink}
+                label="Settings"
               />
             </div>
           </DrawerContent>
