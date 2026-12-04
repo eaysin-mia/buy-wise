@@ -20,7 +20,7 @@ Modular monolith on a zero-cost stack. See also:
 | **Shared DTOs (`packages/dtos`)** | `@buywise/dtos` (Zod + `z.infer`)                                                                        | Root primitives (`@buywise/dtos`) + 1-to-1 domain subpaths (`@buywise/dtos/<module>`). Never `class-validator`. |
 | **Database**                      | MongoDB `8.0` (Atlas Free M0) · Mongoose `9.13.x` / `mongodb` driver `7.9.x` (single pool)               | 3-node replica set (`withTransaction()` via opaque `TransactionContext`). No Redis, no BullMQ.            |
 | **Auth**                          | Better Auth `1.7.28` + `@better-auth/mongo-adapter`                                                      | Native `toNodeHandler(auth)` mount in NestJS (`admin` + `anonymous` plugins).                             |
-| **AI / Search / Email**           | Gemini API (free tier primary) + OpenAI-compatible fallback, Tavily, Brevo (dev: console logger), Sentry | Provider-abstracted via `LlmPort` / `SearchPort` Port + Adapter pattern.                                  |
+| **AI / Search / Email**           | Gemini API (free tier primary) + OpenAI-compatible fallback, Tavily, Resend / Brevo (dev: console logger), Sentry | Provider-abstracted via `LlmPort` / `SearchPort` / `EmailPort` Port + Adapter pattern.          |
 
 ---
 
@@ -37,7 +37,7 @@ NestJS 12 (apps/api)                    Google Cloud Run (request-based billing,
   ├─ Better Auth + global middleware mounted via configureApp() (/api/auth/* + x-request-id)
   ├─ Modules at /v1/* (controller → application → pure domain + private repositories)
   ├─ System routes at /system/* & /internal/jobs/*  ◄── Google Cloud Scheduler (3 jobs)
-  └─ Providers: Gemini · Fallback LLM · Tavily · Brevo · Sentry
+  └─ Providers: Gemini · Fallback LLM · Tavily · Resend / Brevo · Sentry
   │
   ▼
 MongoDB Atlas Free (M0)
@@ -85,7 +85,7 @@ server.all('/api/auth/*splat', toNodeHandler(auth));
 - Webhooks in `system/` that need raw body for signature verification: use `express.raw({ type: 'application/json' })` on those specific routes, not globally.
 - `apps/web` uses `createAuthClient` only; never mount Better Auth server handlers in Next.js.
 - In `apps/web/proxy.ts`, check cookie existence via `getSessionCookie(request)` from `better-auth/cookies` for optimistic route gating; enforce real auth in Server Components/API.
-- **Dev email:** When `NODE_ENV=development`, log verification/reset links to console; switch to Brevo/Resend in production.
+- **Transactional & Auth Email (`infra/email/`):** `InfraModule` exports `EMAIL_PORT` (`createEmailPort()` over `EMAIL_PROVIDER`: `'RESEND' | 'BREVO'`), shared by Better Auth (`sendVerificationEmail`, `sendResetPassword`, `sendChangeEmailConfirmation`, `sendDeleteAccountVerification` using escaped HTML + plain-text templates in `infra/email/templates/`) and `AlertsModule`. When no provider API key is set in non-production, adapters log `[DEV EMAIL]` to console; in production, `ResendEmailAdapter` sends multi-part `html` + `text` with `idempotencyKey` and bounded retries on `429`/`5xx`/network errors.
 - **Security headers (`next.config.ts`):** Add `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`.
 - **Production CORS checklist (Vercel → Cloud Run):** Confirm `Set-Cookie` from Cloud Run uses `SameSite=None; Secure` (cross-site cookies). Set `trustedOrigins` in Better Auth config to the deployed Vercel web domain. Verify `credentials: "include"` is set on all `api-client.ts` calls. Test with `curl -I` from the Vercel domain after first production deploy.
 

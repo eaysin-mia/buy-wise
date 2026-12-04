@@ -8,6 +8,10 @@ import { AUTH_INSTANCE, createAuthInstance } from './auth/auth.instance.js';
 import { InternalSecretGuard } from './auth/internal-secret.guard.js';
 import { RolesGuard } from './auth/roles.guard.js';
 import { TransactionService } from './database/transaction.service.js';
+import { BrevoEmailAdapter } from './email/brevo-email.adapter.js';
+import { createEmailPort } from './email/email.factory.js';
+import { EMAIL_PORT, type EmailPort } from './email/email.port.js';
+import { ResendEmailAdapter } from './email/resend-email.adapter.js';
 import { type ApiEnv, apiEnvFromConfig } from './env.js';
 import { HttpExceptionFilter } from './http/http-exception.filter.js';
 import { RateLimitGuard } from './rate-limit/rate-limit.guard.js';
@@ -26,13 +30,26 @@ import { SafeFetcher } from './safe-fetcher.service.js';
   ],
   providers: [
     TransactionService,
+    ResendEmailAdapter,
+    BrevoEmailAdapter,
+    {
+      provide: EMAIL_PORT,
+      inject: [ConfigService, ResendEmailAdapter, BrevoEmailAdapter],
+      useFactory: createEmailPort,
+    },
     {
       provide: AUTH_INSTANCE,
-      inject: [getConnectionToken(), ConfigService],
+      inject: [getConnectionToken(), ConfigService, EMAIL_PORT],
       useFactory: (
         connection: Connection,
         config: ConfigService<ApiEnv, true>,
-      ) => createAuthInstance(connection.getClient(), apiEnvFromConfig(config)),
+        emailPort: EmailPort,
+      ) =>
+        createAuthInstance(
+          connection.getClient(),
+          apiEnvFromConfig(config),
+          emailPort,
+        ),
     },
     SafeFetcher,
     RateLimitService,
@@ -60,6 +77,7 @@ import { SafeFetcher } from './safe-fetcher.service.js';
   ],
   exports: [
     TransactionService,
+    EMAIL_PORT,
     AUTH_INSTANCE,
     AuthGuard,
     RolesGuard,

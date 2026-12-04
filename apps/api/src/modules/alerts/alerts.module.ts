@@ -7,8 +7,6 @@ import { MeModule } from '#modules/me/me.module.js';
 import { PricesModule } from '#modules/prices/prices.module.js';
 import { AlertsController } from './alerts.controller.js';
 import { AlertsService } from './application/alerts.service.js';
-import { ALERT_EMAIL_PORT } from './email/alert-email.port.js';
-import { BrevoEmailAdapter } from './email/brevo-email.adapter.js';
 import { ALERT_PUSH_PORT } from './push/alert-push.port.js';
 import { VapidWebPushAdapter } from './push/providers/vapid-web-push.adapter.js';
 import { createAlertPushPort } from './push/push.factory.js';
@@ -44,9 +42,7 @@ import {
   providers: [
     AlertsRepository,
     PushSubscriptionsRepository,
-    BrevoEmailAdapter,
     VapidWebPushAdapter,
-    { provide: ALERT_EMAIL_PORT, useExisting: BrevoEmailAdapter },
     {
       provide: ALERT_PUSH_PORT,
       inject: [ConfigService, VapidWebPushAdapter],

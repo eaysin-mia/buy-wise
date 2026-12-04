@@ -51,6 +51,14 @@ export function Providers({ children }: { children: ReactNode }) {
           settings: APP_ROUTES.SETTINGS,
           admin: APP_ROUTES.ADMIN,
         }}
+        emailAndPassword={{
+          enabled: true,
+          forgotPassword: true,
+          minPasswordLength: 8,
+          maxPasswordLength: 128,
+          rememberMe: true,
+          strengthMeter: true,
+        }}
         plugins={plugins}
       >
         {children}

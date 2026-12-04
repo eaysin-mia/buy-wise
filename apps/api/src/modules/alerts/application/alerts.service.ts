@@ -26,6 +26,7 @@ import type {
   VapidPublicKeyResponseDto,
 } from '@buywise/dtos/alerts';
 import type { AuthSessionDto } from '@buywise/dtos/auth';
+import { EMAIL_PORT, type EmailPort } from '#infra/email/email.port.js';
 import { CatalogService } from '#modules/catalog/application/catalog.service.js';
 import { MeService } from '#modules/me/application/me.service.js';
 import { PricesService } from '#modules/prices/application/prices.service.js';
@@ -42,10 +43,6 @@ import {
   evaluateAlertAgainstOffer,
   intersectNotificationChannels,
 } from '../domain/alerts.rules.js';
-import {
-  ALERT_EMAIL_PORT,
-  type AlertEmailPort,
-} from '../email/alert-email.port.js';
 import {
   ALERT_PUSH_PORT,
   type AlertPushPort,
@@ -76,7 +73,7 @@ export class AlertsService {
     private readonly meService: MeService,
     private readonly catalog: CatalogService,
     private readonly prices: PricesService,
-    @Inject(ALERT_EMAIL_PORT) private readonly emailPort: AlertEmailPort,
+    @Inject(EMAIL_PORT) private readonly emailPort: EmailPort,
     @Inject(ALERT_PUSH_PORT) private readonly pushPort: AlertPushPort,
   ) {}
 
@@ -411,6 +408,7 @@ export class AlertsService {
             toEmail: email,
             subject: title,
             textContent: body,
+            idempotencyKey: dedupeKey,
           });
           await this.repo.createNotificationIfNew({
             userId: alert.userId,

@@ -5,11 +5,60 @@ import { admin } from 'better-auth/plugins/admin';
 import { adminAc, userAc } from 'better-auth/plugins/admin/access';
 import { anonymous } from 'better-auth/plugins/anonymous';
 import type { MongoClient } from 'mongodb';
+import type { EmailPort } from '../email/email.port.js';
+import type { AuthEmailTemplateOutput } from '../email/templates/auth-email.layout.js';
+import { buildChangeEmailConfirmationEmail } from '../email/templates/change-email.template.js';
+import { buildDeleteAccountVerificationEmail } from '../email/templates/delete-account.template.js';
+import { buildResetPasswordEmail } from '../email/templates/reset-password.template.js';
+import { buildVerificationEmail } from '../email/templates/verify-email.template.js';
 import type { ApiEnv } from '../env.js';
 
 export const AUTH_INSTANCE = Symbol('AUTH_INSTANCE');
 
-export function createAuthInstance(client: MongoClient, env: ApiEnv) {
+function dispatchAuthEmail(
+  emailPort: EmailPort | undefined,
+  logger: Logger,
+  input: {
+    readonly toEmail: string;
+    readonly toName?: string;
+    readonly idempotencyKey: string;
+    readonly template: AuthEmailTemplateOutput;
+  },
+): void {
+  if (!emailPort) {
+    logger.warn(
+      `EmailPort not wired; skipping auth email "${input.template.subject}" to ${input.toEmail}`,
+    );
+    return;
+  }
+  void emailPort
+    .send({
+      toEmail: input.toEmail,
+      toName: input.toName,
+      subject: input.template.subject,
+      textContent: input.template.textContent,
+      htmlContent: input.template.htmlContent,
+      idempotencyKey: input.idempotencyKey,
+    })
+    .then((result) => {
+      if (!result.sent) {
+        logger.warn(
+          `Auth email "${input.template.subject}" failed for ${input.toEmail}: ${result.error ?? 'unknown error'}`,
+        );
+      }
+    })
+    .catch((err: unknown) => {
+      logger.warn(
+        `Auth email "${input.template.subject}" threw for ${input.toEmail}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    });
+}
+
+export function createAuthInstance(
+  client: MongoClient,
+  env: ApiEnv,
+  emailPort?: EmailPort,
+) {
   const logger = new Logger('BetterAuth');
   const db = client.db();
   const trustedOrigins = env.WEB_ORIGIN.split(',')
@@ -38,6 +87,32 @@ export function createAuthInstance(client: MongoClient, env: ApiEnv) {
     user: {
       deleteUser: {
         enabled: true,
+        sendDeleteAccountVerification: async ({ user, url, token }) => {
+          dispatchAuthEmail(emailPort, logger, {
+            toEmail: user.email,
+            toName: user.name,
+            idempotencyKey: `delete-user:${user.id}:${token.slice(0, 12)}`,
+            template: buildDeleteAccountVerificationEmail({
+              email: user.email,
+              url,
+            }),
+          });
+        },
+      },
+      changeEmail: {
+        enabled: true,
+        sendChangeEmailConfirmation: async ({ user, newEmail, url, token }) => {
+          dispatchAuthEmail(emailPort, logger, {
+            toEmail: user.email,
+            toName: user.name,
+            idempotencyKey: `change-email:${user.id}:${token.slice(0, 12)}`,
+            template: buildChangeEmailConfirmationEmail({
+              currentEmail: user.email,
+              newEmail,
+              url,
+            }),
+          });
+        },
       },
     },
     rateLimit: {
@@ -64,28 +139,26 @@ export function createAuthInstance(client: MongoClient, env: ApiEnv) {
       maxPasswordLength: 128,
       requireEmailVerification: isProduction,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: async ({ user, url }) => {
-        if (!isProduction) {
-          logger.log(`[Dev Email] Password reset for ${user.email}: ${url}`);
-          return;
-        }
-        logger.warn(
-          `Password reset email requested for ${user.email} before production mail transport is wired`,
-        );
+      sendResetPassword: async ({ user, url, token }) => {
+        dispatchAuthEmail(emailPort, logger, {
+          toEmail: user.email,
+          toName: user.name,
+          idempotencyKey: `reset-password:${user.id}:${token.slice(0, 12)}`,
+          template: buildResetPasswordEmail({ email: user.email, url }),
+        });
       },
     },
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: true,
       autoSignInAfterVerification: true,
-      sendVerificationEmail: async ({ user, url }) => {
-        if (!isProduction) {
-          logger.log(`[Dev Email] Verification link for ${user.email}: ${url}`);
-          return;
-        }
-        logger.warn(
-          `Verification email requested for ${user.email} before production mail transport is wired`,
-        );
+      sendVerificationEmail: async ({ user, url, token }) => {
+        dispatchAuthEmail(emailPort, logger, {
+          toEmail: user.email,
+          toName: user.name,
+          idempotencyKey: `verify-email:${user.id}:${token.slice(0, 12)}`,
+          template: buildVerificationEmail({ email: user.email, url }),
+        });
       },
     },
     plugins: [

@@ -1,12 +1,12 @@
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthSessionDto } from '@buywise/dtos/auth';
+import { EMAIL_PORT } from '#infra/email/email.port.js';
 import { CatalogService } from '#modules/catalog/application/catalog.service.js';
 import { MeService } from '#modules/me/application/me.service.js';
 import { PricesService } from '#modules/prices/application/prices.service.js';
 import { AlertsService } from '../application/alerts.service.js';
 import { AlertBaselineMissingError } from '../domain/alerts.errors.js';
-import { ALERT_EMAIL_PORT } from '../email/alert-email.port.js';
 import { ALERT_PUSH_PORT } from '../push/alert-push.port.js';
 import { AlertsRepository } from '../repositories/alerts.repository.js';
 import { PushSubscriptionsRepository } from '../repositories/push-subscription.repository.js';
@@ -54,7 +54,7 @@ async function createAlertsService(overrides: {
       },
       { provide: CatalogService, useValue: overrides.catalog ?? {} },
       { provide: PricesService, useValue: overrides.prices ?? {} },
-      { provide: ALERT_EMAIL_PORT, useValue: { send: vi.fn() } },
+      { provide: EMAIL_PORT, useValue: { send: vi.fn() } },
       {
         provide: ALERT_PUSH_PORT,
         useValue: overrides.pushPort ?? {
