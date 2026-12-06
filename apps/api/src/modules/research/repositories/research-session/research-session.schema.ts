@@ -217,6 +217,9 @@ export class ResearchSessionDocument {
   @Prop({ required: true, maxlength: 2000 })
   rawInput: string;
 
+  @Prop({ required: false, trim: true, maxlength: 200 })
+  title?: string;
+
   @Prop({ required: true, default: false })
   isShared: boolean;
 

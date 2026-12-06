@@ -23,12 +23,7 @@ import {
   ResearchComposer,
 } from "@/features/research/components/research-composer"
 import { ResearchSuggestions } from "@/features/research/components/research-suggestions"
-import { SessionSwitcher } from "@/features/research/components/session-switcher"
-import {
-  useDeleteResearch,
-  useStartResearch,
-} from "@/features/research/hooks/mutations"
-import { useResearchHistory } from "@/features/research/hooks/queries"
+import { useStartResearch } from "@/features/research/hooks/mutations"
 import {
   createResearchIdempotencyKey,
   savePendingResearchDraft,
@@ -39,9 +34,7 @@ import { authClient } from "@/lib/auth-client"
 export function ResearchHistoryClient() {
   const router = useRouter()
   const { data: clientSession } = useSession(authClient)
-  const historyQuery = useResearchHistory({ limit: 20 })
   const startMutation = useStartResearch()
-  const deleteMutation = useDeleteResearch()
   const [lastDraft, setLastDraft] = useState<string | null>(null)
 
   const isGuestLimitReached =
@@ -98,14 +91,7 @@ export function ResearchHistoryClient() {
 
   return (
     <div className="relative mx-auto flex size-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
-      <AppHeader
-        title={
-          <SessionSwitcher
-            sessions={historyQuery.data?.items ?? []}
-            onDeleteSession={(id) => deleteMutation.mutate(id)}
-          />
-        }
-      />
+      <AppHeader title="New research" />
 
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
         <Empty className="max-w-md border-0">

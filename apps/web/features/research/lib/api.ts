@@ -18,6 +18,7 @@ import {
   ShareResearchResponseSchema,
   type SubmitClarificationDto,
   type SubmitResearchFeedbackDto,
+  type UpdateResearchDto,
 } from "@buywise/dtos/research"
 import { z } from "zod"
 
@@ -101,6 +102,17 @@ export function deleteResearchSession(sessionId: string): Promise<void> {
   return apiClient(API_ROUTES.RESEARCH_BY_ID(sessionId), {
     method: "DELETE",
     schema: z.void(),
+  })
+}
+
+export function renameResearchSession(
+  sessionId: string,
+  input: UpdateResearchDto
+): Promise<ResearchSessionDto> {
+  return apiClient(API_ROUTES.RESEARCH_BY_ID(sessionId), {
+    method: "PATCH",
+    body: input,
+    schema: ResearchSessionSchema,
   })
 }
 

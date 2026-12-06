@@ -11,6 +11,7 @@ export function mapResearchSessionToDto(
     mode: doc.mode,
     inputType: doc.inputType,
     rawInput: doc.rawInput,
+    ...(doc.title ? { title: doc.title } : {}),
     isShared: doc.isShared,
     ...(doc.shareToken ? { shareToken: doc.shareToken } : {}),
     intent: {

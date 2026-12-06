@@ -19,6 +19,7 @@ import type {
   ResearchSessionIntentDto,
   ShareResearchResponseDto,
   SubmitClarificationDto,
+  UpdateResearchDto,
 } from '@buywise/dtos/research';
 import { TransactionService } from '#infra/database/transaction.service.js';
 import { AiService } from '#modules/ai/application/ai.service.js';
@@ -514,6 +515,23 @@ export class ResearchService {
         },
       ],
     };
+  }
+
+  async renameSession(
+    authSession: AuthSessionDto | null,
+    sessionId: string,
+    dto: UpdateResearchDto,
+  ): Promise<ResearchSessionDto> {
+    const actor = this.requireActor(authSession);
+    const updated = await this.sessions.updateOwnedTitle(
+      sessionId,
+      actor.userId,
+      dto.title,
+    );
+    if (!updated) {
+      throw new ResearchSessionNotFoundError(sessionId);
+    }
+    return updated;
   }
 
   async deleteSession(

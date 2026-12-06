@@ -4,6 +4,7 @@ import type {
   CreateResearchMessageDto,
   SubmitClarificationDto,
   SubmitResearchFeedbackDto,
+  UpdateResearchDto,
 } from "@buywise/dtos/research"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 
@@ -13,6 +14,7 @@ import {
   clarifyResearch,
   deleteResearchSession,
   regenerateResearch,
+  renameResearchSession,
   shareResearchSession,
   startResearch,
   streamResearchFollowUp,
@@ -82,6 +84,25 @@ export function useDeleteResearch() {
     mutationFn: (sessionId: string) => deleteResearchSession(sessionId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: researchKeys.all })
+    },
+  })
+}
+
+export function useRenameResearch() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      input,
+    }: {
+      readonly sessionId: string
+      readonly input: UpdateResearchDto
+    }) => renameResearchSession(sessionId, input),
+    onSuccess: async (_data, variables) => {
+      await queryClient.invalidateQueries({ queryKey: researchKeys.all })
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.session(variables.sessionId),
+      })
     },
   })
 }

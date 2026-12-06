@@ -37,11 +37,9 @@ import {
   ResearchClarificationCard,
   ResearchProgress,
 } from "@/features/research/components/research-progress"
-import { SessionSwitcher } from "@/features/research/components/session-switcher"
 import {
   useCancelResearch,
   useClarifyResearch,
-  useDeleteResearch,
   useRegenerateResearch,
   useResearchFollowUpStream,
   useShareResearch,
@@ -50,7 +48,6 @@ import {
   useUnshareResearch,
 } from "@/features/research/hooks/mutations"
 import {
-  useResearchHistory,
   useResearchMessages,
   useResearchReport,
   useResearchSession,
@@ -74,7 +71,6 @@ export function ResearchSessionClient({
   const router = useRouter()
   const { data: clientSession } = useSession(authClient)
   const sessionQuery = useResearchSession(sessionId)
-  const historyQuery = useResearchHistory({ limit: 20 })
   const session = sessionQuery.data
 
   const canLoadReport =
@@ -101,7 +97,6 @@ export function ResearchSessionClient({
   const regenerateMutation = useRegenerateResearch(sessionId)
   const shareMutation = useShareResearch(sessionId)
   const unshareMutation = useUnshareResearch(sessionId)
-  const deleteMutation = useDeleteResearch()
   const startMutation = useStartResearch()
   const followUpMutation = useResearchFollowUpStream(sessionId)
   const feedbackMutation = useSubmitResearchFeedback(sessionId)
@@ -196,22 +191,7 @@ export function ResearchSessionClient({
   return (
     <div className="relative mx-auto flex size-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <AppHeader
-        title={
-          <SessionSwitcher
-            sessions={historyQuery.data?.items ?? [session]}
-            activeSessionId={session.id}
-            activeTitle={session.rawInput}
-            onDeleteSession={(id) => {
-              deleteMutation.mutate(id, {
-                onSuccess: () => {
-                  if (id === session.id) {
-                    router.push(APP_ROUTES.RESEARCH)
-                  }
-                },
-              })
-            }}
-          />
-        }
+        title={session.title ?? session.rawInput}
         badge={<Badge variant="outline">{session.status}</Badge>}
         actions={
           <div className="flex items-center gap-1.5">

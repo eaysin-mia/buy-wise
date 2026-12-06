@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -36,6 +37,8 @@ import {
   SubmitClarificationSchema,
   type SubmitResearchFeedbackDto,
   SubmitResearchFeedbackSchema,
+  type UpdateResearchDto,
+  UpdateResearchSchema,
 } from '@buywise/dtos/research';
 import { Public, Session } from '#infra/auth/auth.decorators.js';
 import { IdempotencyKey } from '#infra/http/idempotency-key.decorator.js';
@@ -222,6 +225,16 @@ export class ResearchController {
     @Param('id', { schema: ObjectIdStringSchema }) id: string,
   ): Promise<void> {
     return this.researchService.unshareSession(session, id);
+  }
+
+  @Patch(':id')
+  @HttpCode(HttpStatus.OK)
+  renameSession(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @Body({ schema: UpdateResearchSchema }) dto: UpdateResearchDto,
+  ): Promise<ResearchSessionDto> {
+    return this.researchService.renameSession(session, id, dto);
   }
 
   @Delete(':id')

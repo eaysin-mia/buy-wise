@@ -667,6 +667,25 @@ export class ResearchSessionRepository {
     return doc ? mapResearchSessionToDto(doc) : null;
   }
 
+  async updateOwnedTitle(
+    sessionId: string,
+    userId: string,
+    title: string,
+  ): Promise<ResearchSessionDto | null> {
+    if (!Types.ObjectId.isValid(sessionId)) {
+      return null;
+    }
+    const doc = await this.model
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(sessionId), userId },
+        { $set: { title } },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .lean()
+      .exec();
+    return doc ? mapResearchSessionToDto(doc) : null;
+  }
+
   async deleteOwnedById(
     sessionId: string,
     userId: string,

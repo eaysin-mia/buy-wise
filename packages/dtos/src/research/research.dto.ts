@@ -52,6 +52,11 @@ export const CreateResearchSchema = z.object({
 })
 export type CreateResearchDto = z.infer<typeof CreateResearchSchema>
 
+export const UpdateResearchSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+})
+export type UpdateResearchDto = z.infer<typeof UpdateResearchSchema>
+
 export const CreateResearchMessageSchema = z.object({
   content: z.string().trim().min(1).max(4000),
   productIds: z.array(ObjectIdStringSchema).max(20).optional(),
@@ -238,6 +243,7 @@ export const ResearchSessionSchema = z.object({
   mode: ResearchModeSchema,
   inputType: QueryInputTypeSchema,
   rawInput: z.string().min(1).max(2000),
+  title: z.string().trim().min(1).max(200).optional(),
   isShared: z.boolean(),
   shareToken: z.string().min(1).optional(),
   intent: ResearchSessionIntentSchema,
