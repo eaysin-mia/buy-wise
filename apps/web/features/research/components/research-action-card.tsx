@@ -92,7 +92,7 @@ export function ResearchActionCard({
 }: ResearchActionCardProps) {
   const initialMajor =
     proposal.action.type === "CREATE_PRICE_ALERT" &&
-      proposal.action.targetPriceMinor
+    proposal.action.targetPriceMinor
       ? String(Math.round(proposal.action.targetPriceMinor / 100))
       : ""
   const initialChannels: NotificationChannel[] =
@@ -193,7 +193,11 @@ export function ResearchActionCard({
                     ))}
                     <QuestionnaireInput
                       aria-label="Your answer"
-                      placeholder="Type your answer..."
+                      placeholder={
+                        q.key === "product_url"
+                          ? "Paste retailer product URL (https://...)"
+                          : "Type your answer..."
+                      }
                     />
                   </QuestionnaireChoices>
                   <QuestionnaireError />
@@ -255,8 +259,8 @@ export function ResearchActionCard({
     const parsedMajor = Number(targetMajor)
     const targetPriceMinor =
       proposal.action.type === "CREATE_PRICE_ALERT" &&
-        Number.isFinite(parsedMajor) &&
-        parsedMajor > 0
+      Number.isFinite(parsedMajor) &&
+      parsedMajor > 0
         ? Math.round(parsedMajor * 100)
         : undefined
 
@@ -268,11 +272,11 @@ export function ResearchActionCard({
         : {}),
       ...(proposal.action.type === "CREATE_PRICE_ALERT"
         ? {
-          actionOverrides: {
-            ...(targetPriceMinor !== undefined ? { targetPriceMinor } : {}),
-            channels,
-          },
-        }
+            actionOverrides: {
+              ...(targetPriceMinor !== undefined ? { targetPriceMinor } : {}),
+              channels,
+            },
+          }
         : {}),
     })
   }
@@ -280,13 +284,18 @@ export function ResearchActionCard({
   return (
     <Card className="border-border/80">
       <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
-        <CardTitle className="text-sm font-medium">{proposal.summary}</CardTitle>
+        <CardTitle className="text-sm font-medium">
+          {proposal.summary}
+        </CardTitle>
         <Badge variant="secondary">Ready to confirm</Badge>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 pt-0">
         {proposal.preferencePatch ? (
           <div className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-            <SlidersHorizontalIcon className="size-3.5 shrink-0" aria-hidden="true" />
+            <SlidersHorizontalIcon
+              className="size-3.5 shrink-0"
+              aria-hidden="true"
+            />
             <span>
               Your account preferences will be saved first before running this
               action.
@@ -349,9 +358,7 @@ export function ResearchActionCard({
           size="sm"
           variant="ghost"
           disabled={isConfirming || isCancelling}
-          onClick={() =>
-            onCancel?.({ messageId, actionId: proposal.actionId })
-          }
+          onClick={() => onCancel?.({ messageId, actionId: proposal.actionId })}
         >
           {isCancelling ? <Spinner data-icon="inline-start" /> : null}
           <span>Cancel</span>

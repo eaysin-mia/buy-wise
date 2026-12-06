@@ -732,11 +732,14 @@ export class CatalogService {
       return null;
     }
 
-    const images = (input.imageUrls ?? []).slice(0, 12).map((url, idx) => ({
-      url,
-      isPrimary: idx === 0,
-      rights: 'LINK_ONLY' as const,
-    }));
+    const images = (input.imageUrls ?? [])
+      .filter((url) => /^https?:\/\//i.test(url.trim()))
+      .slice(0, 12)
+      .map((url, idx) => ({
+        url: url.trim(),
+        isPrimary: idx === 0,
+        rights: 'LINK_ONLY' as const,
+      }));
 
     let product: ProductDto;
     try {

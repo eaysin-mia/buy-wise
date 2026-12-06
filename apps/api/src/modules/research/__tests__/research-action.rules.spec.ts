@@ -164,6 +164,8 @@ describe('research-action.rules', () => {
       ],
       preferencePatch: { notifications: { email: true } },
     });
-    expect(parsedPref.preferencePatch).toEqual({ notifications: { email: true } });
+    expect(parsedPref.preferencePatch).toEqual({
+      notifications: { email: true },
+    });
   });
 });

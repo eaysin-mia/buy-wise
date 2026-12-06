@@ -52,4 +52,8 @@ export const ResearchMessageSchema = SchemaFactory.createForClass(
 
 ResearchMessageSchema.index({ sessionId: 1, _id: 1 });
 ResearchMessageSchema.index({ userId: 1 });
-ResearchMessageSchema.index({ userId: 1, sessionId: 1, actionIdempotencyKey: 1 });
+ResearchMessageSchema.index({
+  userId: 1,
+  sessionId: 1,
+  actionIdempotencyKey: 1,
+});

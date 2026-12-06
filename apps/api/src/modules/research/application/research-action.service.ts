@@ -135,6 +135,7 @@ export class ResearchActionService {
           actionId,
           sessionId: input.session.id,
           productQuery: extracted.productQuery,
+          productUrl: extracted.url,
           notes: extracted.notes,
           sessionProducts,
           intentProductNames: input.session.intent.productNames,
@@ -155,6 +156,7 @@ export class ResearchActionService {
           actionId,
           sessionId: input.session.id,
           productQuery: extracted.productQuery,
+          productUrl: extracted.url,
           sessionProducts,
           intentProductNames: input.session.intent.productNames,
           defaultCountry,
@@ -210,7 +212,11 @@ export class ResearchActionService {
       actor.userId,
     );
     const proposal = existingMessage?.actionProposal;
-    if (!existingMessage || !proposal || proposal.actionId !== input.dto.actionId) {
+    if (
+      !existingMessage ||
+      !proposal ||
+      proposal.actionId !== input.dto.actionId
+    ) {
       throw new ResearchStateConflictError('Pending action proposal not found');
     }
 
@@ -491,6 +497,7 @@ export class ResearchActionService {
     sessionId: string;
     extracted: {
       productQuery?: string;
+      url?: string;
       alertType?: 'TARGET_PRICE' | 'PERCENT_DROP' | 'BACK_IN_STOCK';
       targetPriceMinor?: number;
       percentDrop?: number;
@@ -509,6 +516,7 @@ export class ResearchActionService {
     const resolved = await this.resolveSingleProductWithAutoCatalog({
       sessionId: input.sessionId,
       productQuery: input.extracted.productQuery,
+      productUrl: input.extracted.url,
       sessionProducts: input.sessionProducts,
       intentProductNames: input.intentProductNames,
       country,
@@ -614,6 +622,7 @@ export class ResearchActionService {
     actionId: string;
     sessionId: string;
     productQuery?: string;
+    productUrl?: string;
     notes?: string;
     sessionProducts: ResolvedProductCandidate[];
     intentProductNames: readonly string[];
@@ -623,6 +632,7 @@ export class ResearchActionService {
     const resolved = await this.resolveSingleProductWithAutoCatalog({
       sessionId: input.sessionId,
       productQuery: input.productQuery,
+      productUrl: input.productUrl,
       sessionProducts: input.sessionProducts,
       intentProductNames: input.intentProductNames,
       country: input.defaultCountry,
@@ -731,6 +741,7 @@ export class ResearchActionService {
     actionId: string;
     sessionId: string;
     productQuery?: string;
+    productUrl?: string;
     sessionProducts: ResolvedProductCandidate[];
     intentProductNames: readonly string[];
     defaultCountry: string;
@@ -739,6 +750,7 @@ export class ResearchActionService {
     const resolved = await this.resolveSingleProductWithAutoCatalog({
       sessionId: input.sessionId,
       productQuery: input.productQuery,
+      productUrl: input.productUrl,
       sessionProducts: input.sessionProducts,
       intentProductNames: input.intentProductNames,
       country: input.defaultCountry,
@@ -802,7 +814,10 @@ export class ResearchActionService {
   }): Promise<ActionProposalDto> {
     const resolved: ResolvedProductCandidate[] = [];
     for (const name of (input.productNames ?? []).slice(0, 3)) {
-      const match = await this.resolveSingleProduct(name, input.sessionProducts);
+      const match = await this.resolveSingleProduct(
+        name,
+        input.sessionProducts,
+      );
       if (match.kind === 'FOUND') {
         if (!resolved.some((r) => r.variantId === match.candidate.variantId)) {
           resolved.push(match.candidate);
@@ -823,10 +838,7 @@ export class ResearchActionService {
         status: 'NEEDS_INPUT',
         action: {
           type: 'COMPARE_VARIANTS',
-          variantIds: [
-            '000000000000000000000001',
-            '000000000000000000000002',
-          ],
+          variantIds: ['000000000000000000000001', '000000000000000000000002'],
           productNames: ['Product A', 'Product B'],
         },
         missingFields: ['variantIds'],
@@ -872,11 +884,11 @@ export class ResearchActionService {
 
     const hasParsedAnswer = Boolean(
       pendingParsed.url ||
-        pendingParsed.targetPriceMinor !== undefined ||
-        pendingParsed.percentDrop !== undefined ||
-        pendingParsed.channels ||
-        pendingParsed.preferencePatch ||
-        pendingParsed.productQuery,
+      pendingParsed.targetPriceMinor !== undefined ||
+      pendingParsed.percentDrop !== undefined ||
+      pendingParsed.channels ||
+      pendingParsed.preferencePatch ||
+      pendingParsed.productQuery,
     );
 
     const effectiveType =
@@ -892,7 +904,8 @@ export class ResearchActionService {
 
     const prevAction = pendingProposal.action;
     const prevProductQuery =
-      'productName' in prevAction && prevAction.productName !== 'Selected product'
+      'productName' in prevAction &&
+      prevAction.productName !== 'Selected product'
         ? prevAction.productName
         : undefined;
 
@@ -930,6 +943,7 @@ export class ResearchActionService {
   private async resolveSingleProductWithAutoCatalog(input: {
     sessionId: string;
     productQuery?: string;
+    productUrl?: string;
     sessionProducts: ResolvedProductCandidate[];
     intentProductNames: readonly string[];
     country: string;
@@ -945,6 +959,40 @@ export class ResearchActionService {
     );
     if (direct.kind !== 'MISSING') {
       return direct;
+    }
+
+    if (input.productUrl && this.ingestUrlUseCase) {
+      try {
+        const ingested = await this.ingestUrlUseCase.ingestUrl({
+          url: input.productUrl,
+          country: input.country,
+          currency: input.currency,
+        });
+        const ingestedProductId = ingested.decision?.productId;
+        if (ingestedProductId) {
+          await this.sessions.appendProductIds(input.sessionId, [
+            ingestedProductId,
+          ]);
+          const product = await this.catalog.findProductById(ingestedProductId);
+          if (
+            product &&
+            product.status === 'ACTIVE' &&
+            product.defaultVariantId
+          ) {
+            return {
+              kind: 'FOUND',
+              candidate: {
+                productId: product.id,
+                variantId: product.defaultVariantId,
+                name: product.name,
+                slug: product.slug,
+              },
+            };
+          }
+        }
+      } catch {
+        // Non-fatal: fall back to discovery/clarification below
+      }
     }
 
     const autoTarget =
@@ -1110,9 +1158,7 @@ export class ResearchActionService {
         return { kind: 'FOUND', candidate: validHits[0] };
       }
       if (validHits.length > 1) {
-        const exact = validHits.find(
-          (h) => h.name.toLowerCase() === trimmed,
-        );
+        const exact = validHits.find((h) => h.name.toLowerCase() === trimmed);
         if (exact) {
           return { kind: 'FOUND', candidate: exact };
         }

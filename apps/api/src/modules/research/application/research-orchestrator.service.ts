@@ -893,18 +893,37 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     readonly currency: string;
   }): Promise<string[]> {
     const discoveredProductIds: string[] = [];
-    await this.fetchAndRecordSearchEvidence({
-      query: input.query,
-      limit: 5,
-      ingestRetailers: true,
-      country: input.country,
-      currency: input.currency,
-      onProductIngested: async (productId) => {
-        if (!discoveredProductIds.includes(productId)) {
-          discoveredProductIds.push(productId);
-        }
-      },
+    const searchQuery = /\b(price|buy)\b/i.test(input.query)
+      ? input.query
+      : `${input.query} price`;
+
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<void>((resolve) => {
+      timeoutId = setTimeout(resolve, 10_000);
     });
+
+    try {
+      await Promise.race([
+        this.fetchAndRecordSearchEvidence({
+          query: searchQuery,
+          limit: 4,
+          searchDepth: 'fast',
+          ingestRetailers: true,
+          country: input.country,
+          currency: input.currency,
+          onProductIngested: async (productId) => {
+            if (!discoveredProductIds.includes(productId)) {
+              discoveredProductIds.push(productId);
+            }
+          },
+        }),
+        timeoutPromise,
+      ]);
+    } finally {
+      if (timeoutId) {
+        clearTimeout(timeoutId);
+      }
+    }
     return discoveredProductIds;
   }
 

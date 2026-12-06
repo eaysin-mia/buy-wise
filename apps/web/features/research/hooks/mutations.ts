@@ -230,9 +230,17 @@ export function useConfirmResearchAction(sessionId: string) {
       idempotencyKey: string
     }) => confirmResearchAction(sessionId, input, idempotencyKey),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: researchKeys.messages(sessionId),
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: researchKeys.messages(sessionId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["me"],
+        }),
+        queryClient.invalidateQueries({
+          queryKey: ["alerts"],
+        }),
+      ])
     },
   })
 }

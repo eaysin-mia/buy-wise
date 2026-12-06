@@ -40,9 +40,9 @@ export function hasNonEmptyPreferencePatch(
   }
   const hasNotifications = Boolean(
     patch.notifications &&
-      (patch.notifications.email !== undefined ||
-        patch.notifications.inApp !== undefined ||
-        patch.notifications.webPush !== undefined),
+    (patch.notifications.email !== undefined ||
+      patch.notifications.inApp !== undefined ||
+      patch.notifications.webPush !== undefined),
   );
   return (
     hasNotifications ||
@@ -121,10 +121,7 @@ export function computeNotificationPreferenceNeeds(
     clarification: {
       key: 'enable_notification_channels',
       question: `${channelNames} notifications are currently off in your preferences. Enable ${channelNames} notifications and save to your preferences?`,
-      options: [
-        `Yes, enable ${channelNames}`,
-        'Use In-app only',
-      ],
+      options: [`Yes, enable ${channelNames}`, 'Use In-app only'],
     },
   };
 }
@@ -279,7 +276,9 @@ export function parsePendingActionReply(
     if (matchedOption) {
       productQuery = matchedOption;
     } else if (!priceMatch && !pctMatch && trimmed.length >= 2) {
-      productQuery = trimmed.replace(/^target_product\s*:\s*/i, '').slice(0, 200);
+      productQuery = trimmed
+        .replace(/^target_product\s*:\s*/i, '')
+        .slice(0, 200);
     }
   }
 

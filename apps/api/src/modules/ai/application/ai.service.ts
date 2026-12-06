@@ -386,7 +386,9 @@ export class AiService {
               }
             : {}),
           sessionProducts: sanitizedProducts,
-          ...(input.pendingAction ? { pendingAction: input.pendingAction } : {}),
+          ...(input.pendingAction
+            ? { pendingAction: input.pendingAction }
+            : {}),
           defaultCountry: input.defaultCountry,
           defaultCurrency: input.defaultCurrency,
         },

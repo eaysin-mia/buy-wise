@@ -226,7 +226,8 @@ async function createActionHarness(mocks: {
         provide: ResearchSessionRepository,
         useValue: {
           findById: mocks.findById ?? vi.fn(async () => makeSession()),
-          appendProductIds: mocks.appendProductIds ?? vi.fn(async () => undefined),
+          appendProductIds:
+            mocks.appendProductIds ?? vi.fn(async () => undefined),
         },
       },
       {

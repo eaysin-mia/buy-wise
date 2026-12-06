@@ -58,7 +58,11 @@ import { ResearchController } from './research.controller.js';
     ResearchActionService,
     ResearchService,
   ],
-  exports: [ResearchService, ResearchActionService, ResearchOrchestratorService],
+  exports: [
+    ResearchService,
+    ResearchActionService,
+    ResearchOrchestratorService,
+  ],
 })
 export class ResearchModule implements OnModuleInit {
   constructor(

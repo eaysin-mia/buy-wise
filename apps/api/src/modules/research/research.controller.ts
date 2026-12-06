@@ -188,6 +188,12 @@ export class ResearchController {
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders();
 
+    const keepaliveTimer = setInterval(() => {
+      if (!res.writableEnded) {
+        res.write(': keepalive\n\n');
+      }
+    }, 3000);
+
     try {
       const done = await this.researchService.streamFollowUpMessage({
         authSession: session,
@@ -212,6 +218,7 @@ export class ResearchController {
         res.write(`data: ${JSON.stringify({ type: 'error', message })}\n\n`);
       }
     } finally {
+      clearInterval(keepaliveTimer);
       req.off('close', onClose);
       if (!res.writableEnded) {
         res.end();

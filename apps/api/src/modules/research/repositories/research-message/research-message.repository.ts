@@ -101,7 +101,10 @@ export class ResearchMessageRepository {
     sessionId: string,
     userId: string,
   ): Promise<ResearchMessageDto | null> {
-    if (!Types.ObjectId.isValid(messageId) || !Types.ObjectId.isValid(sessionId)) {
+    if (
+      !Types.ObjectId.isValid(messageId) ||
+      !Types.ObjectId.isValid(sessionId)
+    ) {
       return null;
     }
     const doc = await this.model
@@ -142,7 +145,10 @@ export class ResearchMessageRepository {
     userId: string,
     actionId: string,
   ): Promise<ResearchMessageDto | null> {
-    if (!Types.ObjectId.isValid(messageId) || !Types.ObjectId.isValid(sessionId)) {
+    if (
+      !Types.ObjectId.isValid(messageId) ||
+      !Types.ObjectId.isValid(sessionId)
+    ) {
       return null;
     }
     const doc = await this.model
@@ -207,7 +213,10 @@ export class ResearchMessageRepository {
     userId: string,
     actionId: string,
   ): Promise<ResearchMessageDto | null> {
-    if (!Types.ObjectId.isValid(messageId) || !Types.ObjectId.isValid(sessionId)) {
+    if (
+      !Types.ObjectId.isValid(messageId) ||
+      !Types.ObjectId.isValid(sessionId)
+    ) {
       return null;
     }
     const doc = await this.model
