@@ -1,17 +1,14 @@
 # Delta for App Shell Navigation
 
+## Purpose
+
+Defines the authenticated BuyWise app-shell desktop sidebar, recent research group, mobile bottom dock, and role-gated navigation rules.
+
 ## ADDED Requirements
 
 ### Requirement: Desktop sidebar follows recommended BuyWise IA
 
-The app shell MUST render a desktop sidebar with a clear, non-duplicate information architecture.
-
-- The primary `Research` group MUST include `Notifications`, `Search`, and `Compare`.
-- The primary `Research` group MUST NOT include `Home` or a duplicate `Research` item.
-- The sidebar MUST include a `Recent research` group as the single research section.
-- The sidebar MUST include `Library` with `Watchlist`.
-- The sidebar MUST include bottom-pinned `Settings` with `Account`, `Security`, and `Preferences`.
-- Navigation URLs MUST come from `APP_ROUTES` constants.
+The app shell MUST render a desktop sidebar with `Notifications`, `Search`, and `Compare` in the primary group (no `Home` or duplicate `Research`), a `Recent research` group, `Library` (`Watchlist`), and bottom-pinned `Settings` (`Account`, `Security`, `Preferences`) using `APP_ROUTES` constants.
 
 #### Scenario: Authenticated user sees recommended desktop IA
 
@@ -25,13 +22,7 @@ The app shell MUST render a desktop sidebar with a clear, non-duplicate informat
 
 ### Requirement: Recent research uses shadcn sidebar patterns
 
-The Recent research group MUST follow `@workspace/ui` sidebar patterns and provide a stable research entry point.
-
-- The group MUST include a `SidebarGroupAction` for “New research” linking to `APP_ROUTES.RESEARCH`.
-- The group MUST include `All research` linking to `APP_ROUTES.RESEARCH`.
-- Dynamic session items MUST link to `APP_ROUTES.RESEARCH_SESSION(id)`.
-- When there are no sessions, the group MUST show a `Start new research` action and MUST NOT show `View all`.
-- In icon-collapsed desktop mode, `All research` MUST remain accessible; dynamic session rows MAY be hidden.
+The Recent research group MUST follow `@workspace/ui` sidebar patterns with a `SidebarGroupAction` for “New research” (`APP_ROUTES.RESEARCH`), `All research` (`APP_ROUTES.RESEARCH`), dynamic session items (`APP_ROUTES.RESEARCH_SESSION(id)`), and `Start new research` when empty (no `View all`), keeping `All research` accessible in icon-collapsed mode.
 
 #### Scenario: Empty recent research state
 
@@ -79,23 +70,12 @@ Admin navigation MUST only render for users with admin role.
 - WHEN desktop sidebar and mobile More drawer render
 - THEN Admin items are present and active on `/admin/users`
 
-## MODIFIED Requirements
-
 ### Requirement: Navigation active state
 
-Navigation active state MUST be computed consistently by path matching.
+Navigation active state MUST be computed consistently by path matching (`matchesNavUrl` for top-level and nested items, and `/research/[id]` marking the corresponding recent session active).
 
-- `matchesNavUrl` MUST be used for top-level and nested items.
-- `/research/[id]` MUST mark the corresponding recent session active.
+#### Scenario: Active route highlights matching navigation item
 
-## REMOVED Requirements
-
-### Requirement: Home in authenticated app shell nav
-
-The authenticated app shell navigation MUST NOT include a Home item.
-
-#### Scenario: Home removed
-
-- GIVEN the app shell renders
-- WHEN navigation items are displayed
-- THEN no Home nav item is shown in desktop sidebar or mobile dock
+- GIVEN the user navigates to a nested settings route or `/research/:id`
+- WHEN the sidebar renders
+- THEN `matchesNavUrl` marks the matching item active and `/research/:id` highlights the corresponding recent session
