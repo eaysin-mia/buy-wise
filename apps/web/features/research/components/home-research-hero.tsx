@@ -1,16 +1,21 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from "@workspace/ui/components/item"
-import { ArrowRightIcon } from "lucide-react"
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card"
+import {
+  BellRingIcon,
+  ScaleIcon,
+  ShieldCheckIcon,
+  ShuffleIcon,
+  SlidersHorizontalIcon,
+  TrendingDownIcon,
+} from "lucide-react"
 
 import { ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
@@ -27,26 +32,36 @@ import { createResearchIdempotencyKey } from "@/features/research/utils/research
 import { ApiError } from "@/lib/api-errors"
 import { authClient } from "@/lib/auth-client"
 
-export const HOME_ENTRY_CARDS = [
+export const HOME_CAPABILITY_CARDS = [
   {
-    key: "research",
-    href: APP_ROUTES.RESEARCH,
-    ...MESSAGES.home.entryCards.research,
+    key: "evidence",
+    icon: ShieldCheckIcon,
+    ...MESSAGES.home.entryCards.evidence,
+  },
+  {
+    key: "prices",
+    icon: TrendingDownIcon,
+    ...MESSAGES.home.entryCards.prices,
+  },
+  {
+    key: "alerts",
+    icon: BellRingIcon,
+    ...MESSAGES.home.entryCards.alerts,
   },
   {
     key: "compare",
-    href: APP_ROUTES.COMPARE,
+    icon: ScaleIcon,
     ...MESSAGES.home.entryCards.compare,
   },
   {
-    key: "alternatives",
-    href: APP_ROUTES.SEARCH,
-    ...MESSAGES.home.entryCards.alternatives,
+    key: "preferences",
+    icon: SlidersHorizontalIcon,
+    ...MESSAGES.home.entryCards.preferences,
   },
   {
-    key: "needs",
-    href: null,
-    ...MESSAGES.home.entryCards.needs,
+    key: "alternatives",
+    icon: ShuffleIcon,
+    ...MESSAGES.home.entryCards.alternatives,
   },
 ] as const
 
@@ -64,9 +79,6 @@ export function HomeResearchHero() {
   const [lastPayload, setLastPayload] = useState<StartResearchPayload | null>(
     null
   )
-  const [focusRequest, setFocusRequest] = useState<{
-    readonly id: number
-  } | null>(null)
 
   const handleSlashAction = (
     command: ResearchSlashCommand,
@@ -150,81 +162,82 @@ export function HomeResearchHero() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-8 py-6">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
-          {MESSAGES.home.heroTitle}
-        </h1>
-        <p className="max-w-xl text-sm text-pretty text-muted-foreground sm:text-base">
-          {MESSAGES.home.heroSubtitle}
-        </p>
-      </div>
+    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-12 py-6">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+            {MESSAGES.home.heroTitle}
+          </h1>
+          <p className="max-w-xl text-sm text-pretty text-muted-foreground sm:text-base">
+            {MESSAGES.home.heroSubtitle}
+          </p>
+        </div>
 
-      <div className="flex flex-col gap-4">
-        <ResearchComposer
-          isPending={startMutation.isPending}
-          focusRequest={focusRequest}
-          onSlashAction={handleSlashAction}
-          onSubmit={async (payload) => {
-            await startResearch({
-              rawInput: payload.rawInput,
-              productIds: payload.productIds,
-              variantIds: payload.variantIds,
-            })
-          }}
-        />
+        <div className="flex flex-col gap-4">
+          <ResearchComposer
+            isPending={startMutation.isPending}
+            onSlashAction={handleSlashAction}
+            onSubmit={async (payload) => {
+              await startResearch({
+                rawInput: payload.rawInput,
+                productIds: payload.productIds,
+                variantIds: payload.variantIds,
+              })
+            }}
+          />
 
-        <ResearchSuggestions
-          disabled={startMutation.isPending}
-          onSelect={(prompt) =>
-            void startResearch({ rawInput: prompt }).catch(() => undefined)
-          }
-        />
-      </div>
-
-      {authError || startMutation.error ? (
-        <ErrorState
-          error={authError ?? startMutation.error}
-          isRetrying={startMutation.isPending}
-          onRetry={
-            lastPayload
-              ? () => {
-                  void startResearch(lastPayload).catch(() => undefined)
-                }
-              : undefined
-          }
-        />
-      ) : null}
-
-      <div className="grid gap-3 pt-2 sm:grid-cols-2">
-        {HOME_ENTRY_CARDS.map((item) => (
-          <Item
-            key={item.key}
-            variant="outline"
-            render={
-              item.href ? (
-                <Link href={item.href} />
-              ) : (
-                <button
-                  type="button"
-                  className="w-full cursor-pointer text-left"
-                  onClick={() =>
-                    setFocusRequest((prev) => ({ id: (prev?.id ?? 0) + 1 }))
-                  }
-                />
-              )
+          <ResearchSuggestions
+            disabled={startMutation.isPending}
+            onSelect={(prompt) =>
+              void startResearch({ rawInput: prompt }).catch(() => undefined)
             }
-          >
-            <ItemContent>
-              <ItemTitle>{item.title}</ItemTitle>
-              <ItemDescription>{item.description}</ItemDescription>
-            </ItemContent>
-            <ItemActions>
-              <ArrowRightIcon aria-hidden="true" />
-            </ItemActions>
-          </Item>
-        ))}
+          />
+        </div>
+
+        {authError || startMutation.error ? (
+          <ErrorState
+            error={authError ?? startMutation.error}
+            isRetrying={startMutation.isPending}
+            onRetry={
+              lastPayload
+                ? () => {
+                    void startResearch(lastPayload).catch(() => undefined)
+                  }
+                : undefined
+            }
+          />
+        ) : null}
       </div>
+
+      <section
+        aria-labelledby="home-capabilities-heading"
+        className="flex flex-col gap-4"
+      >
+        <h2
+          id="home-capabilities-heading"
+          className="text-center text-xs font-medium tracking-wider text-muted-foreground uppercase"
+        >
+          {MESSAGES.home.capabilitiesTitle}
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {HOME_CAPABILITY_CARDS.map((item) => {
+            const Icon = item.icon
+            return (
+              <Card key={item.key} size="sm" className="h-full">
+                <CardHeader className="gap-2">
+                  <div className="flex size-8 items-center justify-center rounded-md bg-muted text-foreground">
+                    <Icon className="size-4" aria-hidden="true" />
+                  </div>
+                  <CardTitle>{item.title}</CardTitle>
+                  <CardDescription className="text-xs leading-relaxed">
+                    {item.description}
+                  </CardDescription>
+                </CardHeader>
+              </Card>
+            )
+          })}
+        </div>
+      </section>
     </div>
   )
 }

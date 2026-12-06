@@ -5,8 +5,8 @@ export const siteConfig = {
   description:
     "Evidence-backed product research, price intelligence, review analysis, and personalized trade-off synthesis.",
   links: {
-    twitter: "https://twitter.com",
-    github: "https://github.com",
+    linkedin: "https://www.linkedin.com/in/eaysin-mia/",
+    github: "https://github.com/eaysin-mia/buy-wise",
   },
   navItems: [
     {

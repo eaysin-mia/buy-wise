@@ -7,8 +7,8 @@
 
 ## 2. Landing Page Capability Cards (`HomeResearchHero`)
 
-- [x] 2.1 Update `MESSAGES.home.entryCards` in `apps/web/constants/messages.ts` with clear, non-overlapping copy for the 4 BuyWise capabilities (`Evidence-Backed Reports`, `Compare Variants`, `Search & Alternatives`, `Match Your Needs`).
-- [x] 2.2 Update `ENTRY_LINKS` in `apps/web/features/research/components/home-research-hero.tsx` so the first 3 cards link to `/research`, `/compare`, and `/search` and the 4th card (`Match Your Needs`) focuses/pre-fills `ResearchComposer`; add unit tests in `apps/web/features/research/__tests__/research-components.test.tsx` and run `pnpm --filter web test`.
+- [x] 2.1 Update `MESSAGES.home.entryCards` and `capabilitiesTitle` in `apps/web/constants/messages.ts` with clear, PRD-aligned copy for all 6 BuyWise pillars (including Price History & Discounts, Price Drop Alerts & Notifications, and Personalized Fit & Preferences).
+- [x] 2.2 Update `HOME_CAPABILITY_CARDS` in `apps/web/features/research/components/home-research-hero.tsx` to render a 3x2 `Card` capability grid (`max-w-4xl`) with icon badges; update unit tests in `apps/web/features/research/__tests__/research-components.test.tsx` and run `pnpm --filter web test`.
 
 ## 3. Verification
 

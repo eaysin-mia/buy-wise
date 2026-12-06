@@ -21,26 +21,37 @@ export const MESSAGES = {
     heroTitle: "What are you looking to buy?",
     heroSubtitle:
       "Evidence-backed product intelligence, verified local prices, and honest trade-offs.",
+    capabilitiesTitle: "Everything you need before buying",
     entryCards: {
-      research: {
+      evidence: {
         title: "Evidence-Backed Reports",
         description:
-          "Structured buying verdicts with cited specs, reviews, and trade-offs.",
+          "Cited specs, customer & pro reviews, recurring issue clusters, and spec-conflict checks.",
+      },
+      prices: {
+        title: "Price History & Discounts",
+        description:
+          "Live BDT seller offers, 90-day price trends, open-box savings, and suspicious listing flags.",
+      },
+      alerts: {
+        title: "Price Drop Alerts & Notifications",
+        description:
+          "Set target-price, % drop, or restock alerts via email and in-app notifications.",
       },
       compare: {
-        title: "Compare Variants",
+        title: "Side-by-Side Comparison",
         description:
-          "Put up to 3 variants side by side with clear spec and price differences.",
+          "Compare up to 3 variants on normalized specs, price deltas, and real trade-offs.",
+      },
+      preferences: {
+        title: "Personalized Fit & Preferences",
+        description:
+          "Adapts verdicts to your budget, warranty, and brand preferences in English, Bangla, or Banglish.",
       },
       alternatives: {
-        title: "Search & Alternatives",
+        title: "Smart Alternatives",
         description:
-          "Browse verified phones, laptops, and audio or find cheaper upgrades.",
-      },
-      needs: {
-        title: "Match Your Needs",
-        description:
-          "Describe your budget and priorities in plain language above.",
+          "Explore cheaper, comparable, or upgrade options with clear price differences and trade-offs.",
       },
     },
   },

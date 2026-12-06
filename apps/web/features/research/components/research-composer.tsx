@@ -195,10 +195,6 @@ export interface ResearchComposerProps {
     command: ResearchSlashCommand,
     mentions: readonly AttachedProductMention[]
   ) => void
-  readonly focusRequest?: {
-    readonly id: number
-    readonly prefill?: string
-  } | null
   readonly className?: string
 }
 
@@ -210,7 +206,6 @@ export function ResearchComposer({
   onSubmit,
   onCancel,
   onSlashAction,
-  focusRequest = null,
   className,
 }: ResearchComposerProps) {
   const [text, setText] = useState("")
@@ -219,16 +214,6 @@ export function ResearchComposer({
   const [trigger, setTrigger] = useState<ActiveTrigger | null>(null)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
-    if (!focusRequest) {
-      return
-    }
-    if (focusRequest.prefill && text.trim().length === 0) {
-      setText(focusRequest.prefill)
-    }
-    textareaRef.current?.focus()
-  }, [focusRequest?.id])
 
   const searchResult = useSearchProducts(
     { q: trigger?.query.trim() || undefined, limit: 8 },

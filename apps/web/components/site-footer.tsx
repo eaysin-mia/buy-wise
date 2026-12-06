@@ -1,20 +1,32 @@
 import Link from "next/link"
-
-import { APP_ROUTES } from "@/constants/app-routes"
 import { siteConfig } from "@/constants/config"
 
 export function SiteFooter() {
   return (
-    <footer className="border-t bg-background">
-      <div className="container flex h-(--footer-height) items-center justify-between gap-4 text-xs text-muted-foreground sm:text-sm">
-        <span>{siteConfig.name} — Evidence-backed product research.</span>
-        <div className="flex items-center gap-4">
-          <Link href={APP_ROUTES.TERMS} className="hover:underline">
-            Terms
-          </Link>
-          <Link href={APP_ROUTES.PRIVACY} className="hover:underline">
-            Privacy
-          </Link>
+    <footer className="">
+      <div className="container-wrapper px-4 xl:px-6">
+        <div className="flex h-(--footer-height) items-center justify-between">
+          <div className="w-full px-1 text-center text-xs leading-loose text-muted-foreground sm:text-sm">
+            Built by{" "}
+            <a
+              href={siteConfig.links.linkedin}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium underline underline-offset-4"
+            >
+              Eaysin Mia
+            </a>{" "}
+            . The source code is available on{" "}
+            <a
+              href={siteConfig.links.github}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium underline underline-offset-4"
+            >
+              GitHub
+            </a>
+            .
+          </div>
         </div>
       </div>
     </footer>
