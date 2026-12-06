@@ -291,7 +291,7 @@ export function SearchCatalogClient({
               ) : null}
               <Button
                 size="sm"
-                render={<Link href={APP_ROUTES.RESEARCH} />}
+                render={<Link href={APP_ROUTES.RESEARCH_WITH_QUERY(q)} />}
                 nativeButton={false}
               >
                 <SparklesIcon data-icon="inline-start" aria-hidden="true" />

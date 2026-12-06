@@ -6,6 +6,7 @@ import type { ParsedPageOfferDto, SourceDto } from '@buywise/dtos/sources';
 import { TransactionService } from '#infra/database/transaction.service.js';
 import { stripTrackingParams } from '#infra/http/url-utils.js';
 import { SafeFetcher } from '#infra/safe-fetcher.service.js';
+import { CatalogService } from '#modules/catalog/application/catalog.service.js';
 import { EvidenceService } from '#modules/evidence/application/evidence.service.js';
 import { SourcesService } from '#modules/ingestion/application/sources.service.js';
 import { parseJsonLdProductPage } from '#modules/ingestion/domain/jsonld-product.parser.js';
@@ -22,6 +23,7 @@ import { EntityMatchingService } from './entity-matching.service.js';
 export class IngestUrlUseCase {
   constructor(
     private readonly entityMatching: EntityMatchingService,
+    private readonly catalogService: CatalogService,
     private readonly sourcesService: SourcesService,
     private readonly listingsService: ListingsService,
     private readonly pricesService: PricesService,
@@ -104,7 +106,7 @@ export class IngestUrlUseCase {
         return { source, offer: null, decision: null };
       }
 
-      const decision = await this.entityMatching.matchCandidate({
+      let decision = await this.entityMatching.matchCandidate({
         sourceId: source.id,
         title: offer.title,
         brandName: offer.brandName,
@@ -130,6 +132,40 @@ export class IngestUrlUseCase {
           success: true,
         });
         return { source, offer, decision };
+      }
+
+      if (
+        !decision.productId &&
+        offer.priceMinor !== undefined &&
+        offer.priceMinor > 0 &&
+        offer.brandName
+      ) {
+        const autoCataloged =
+          await this.catalogService.ensureAutoCatalogProduct({
+            title: offer.title,
+            brandName: offer.brandName,
+            modelNumber: offer.modelNumber,
+            imageUrls: offer.imageUrls,
+            officialUrl: offer.canonicalUrl,
+            attributes: offer.attributes,
+            identifiers: offer.identifiers,
+            sourceId: source.id,
+          });
+        if (autoCataloged) {
+          decision = {
+            ...decision,
+            productId: autoCataloged.product.id,
+            variantId: autoCataloged.variantId,
+            result: 'SAME_PRODUCT',
+            state: 'AUTO_ACCEPTED',
+            reasons: [
+              ...decision.reasons,
+              autoCataloged.created
+                ? 'Auto-cataloged canonical product from verified retailer offer'
+                : 'Matched canonical product after auto-catalog lookup',
+            ],
+          };
+        }
       }
 
       const { savedListing, createdNew } = await this.tx.withTransaction(

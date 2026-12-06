@@ -33,17 +33,23 @@ import {
 } from '#infra/database/transaction.service.js';
 import { AdminAuditLogService } from '#modules/admin/application/admin-audit-log.service.js';
 import {
+  BrandSlugConflictError,
   BrandSlugImmutableError,
   CatalogEntityNotFoundError,
   CatalogMergeError,
   CategoryNotLeafError,
+  CategorySlugConflictError,
+  IdentifierConflictError,
+  ProductSlugConflictError,
 } from '../domain/catalog.errors.js';
 import {
   buildCanonicalVariantKey,
   buildProductSearchText,
+  inferLaunchCategory,
   normalizeIdentifierValue,
   normalizeName,
   resolveIdentifierScopeKey,
+  slugifyCatalogName,
 } from '../domain/catalog.normalizers.js';
 import { BrandRepository } from '../repositories/brand/brand.repository.js';
 import { CategoryRepository } from '../repositories/category/category.repository.js';
@@ -51,6 +57,23 @@ import { ProductIdentifierRepository } from '../repositories/product-identifier/
 import { ProductVariantRepository } from '../repositories/product-variant/product-variant.repository.js';
 import { ProductRepository } from '../repositories/product/product.repository.js';
 import { SpecDefinitionRepository } from '../repositories/spec-definition/spec-definition.repository.js';
+
+export interface AutoCatalogProductInput {
+  title: string;
+  brandName: string;
+  modelNumber?: string;
+  imageUrls?: string[];
+  officialUrl?: string;
+  attributes?: Record<string, string>;
+  identifiers?: Array<{ type: IdentifierType; value: string }>;
+  sourceId?: string;
+}
+
+export interface AutoCatalogProductResult {
+  product: ProductDto;
+  variantId: string;
+  created: boolean;
+}
 
 @Injectable()
 export class CatalogService {
@@ -664,6 +687,226 @@ export class CatalogService {
     );
     if (!deleted) {
       throw new CatalogEntityNotFoundError('ProductIdentifier', identifierId);
+    }
+  }
+
+  /**
+   * Idempotently resolves or creates an ACTIVE canonical product + default variant
+   * from a high-confidence retailer offer discovered during URL ingestion.
+   */
+  async ensureAutoCatalogProduct(
+    input: AutoCatalogProductInput,
+  ): Promise<AutoCatalogProductResult | null> {
+    const productName = input.title.trim().slice(0, 200);
+    const productSlug = slugifyCatalogName(productName);
+    if (!productName || !productSlug) {
+      return null;
+    }
+
+    const brand = await this.resolveOrCreateBrandForAutoCatalog(
+      input.brandName,
+    );
+    if (!brand) {
+      return null;
+    }
+
+    const existing = await this.findExistingActiveProduct(
+      productSlug,
+      productName,
+      brand.id,
+      input.modelNumber,
+    );
+    if (existing?.defaultVariantId) {
+      return {
+        product: existing,
+        variantId: existing.defaultVariantId,
+        created: false,
+      };
+    }
+
+    const category = await this.resolveOrCreateLeafCategoryForAutoCatalog(
+      productName,
+      input.attributes,
+    );
+    if (!category) {
+      return null;
+    }
+
+    const images = (input.imageUrls ?? []).slice(0, 12).map((url, idx) => ({
+      url,
+      isPrimary: idx === 0,
+      rights: 'LINK_ONLY' as const,
+    }));
+
+    let product: ProductDto;
+    try {
+      product = await this.createProduct({
+        brandId: brand.id,
+        categoryId: category.id,
+        name: productName,
+        slug: productSlug,
+        aliases: [],
+        modelNumber: input.modelNumber?.trim().slice(0, 80) || undefined,
+        officialUrl: input.officialUrl,
+        images,
+        lifecycle: { stage: 'CURRENT' },
+        origin: 'PIPELINE',
+        status: 'ACTIVE',
+      });
+    } catch (error) {
+      if (error instanceof ProductSlugConflictError) {
+        const conflicted = await this.products.findByIdOrSlug(productSlug);
+        if (
+          conflicted &&
+          conflicted.status === 'ACTIVE' &&
+          conflicted.defaultVariantId
+        ) {
+          return {
+            product: conflicted,
+            variantId: conflicted.defaultVariantId,
+            created: false,
+          };
+        }
+      }
+      throw error;
+    }
+
+    if (!product.defaultVariantId) {
+      return null;
+    }
+
+    await this.attachAutoCatalogIdentifiers(
+      product.id,
+      product.defaultVariantId,
+      input,
+    );
+
+    return {
+      product,
+      variantId: product.defaultVariantId,
+      created: true,
+    };
+  }
+
+  private async resolveOrCreateBrandForAutoCatalog(
+    rawBrandName: string,
+  ): Promise<BrandDto | null> {
+    const brandName = rawBrandName.trim().slice(0, 120);
+    const brandSlug = slugifyCatalogName(brandName);
+    if (!brandName || !brandSlug) {
+      return null;
+    }
+
+    let brand = await this.brands.findBySlug(brandSlug);
+    if (!brand) {
+      try {
+        brand = await this.createBrand({
+          name: brandName,
+          slug: brandSlug,
+          aliases: [],
+          status: 'ACTIVE',
+        });
+      } catch (error) {
+        if (error instanceof BrandSlugConflictError) {
+          brand = await this.brands.findBySlug(brandSlug);
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    return brand && brand.status === 'ACTIVE' ? brand : null;
+  }
+
+  private async resolveOrCreateLeafCategoryForAutoCatalog(
+    title: string,
+    attributes?: Record<string, string>,
+  ): Promise<CategoryDto | null> {
+    const inferred = inferLaunchCategory(title, attributes);
+    let category = await this.categories.findBySlug(inferred.slug);
+
+    if (!category) {
+      try {
+        category = await this.createCategory({
+          name: inferred.name,
+          slug: inferred.slug,
+          variantOptionKeys: [],
+          defaultComparisonKeys: [],
+          sortOrder: 0,
+          status: 'ACTIVE',
+        });
+      } catch (error) {
+        if (error instanceof CategorySlugConflictError) {
+          category = await this.categories.findBySlug(inferred.slug);
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    if (category && category.status === 'ACTIVE' && category.isLeaf) {
+      return category;
+    }
+
+    const leaves = await this.categories.findMany({
+      limit: 50,
+    });
+    return leaves.items.find((c) => c.status === 'ACTIVE' && c.isLeaf) ?? null;
+  }
+
+  private async findExistingActiveProduct(
+    productSlug: string,
+    productName: string,
+    brandId: string,
+    modelNumber?: string,
+  ): Promise<ProductDto | null> {
+    const bySlug = await this.products.findByIdOrSlug(productSlug);
+    if (bySlug && bySlug.status === 'ACTIVE') {
+      return bySlug;
+    }
+
+    const candidates = await this.products.searchActiveCandidates(
+      productName,
+      5,
+    );
+    const normalizedTargetName = normalizeName(productName);
+    const normalizedModel = modelNumber?.trim().toLowerCase();
+
+    return (
+      candidates.find(
+        (candidate) =>
+          candidate.brandId === brandId &&
+          (candidate.normalizedName === normalizedTargetName ||
+            (normalizedModel !== undefined &&
+              normalizedModel.length > 0 &&
+              candidate.modelNumber?.trim().toLowerCase() === normalizedModel)),
+      ) ?? null
+    );
+  }
+
+  private async attachAutoCatalogIdentifiers(
+    productId: string,
+    variantId: string,
+    input: AutoCatalogProductInput,
+  ): Promise<void> {
+    const identifiers = input.identifiers ?? [];
+    for (const identifier of identifiers) {
+      const trimmed = identifier.value.trim();
+      if (!trimmed) {
+        continue;
+      }
+      try {
+        await this.addProductIdentifier(productId, {
+          variantId,
+          type: identifier.type,
+          value: trimmed,
+          sourceId: input.sourceId,
+        });
+      } catch (error) {
+        if (!(error instanceof IdentifierConflictError)) {
+          throw error;
+        }
+      }
     }
   }
 }

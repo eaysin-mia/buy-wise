@@ -255,6 +255,7 @@ export interface ResearchComposerProps {
   readonly placeholder?: string
   readonly isPending?: boolean
   readonly isActive?: boolean
+  readonly initialText?: string
   readonly initialMentions?: readonly AttachedProductMention[]
   readonly onSubmit: (
     payload: ResearchComposerSubmitPayload
@@ -268,12 +269,13 @@ export function ResearchComposer({
   placeholder = MESSAGES.research.composerPlaceholder,
   isPending = false,
   isActive = false,
+  initialText = "",
   initialMentions = [],
   onSubmit,
   onCancel,
   className,
 }: ResearchComposerProps) {
-  const [text, setText] = useState("")
+  const [text, setText] = useState(initialText)
   const [mentions, setMentions] =
     useState<readonly AttachedProductMention[]>(initialMentions)
   const [selectedAction, setSelectedAction] =

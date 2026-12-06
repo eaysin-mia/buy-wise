@@ -127,9 +127,15 @@ async function createHarness() {
 
   const brandCreate = vi.fn<BrandRepository['create']>();
   const brandFindById = vi.fn<BrandRepository['findById']>();
+  const brandFindBySlug = vi.fn<BrandRepository['findBySlug']>();
   const categoryFindById = vi.fn<CategoryRepository['findById']>();
+  const categoryFindBySlug = vi.fn<CategoryRepository['findBySlug']>();
+  const categoryCreate = vi.fn<CategoryRepository['create']>();
   const productFindById = vi.fn<ProductRepository['findById']>();
   const productFindByIdOrSlug = vi.fn<ProductRepository['findByIdOrSlug']>();
+  const productSearchActiveCandidates = vi.fn<
+    ProductRepository['searchActiveCandidates']
+  >(async () => []);
   const productCreate = vi.fn<ProductRepository['create']>();
   const productSetMerged = vi.fn<ProductRepository['setMerged']>();
   const productClaimRefreshLease =
@@ -174,7 +180,7 @@ async function createHarness() {
         useValue: {
           create: brandCreate,
           findById: brandFindById,
-          findBySlug: vi.fn(),
+          findBySlug: brandFindBySlug,
           findMany: vi.fn(),
           updateById: vi.fn(),
         },
@@ -183,9 +189,9 @@ async function createHarness() {
         provide: CategoryRepository,
         useValue: {
           findById: categoryFindById,
-          findBySlug: vi.fn(),
-          findMany: vi.fn(),
-          create: vi.fn(),
+          findBySlug: categoryFindBySlug,
+          findMany: vi.fn(async () => ({ items: [], nextCursor: null })),
+          create: categoryCreate,
           setLeaf: vi.fn(),
           updateById: vi.fn(),
         },
@@ -210,7 +216,7 @@ async function createHarness() {
           claimRefreshLease: productClaimRefreshLease,
           releaseRefreshState: vi.fn(),
           incrementVariantCount: productIncrementVariantCount,
-          searchActiveCandidates: vi.fn(),
+          searchActiveCandidates: productSearchActiveCandidates,
         },
       },
       {
@@ -244,9 +250,13 @@ async function createHarness() {
     auditRecord,
     brandCreate,
     brandFindById,
+    brandFindBySlug,
     categoryFindById,
+    categoryFindBySlug,
+    categoryCreate,
     productFindById,
     productFindByIdOrSlug,
+    productSearchActiveCandidates,
     productCreate,
     productSetMerged,
     productClaimRefreshLease,
@@ -479,5 +489,86 @@ describe('CatalogService & MergeCatalogUseCase', () => {
     expect(first.acquired).toBe(true);
     expect(second.acquired).toBe(false);
     expect(second.product.refresh.lockedUntil).toBe(lockedUntil);
+  });
+
+  it('auto-catalogs an unseen product with inferred leaf category, brand, and default variant', async () => {
+    const h = await createHarness();
+    const createdBrand = makeBrand({ name: 'OnePlus', slug: 'oneplus' });
+    const createdCategory = makeCategory({
+      name: 'Smartphones',
+      slug: 'smartphones',
+    });
+    const createdProduct = makeProduct({
+      id: PROD_A_ID,
+      brandId: createdBrand.id,
+      categoryId: createdCategory.id,
+      name: 'OnePlus Nord CE 5 5G',
+      slug: 'oneplus-nord-ce-5-5g',
+      origin: 'PIPELINE',
+      defaultVariantId: VAR_A_ID,
+    });
+
+    h.brandFindBySlug.mockResolvedValueOnce(null);
+    h.brandCreate.mockResolvedValueOnce(createdBrand);
+    h.productFindByIdOrSlug.mockResolvedValueOnce(null);
+    h.categoryFindBySlug.mockResolvedValueOnce(null);
+    h.categoryCreate.mockResolvedValueOnce(createdCategory);
+    h.brandFindById.mockResolvedValueOnce(createdBrand);
+    h.categoryFindById.mockResolvedValueOnce(createdCategory);
+    h.variantCreate.mockResolvedValueOnce(makeVariant());
+    h.productCreate.mockResolvedValueOnce(createdProduct);
+
+    const result = await h.catalog.ensureAutoCatalogProduct({
+      title: 'OnePlus Nord CE 5 5G',
+      brandName: 'OnePlus',
+      imageUrls: ['https://example.com/nord-ce5.jpg'],
+      officialUrl: 'https://www.startech.com.bd/oneplus-nord-ce-5',
+    });
+
+    expect(result).not.toBeNull();
+    expect(result?.created).toBe(true);
+    expect(result?.product.slug).toBe('oneplus-nord-ce-5-5g');
+    expect(result?.variantId).toBe(VAR_A_ID);
+    expect(h.brandCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: 'oneplus', status: 'ACTIVE' }),
+    );
+    expect(h.categoryCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: 'smartphones', isLeaf: true }),
+      expect.anything(),
+    );
+    expect(h.productCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: 'PIPELINE',
+        status: 'ACTIVE',
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('reuses an existing ACTIVE product without creating duplicates in ensureAutoCatalogProduct', async () => {
+    const h = await createHarness();
+    const existingBrand = makeBrand({ name: 'OnePlus', slug: 'oneplus' });
+    const existingProduct = makeProduct({
+      id: PROD_A_ID,
+      brandId: existingBrand.id,
+      name: 'OnePlus Nord CE 5 5G',
+      slug: 'oneplus-nord-ce-5-5g',
+      defaultVariantId: VAR_A_ID,
+    });
+
+    h.brandFindBySlug.mockResolvedValueOnce(existingBrand);
+    h.productFindByIdOrSlug.mockResolvedValueOnce(existingProduct);
+
+    const result = await h.catalog.ensureAutoCatalogProduct({
+      title: 'OnePlus Nord CE 5 5G',
+      brandName: 'OnePlus',
+    });
+
+    expect(result).toEqual({
+      product: existingProduct,
+      variantId: VAR_A_ID,
+      created: false,
+    });
+    expect(h.productCreate).not.toHaveBeenCalled();
   });
 });

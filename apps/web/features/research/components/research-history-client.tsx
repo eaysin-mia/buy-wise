@@ -31,7 +31,13 @@ import {
 import { ApiError } from "@/lib/api-errors"
 import { authClient } from "@/lib/auth-client"
 
-export function ResearchHistoryClient() {
+export interface ResearchHistoryClientProps {
+  readonly initialQuery?: string
+}
+
+export function ResearchHistoryClient({
+  initialQuery = "",
+}: ResearchHistoryClientProps) {
   const router = useRouter()
   const { data: clientSession } = useSession(authClient)
   const startMutation = useStartResearch()
@@ -138,6 +144,7 @@ export function ResearchHistoryClient() {
             />
           ) : null}
           <ResearchComposer
+            initialText={initialQuery}
             isPending={startMutation.isPending}
             onSubmit={async (payload) => {
               if (

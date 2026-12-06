@@ -63,3 +63,51 @@ export function buildProductSearchText(parts: {
     .trim()
     .replace(/\s+/g, ' ');
 }
+
+export function slugifyCatalogName(value: string, maxLength = 100): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLength)
+    .replace(/-+$/g, '');
+}
+
+const LAUNCH_CATEGORY_RULES: Array<{
+  slug: string;
+  name: string;
+  pattern: RegExp;
+}> = [
+  {
+    slug: 'laptops',
+    name: 'Laptops',
+    pattern:
+      /\b(laptop|notebook|ultrabook|macbook|chromebook|thinkpad|vivobook|zenbook|ideapad|inspiron|pavilion|probook|elitebook|rog|legion|omen)\b/i,
+  },
+  {
+    slug: 'audio',
+    name: 'Audio',
+    pattern:
+      /\b(headphone|headphones|earbud|earbuds|earphone|earphones|tws|airpods|speaker|speakers|soundbar|headset|anc)\b/i,
+  },
+  {
+    slug: 'smartphones',
+    name: 'Smartphones',
+    pattern:
+      /\b(smartphone|smartphones|phone|mobile|5g|iphone|galaxy|pixel|redmi|poco|oneplus|realme|vivo|oppo|xiaomi|nothing|motorola|nokia)\b/i,
+  },
+];
+
+export function inferLaunchCategory(
+  title: string,
+  attributes?: Record<string, string>,
+): { slug: string; name: string } {
+  const haystack = [title, ...Object.values(attributes ?? {})].join(' ');
+  for (const rule of LAUNCH_CATEGORY_RULES) {
+    if (rule.pattern.test(haystack)) {
+      return { slug: rule.slug, name: rule.name };
+    }
+  }
+  return { slug: 'electronics', name: 'Electronics' };
+}

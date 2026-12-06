@@ -119,6 +119,8 @@ describe('IngestUrlUseCase', () => {
   async function createUseCase(mocks: {
     findActiveByHostname?: SourcesService['findActiveByHostname'];
     safeFetch?: SafeFetcher['fetch'];
+    searchActiveProducts?: CatalogService['searchActiveProducts'];
+    ensureAutoCatalogProduct?: CatalogService['ensureAutoCatalogProduct'];
     recordObservationIfChanged?: PricesService['recordObservationIfChanged'];
     upsertIngestedListing?: ListingsService['upsertIngestedListing'];
     recordSpecEvidenceBatch?: EvidenceService['recordSpecEvidenceBatch'];
@@ -139,8 +141,11 @@ describe('IngestUrlUseCase', () => {
             })),
             findIdentifierByScopedValue: vi.fn(async () => null),
             findProductById: vi.fn(async () => makeProduct()),
-            searchActiveProducts: vi.fn(async () => [makeProduct()]),
+            searchActiveProducts:
+              mocks.searchActiveProducts ?? vi.fn(async () => [makeProduct()]),
             findVariantsByProduct: vi.fn(async () => [makeVariant()]),
+            ensureAutoCatalogProduct:
+              mocks.ensureAutoCatalogProduct ?? vi.fn(async () => null),
           },
         },
         {
@@ -397,5 +402,110 @@ describe('IngestUrlUseCase', () => {
       expect.objectContaining({ status: 'SUCCEEDED' }),
     );
     expect(recordRunOutcome).toHaveBeenCalledWith(SOURCE_ID, { success: true });
+  });
+
+  it('auto-catalogs an unseen high-confidence offer and links listing to the new product', async () => {
+    const html = `
+      <html><head>
+        <script type="application/ld+json">
+          {
+            "@context": "https://schema.org",
+            "@type": "Product",
+            "name": "OnePlus Nord CE 5 5G",
+            "brand": { "@type": "Brand", "name": "OnePlus" },
+            "sku": "OP-CE5",
+            "offers": {
+              "@type": "Offer",
+              "price": "34999",
+              "priceCurrency": "BDT",
+              "availability": "https://schema.org/InStock"
+            }
+          }
+        </script>
+      </head><body></body></html>
+    `;
+
+    const autoProduct = makeProduct({
+      name: 'OnePlus Nord CE 5 5G',
+      slug: 'oneplus-nord-ce-5-5g',
+      origin: 'PIPELINE',
+    });
+    const ensureAutoCatalogProduct = vi.fn(async () => ({
+      product: autoProduct,
+      variantId: VARIANT_ID,
+      created: true,
+    }));
+    const upsertIngestedListing = vi.fn<
+      ListingsService['upsertIngestedListing']
+    >(async (input) => ({
+      id: LISTING_ID,
+      listingKey: input.listingKey,
+      sourceId: SOURCE_ID,
+      sellerId: SELLER_ID,
+      url: input.url,
+      canonicalUrl: input.canonicalUrl,
+      isAffiliate: false,
+      title: input.title,
+      rawAttributes: {},
+      productId: input.productId,
+      variantId: input.variantId,
+      match: input.match,
+      condition: 'NEW' as const,
+      country: 'BD',
+      currency: 'BDT',
+      current: {
+        priceMinor: 3499900,
+        currency: 'BDT',
+        availability: 'IN_STOCK' as const,
+        observedAt: NOW,
+        lastChangedAt: NOW,
+        changed: true,
+      },
+      status: 'ACTIVE' as const,
+      flags: [],
+      firstSeenAt: NOW,
+      lastCheckedAt: NOW,
+      lastSeenAt: NOW,
+      nextCheckAt: NOW,
+      failCount: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    }));
+
+    const { useCase } = await createUseCase({
+      findActiveByHostname: vi.fn(async () => makeSource()),
+      safeFetch: vi.fn(async () => ({
+        status: 200,
+        headers: new Headers(),
+        text: html,
+      })),
+      searchActiveProducts: vi.fn(async () => []),
+      ensureAutoCatalogProduct,
+      upsertIngestedListing,
+    });
+
+    const res = await useCase.ingestUrl({
+      url: 'https://www.startech.com.bd/oneplus-nord-ce-5',
+      country: 'BD',
+      currency: 'BDT',
+    });
+
+    expect(ensureAutoCatalogProduct).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'OnePlus Nord CE 5 5G',
+        brandName: 'OnePlus',
+        sourceId: SOURCE_ID,
+      }),
+    );
+    expect(res.decision?.productId).toBe(PRODUCT_ID);
+    expect(res.decision?.variantId).toBe(VARIANT_ID);
+    expect(res.decision?.state).toBe('AUTO_ACCEPTED');
+    expect(upsertIngestedListing).toHaveBeenCalledWith(
+      expect.objectContaining({
+        productId: PRODUCT_ID,
+        variantId: VARIANT_ID,
+      }),
+      expect.anything(),
+    );
   });
 });

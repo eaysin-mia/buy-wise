@@ -5,6 +5,8 @@ export const APP_ROUTES = {
   PRODUCT: (slug: string) => `/p/${encodeURIComponent(slug)}`,
   ALTERNATIVES: (slug: string) => `/alternatives/${encodeURIComponent(slug)}`,
   RESEARCH: "/research",
+  RESEARCH_WITH_QUERY: (q: string) =>
+    q.trim() ? `/research?q=${encodeURIComponent(q.trim())}` : "/research",
   RESEARCH_SESSION: (id: string) => `/research/${encodeURIComponent(id)}`,
   RESEARCH_SHARE: (token: string) =>
     `/research/share/${encodeURIComponent(token)}`,

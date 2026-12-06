@@ -7,10 +7,18 @@ export const metadata: Metadata = {
   title: MESSAGES.research.historyTitle,
 }
 
-export default function ResearchHistoryPage() {
+export default async function ResearchHistoryPage({
+  searchParams,
+}: {
+  readonly searchParams: Promise<{ q?: string | string[] }>
+}) {
+  const params = await searchParams
+  const rawQ = Array.isArray(params.q) ? params.q[0] : params.q
+  const initialQuery = typeof rawQ === "string" ? rawQ.trim() : ""
+
   return (
     <div className="relative flex h-full max-h-full min-h-0 flex-1 flex-col overflow-hidden">
-      <ResearchHistoryClient />
+      <ResearchHistoryClient initialQuery={initialQuery} />
     </div>
   )
 }
