@@ -10,10 +10,6 @@ export const siteConfig = {
   },
   navItems: [
     {
-      href: APP_ROUTES.HOME,
-      label: "Home",
-    },
-    {
       href: APP_ROUTES.SEARCH,
       label: "Search",
     },

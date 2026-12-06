@@ -23,21 +23,24 @@ export const MESSAGES = {
       "Evidence-backed product intelligence, verified local prices, and honest trade-offs.",
     entryCards: {
       research: {
-        title: "Deep Research",
-        description: "Get a structured buying report with cited sources.",
+        title: "Evidence-Backed Reports",
+        description:
+          "Structured buying verdicts with cited specs, reviews, and trade-offs.",
       },
       compare: {
         title: "Compare Variants",
         description:
-          "Put up to 3 variants side by side with clear differences.",
+          "Put up to 3 variants side by side with clear spec and price differences.",
       },
       alternatives: {
-        title: "Find Alternatives",
-        description: "Explore cheaper, comparable, or upgrade options.",
+        title: "Search & Alternatives",
+        description:
+          "Browse verified phones, laptops, and audio or find cheaper upgrades.",
       },
       needs: {
-        title: "Find for Your Needs",
-        description: "Describe your budget and priorities in plain language.",
+        title: "Match Your Needs",
+        description:
+          "Describe your budget and priorities in plain language above.",
       },
     },
   },

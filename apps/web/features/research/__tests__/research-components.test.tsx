@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 
+import { APP_ROUTES } from "@/constants/app-routes"
+import { HOME_ENTRY_CARDS } from "@/features/research/components/home-research-hero"
 import { detectQueryInputType } from "@/features/research/components/research-composer"
 import {
   isReportDataStale,
@@ -52,5 +54,21 @@ describe("research utils & composer input detection", () => {
     expect(
       isReportDataStale(report, Date.parse("2026-12-01T07:00:00.000Z"))
     ).toBe(true)
+  })
+
+  it("defines four non-overlapping landing page capability cards", () => {
+    expect(HOME_ENTRY_CARDS).toHaveLength(4)
+    expect(HOME_ENTRY_CARDS.map((card) => card.href)).toEqual([
+      APP_ROUTES.RESEARCH,
+      APP_ROUTES.COMPARE,
+      APP_ROUTES.SEARCH,
+      null,
+    ])
+    expect(HOME_ENTRY_CARDS.map((card) => card.title)).toEqual([
+      "Evidence-Backed Reports",
+      "Compare Variants",
+      "Search & Alternatives",
+      "Match Your Needs",
+    ])
   })
 })

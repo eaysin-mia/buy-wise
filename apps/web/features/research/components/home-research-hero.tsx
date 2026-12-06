@@ -27,7 +27,7 @@ import { createResearchIdempotencyKey } from "@/features/research/utils/research
 import { ApiError } from "@/lib/api-errors"
 import { authClient } from "@/lib/auth-client"
 
-const ENTRY_LINKS = [
+export const HOME_ENTRY_CARDS = [
   {
     key: "research",
     href: APP_ROUTES.RESEARCH,
@@ -45,7 +45,7 @@ const ENTRY_LINKS = [
   },
   {
     key: "needs",
-    href: APP_ROUTES.RESEARCH,
+    href: null,
     ...MESSAGES.home.entryCards.needs,
   },
 ] as const
@@ -64,6 +64,9 @@ export function HomeResearchHero() {
   const [lastPayload, setLastPayload] = useState<StartResearchPayload | null>(
     null
   )
+  const [focusRequest, setFocusRequest] = useState<{
+    readonly id: number
+  } | null>(null)
 
   const handleSlashAction = (
     command: ResearchSlashCommand,
@@ -160,6 +163,7 @@ export function HomeResearchHero() {
       <div className="flex flex-col gap-4">
         <ResearchComposer
           isPending={startMutation.isPending}
+          focusRequest={focusRequest}
           onSlashAction={handleSlashAction}
           onSubmit={async (payload) => {
             await startResearch({
@@ -193,11 +197,23 @@ export function HomeResearchHero() {
       ) : null}
 
       <div className="grid gap-3 pt-2 sm:grid-cols-2">
-        {ENTRY_LINKS.map((item) => (
+        {HOME_ENTRY_CARDS.map((item) => (
           <Item
             key={item.key}
             variant="outline"
-            render={<Link href={item.href} />}
+            render={
+              item.href ? (
+                <Link href={item.href} />
+              ) : (
+                <button
+                  type="button"
+                  className="w-full cursor-pointer text-left"
+                  onClick={() =>
+                    setFocusRequest((prev) => ({ id: (prev?.id ?? 0) + 1 }))
+                  }
+                />
+              )
+            }
           >
             <ItemContent>
               <ItemTitle>{item.title}</ItemTitle>

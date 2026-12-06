@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { APP_ROUTES } from "@/constants/app-routes"
+import { siteConfig } from "@/constants/config"
 import {
   getAppNavigationItems,
   getMobileDockItems,
@@ -76,5 +77,13 @@ describe("app navigation config", () => {
     expect(
       isMoreNavActive(APP_ROUTES.SETTINGS_NOTIFICATIONS, { isAdmin: false })
     ).toBe(false)
+  })
+
+  it("keeps marketing header navigation focused on public discovery routes", () => {
+    expect(siteConfig.navItems).toEqual([
+      { href: APP_ROUTES.SEARCH, label: "Search" },
+      { href: APP_ROUTES.RESEARCH, label: "Research" },
+      { href: APP_ROUTES.COMPARE, label: "Compare" },
+    ])
   })
 })
