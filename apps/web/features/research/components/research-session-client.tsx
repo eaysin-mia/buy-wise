@@ -184,13 +184,13 @@ export function ResearchSessionClient({
 
   const reportCopyText = reportQuery.data
     ? [
-      `Verdict: ${reportQuery.data.verdict}`,
-      ...reportQuery.data.blocks.flatMap((b) =>
-        "body" in b && b.body
-          ? [`${b.title ?? b.type.toUpperCase()}\n${b.body}`]
-          : []
-      ),
-    ].join("\n\n")
+        `Verdict: ${reportQuery.data.verdict}`,
+        ...reportQuery.data.blocks.flatMap((b) =>
+          "body" in b && b.body
+            ? [`${b.title ?? b.type.toUpperCase()}\n${b.body}`]
+            : []
+        ),
+      ].join("\n\n")
     : ""
 
   return (
@@ -406,8 +406,8 @@ export function ResearchSessionClient({
         <div className="shrink-0 px-3 pt-2 pb-4 sm:px-6 sm:pb-6">
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
             {startMutation.error instanceof ApiError &&
-              startMutation.error.statusCode === 429 &&
-              clientSession?.user.isAnonymous ? (
+            startMutation.error.statusCode === 429 &&
+            clientSession?.user.isAnonymous ? (
               <GuestUpgradePrompt
                 redirectTo={APP_ROUTES.RESEARCH_SESSION(sessionId)}
               />

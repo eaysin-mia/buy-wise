@@ -3,11 +3,10 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { HistoryIcon, PlusIcon, SparklesIcon } from "lucide-react"
+import { HistoryIcon, SquarePenIcon } from "lucide-react"
 
 import {
   SidebarGroup,
-  SidebarGroupAction,
   SidebarGroupLabel,
   SidebarMenu,
   SidebarMenuButton,
@@ -44,28 +43,20 @@ export function NavRecentResearch({
     [closeMobile, renderLink]
   )
 
-  const isResearchActive = pathname === APP_ROUTES.RESEARCH
+  const isNewResearchActive = pathname === APP_ROUTES.RESEARCH
 
   return (
     <SidebarGroup>
       <SidebarGroupLabel>Recent research</SidebarGroupLabel>
-      <SidebarGroupAction
-        aria-label="New research"
-        title="New research"
-        render={linkRender(APP_ROUTES.RESEARCH)}
-      >
-        <PlusIcon />
-        <span className="sr-only">New research</span>
-      </SidebarGroupAction>
       <SidebarMenu>
         <SidebarMenuItem>
           <SidebarMenuButton
-            isActive={isResearchActive}
-            tooltip="All research"
+            isActive={isNewResearchActive}
+            tooltip="New research"
             render={linkRender(APP_ROUTES.RESEARCH)}
           >
-            <SparklesIcon />
-            <span>All research</span>
+            <SquarePenIcon />
+            <span>New research</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
 
@@ -89,11 +80,8 @@ export function NavRecentResearch({
         !historyQuery.error &&
         sessions.length === 0 ? (
           <SidebarMenuItem className="group-data-[collapsible=icon]:hidden">
-            <SidebarMenuButton
-              render={linkRender(APP_ROUTES.RESEARCH)}
-              className="text-sidebar-foreground/70"
-            >
-              <span>Start new research</span>
+            <SidebarMenuButton disabled className="text-sidebar-foreground/70">
+              <span>No recent research</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         ) : null}

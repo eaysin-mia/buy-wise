@@ -1,6 +1,6 @@
 "use client"
 
-import type { } from "@workspace/ui/lib/auth/auth-plugin"
+import type {} from "@workspace/ui/lib/auth/auth-plugin"
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query"
 import { useSession } from "@workspace/ui/components/auth"
 import { AuthProvider } from "@workspace/ui/components/auth/auth-provider"

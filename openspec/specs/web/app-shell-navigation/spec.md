@@ -8,29 +8,28 @@ Defines the authenticated BuyWise app-shell desktop sidebar, recent research gro
 
 ### Requirement: Desktop sidebar follows recommended BuyWise IA
 
-The app shell MUST render a desktop sidebar with `Notifications`, `Search`, and `Compare` in the primary group (no `Home` or duplicate `Research`), a `Recent research` group, `Library` (`Watchlist`), and bottom-pinned `Settings` (`Account`, `Security`, `Preferences`) using `APP_ROUTES` constants.
+The app shell MUST render a desktop sidebar with `Inbox`, `Search`, and `Compare` in the primary group (no `Home` or duplicate `All research`), a `Recent research` group with `New research` first followed by recent sessions, `Library` (`Watchlist`), and bottom-pinned `Settings` (`Account`, `Security`, `Preferences`) using `APP_ROUTES` constants.
 
 #### Scenario: Authenticated user sees recommended desktop IA
 
 - GIVEN an authenticated non-admin user opens the app shell
 - WHEN the desktop sidebar renders
-- THEN it shows `Notifications`, `Search`, and `Compare` in the primary group
-- AND it shows a `Recent research` group with an `All research` entry
+- THEN it shows `Inbox`, `Search`, and `Compare` in the primary group
+- AND it shows a `Recent research` group with `New research` first followed by recent sessions
 - AND it shows `Watchlist` in `Library`
 - AND it shows `Account`, `Security`, and `Preferences` in bottom `Settings`
-- AND it does not show `Home` or a duplicate top-level `Research` item
+- AND it does not show `Home` or a duplicate `All research` item
 
 ### Requirement: Recent research uses shadcn sidebar patterns
 
-The Recent research group MUST follow `@workspace/ui` sidebar patterns with a `SidebarGroupAction` for “New research” (`APP_ROUTES.RESEARCH`), `All research` (`APP_ROUTES.RESEARCH`), dynamic session items (`APP_ROUTES.RESEARCH_SESSION(id)`), and `Start new research` when empty (no `View all`), keeping `All research` accessible in icon-collapsed mode.
+The Recent research group MUST follow `@workspace/ui` sidebar patterns, rendering `New research` (`APP_ROUTES.RESEARCH`) as its first item followed by recent session items (`APP_ROUTES.RESEARCH_SESSION(id)`) or a muted `No recent research` label when empty.
 
 #### Scenario: Empty recent research state
 
 - GIVEN the research history query returns no sessions
 - WHEN the Recent research group renders
-- THEN it shows `All research`
-- AND it shows `Start new research`
-- AND it does not show `View all`
+- THEN it shows `New research` first followed by a muted `No recent research` item
+- AND does not show `All research`
 
 #### Scenario: Recent research session is active
 

@@ -1,11 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
 import type { ResearchMode } from "@buywise/dtos/research"
 import { useSession } from "@workspace/ui/components/auth"
 import { useRouter } from "next/navigation"
-import { Button } from "@workspace/ui/components/button"
 import {
   Empty,
   EmptyContent,
@@ -14,7 +12,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@workspace/ui/components/empty"
-import { MessageCircleDashedIcon, PlusIcon } from "lucide-react"
+import { MessageCircleDashedIcon } from "lucide-react"
 
 import { AppHeader } from "@/components/layout/app-header"
 import { ErrorState } from "@/components/state-feedback"
@@ -107,17 +105,6 @@ export function ResearchHistoryClient() {
             onDeleteSession={(id) => deleteMutation.mutate(id)}
           />
         }
-        actions={
-          <Button
-            variant="outline"
-            size="sm"
-            nativeButton={false}
-            render={<Link href={APP_ROUTES.RESEARCH} />}
-          >
-            <PlusIcon data-icon="inline-start" aria-hidden="true" />
-            <span className="hidden sm:inline">New</span>
-          </Button>
-        }
       />
 
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center p-6">
@@ -156,10 +143,10 @@ export function ResearchHistoryClient() {
               onRetry={
                 lastDraft
                   ? () => {
-                    void startResearchSession({ rawInput: lastDraft }).catch(
-                      () => undefined
-                    )
-                  }
+                      void startResearchSession({ rawInput: lastDraft }).catch(
+                        () => undefined
+                      )
+                    }
                   : undefined
               }
             />

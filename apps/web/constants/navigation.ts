@@ -1,9 +1,9 @@
 import { createElement } from "react"
 import type { LucideIcon } from "lucide-react"
 import {
-  BellIcon,
   BookmarkIcon,
   GitCompareIcon,
+  InboxIcon,
   SearchIcon,
   Settings2Icon,
   ShieldIcon,
@@ -51,9 +51,9 @@ export interface AppNavigationConfig {
 export const appNavigation: AppNavigationConfig = {
   navMain: [
     {
-      title: "Notifications",
+      title: "Inbox",
       url: APP_ROUTES.SETTINGS_NOTIFICATIONS,
-      icon: BellIcon,
+      icon: InboxIcon,
     },
     {
       title: "Search",

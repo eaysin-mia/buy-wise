@@ -13,7 +13,7 @@ describe("app navigation config", () => {
     const nav = getAppNavigationItems(APP_ROUTES.SEARCH, { isAdmin: false })
 
     expect(nav.navMain.map((item) => item.title)).toEqual([
-      "Notifications",
+      "Inbox",
       "Search",
       "Compare",
     ])
