@@ -3,12 +3,15 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuthAccountLinkRegistry } from '#infra/auth/auth-link-registry.js';
 import { InfraModule } from '#infra/infra.module.js';
 import { AiModule } from '#modules/ai/ai.module.js';
+import { AlertsModule } from '#modules/alerts/alerts.module.js';
 import { CatalogModule } from '#modules/catalog/catalog.module.js';
 import { EvidenceModule } from '#modules/evidence/evidence.module.js';
 import { IngestionModule } from '#modules/ingestion/ingestion.module.js';
 import { ListingsModule } from '#modules/listings/listings.module.js';
 import { MatchingModule } from '#modules/matching/matching.module.js';
+import { MeModule } from '#modules/me/me.module.js';
 import { PricesModule } from '#modules/prices/prices.module.js';
+import { ResearchActionService } from './application/research-action.service.js';
 import { ResearchOrchestratorService } from './application/research-orchestrator.service.js';
 import { ResearchService } from './application/research.service.js';
 import { ResearchMessageRepository } from './repositories/research-message/research-message.repository.js';
@@ -32,11 +35,13 @@ import { ResearchController } from './research.controller.js';
   imports: [
     InfraModule,
     AiModule,
+    AlertsModule,
     CatalogModule,
     EvidenceModule,
     IngestionModule,
     ListingsModule,
     MatchingModule,
+    MeModule,
     PricesModule,
     MongooseModule.forFeature([
       { name: ResearchSessionDocument.name, schema: ResearchSessionSchema },
@@ -50,9 +55,10 @@ import { ResearchController } from './research.controller.js';
     ResearchMessageRepository,
     ResearchReportRepository,
     ResearchOrchestratorService,
+    ResearchActionService,
     ResearchService,
   ],
-  exports: [ResearchService, ResearchOrchestratorService],
+  exports: [ResearchService, ResearchActionService, ResearchOrchestratorService],
 })
 export class ResearchModule implements OnModuleInit {
   constructor(

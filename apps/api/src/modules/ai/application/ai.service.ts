@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
-import { CountryCodeSchema, CurrencyCodeSchema } from '@buywise/dtos';
+import {
+  AlertTypeSchema,
+  CountryCodeSchema,
+  CurrencyCodeSchema,
+  ImportanceLevelSchema,
+  NotificationChannelSchema,
+  PremiumPreferenceSchema,
+} from '@buywise/dtos';
 import {
   type AlternativeCandidateInputDto,
   type AlternativeEngineOutputDto,
@@ -38,6 +45,7 @@ import {
 } from '../domain/evidence-gate.rules.js';
 import { LlmRouterService } from '../llm/llm.router.js';
 import { ALTERNATIVE_ENGINE_SYSTEM_PROMPT } from '../prompts/alternative-engine.prompt.js';
+import { FOLLOW_UP_ACTION_SYSTEM_PROMPT } from '../prompts/follow-up-action.prompt.js';
 import {
   FOLLOW_UP_STREAM_SYSTEM_PROMPT,
   FOLLOW_UP_SYSTEM_PROMPT,
@@ -46,6 +54,51 @@ import { QUERY_PARSER_SYSTEM_PROMPT } from '../prompts/query-parser.prompt.js';
 import { RESEARCH_SYNTHESIZER_SYSTEM_PROMPT } from '../prompts/research-synthesizer.prompt.js';
 import { REVIEW_ANALYZER_SYSTEM_PROMPT } from '../prompts/review-analyzer.prompt.js';
 import { EmbeddingRepository } from '../repositories/embedding.repository.js';
+
+export const FollowUpActionExtractionSchema = z.object({
+  actionType: z.enum([
+    'NONE',
+    'CREATE_PRICE_ALERT',
+    'SAVE_PRODUCT',
+    'SET_USER_PREFERENCE',
+    'INGEST_PRODUCT_URL',
+    'REFRESH_PRODUCT',
+    'COMPARE_VARIANTS',
+  ]),
+  productQuery: z.string().trim().min(1).max(200).optional(),
+  productNames: z.array(z.string().trim().min(1).max(200)).max(3).optional(),
+  url: z.string().url().max(1000).optional(),
+  alertType: AlertTypeSchema.optional(),
+  targetPriceMinor: z.number().int().positive().optional(),
+  percentDrop: z.number().positive().max(95).optional(),
+  channels: z.array(NotificationChannelSchema).min(1).max(3).optional(),
+  country: CountryCodeSchema.optional(),
+  currency: CurrencyCodeSchema.optional(),
+  notes: z.string().trim().max(500).optional(),
+  preferencePatch: z
+    .object({
+      country: CountryCodeSchema.optional(),
+      currency: CurrencyCodeSchema.optional(),
+      budgetSensitivity: ImportanceLevelSchema.optional(),
+      longevityPreference: ImportanceLevelSchema.optional(),
+      repairabilityImportance: ImportanceLevelSchema.optional(),
+      warrantyImportance: ImportanceLevelSchema.optional(),
+      localSellerPreference: ImportanceLevelSchema.optional(),
+      premiumPreference: PremiumPreferenceSchema.optional(),
+      notifications: z
+        .object({
+          email: z.boolean().optional(),
+          webPush: z.boolean().optional(),
+          inApp: z.boolean().optional(),
+        })
+        .optional(),
+    })
+    .optional(),
+});
+
+export type FollowUpActionExtractionDto = z.infer<
+  typeof FollowUpActionExtractionSchema
+>;
 
 export const REGISTERED_DAILY_RESEARCH_QUOTA = 20;
 export const GUEST_HOURLY_RESEARCH_QUOTA = 1;
@@ -296,6 +349,68 @@ export class AiService {
       temperature: 0.2,
       signal,
     });
+  }
+
+  async extractFollowUpAction(input: {
+    userMessage: string;
+    sessionTitle?: string;
+    intentProductNames?: readonly string[];
+    sessionProducts: Array<{ productId: string; name: string; slug: string }>;
+    pendingAction?: {
+      type: string;
+      productName?: string;
+      missingFields: readonly string[];
+    };
+    defaultCountry: string;
+    defaultCurrency: string;
+  }): Promise<{ data: FollowUpActionExtractionDto; modelInfo: ModelInfoDto }> {
+    const sanitizedProducts = input.sessionProducts.slice(0, 6).map((p) => ({
+      name: p.name.slice(0, 200),
+      slug: p.slug.slice(0, 160),
+    }));
+
+    try {
+      return await this.llmRouter.generate({
+        schema: FollowUpActionExtractionSchema,
+        system: FOLLOW_UP_ACTION_SYSTEM_PROMPT,
+        input: {
+          userMessage: input.userMessage.slice(0, 2000),
+          ...(input.sessionTitle
+            ? { sessionTitle: input.sessionTitle.slice(0, 300) }
+            : {}),
+          ...(input.intentProductNames && input.intentProductNames.length > 0
+            ? {
+                intentProductNames: input.intentProductNames
+                  .slice(0, 6)
+                  .map((n) => n.slice(0, 200)),
+              }
+            : {}),
+          sessionProducts: sanitizedProducts,
+          ...(input.pendingAction ? { pendingAction: input.pendingAction } : {}),
+          defaultCountry: input.defaultCountry,
+          defaultCurrency: input.defaultCurrency,
+        },
+        promptVersion: 'follow-up-action.v1',
+        temperature: 0,
+      });
+    } catch (error) {
+      if (
+        error instanceof AiProviderError ||
+        error instanceof AiRateLimitError
+      ) {
+        this.logger.warn(
+          `extractFollowUpAction fell back to NONE: ${error.message}`,
+        );
+      }
+      return {
+        data: { actionType: 'NONE' },
+        modelInfo: {
+          provider: 'deterministic',
+          model: 'follow-up-action-fallback',
+          promptVersion: 'follow-up-action.v1',
+        },
+      };
+    }
   }
 
   async ensureProductEmbedding(

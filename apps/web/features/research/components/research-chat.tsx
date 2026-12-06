@@ -1,6 +1,8 @@
 "use client"
 
 import type {
+  CancelResearchActionDto,
+  ConfirmResearchActionDto,
   ReportSourceCitationDto,
   ResearchMessageDto,
 } from "@buywise/dtos/research"
@@ -18,27 +20,44 @@ import {
 } from "@/features/evidence/components/evidence-chip"
 import { MarkdownContent } from "@/features/research/components/markdown-content"
 import { MessageActions } from "@/features/research/components/message-actions"
+import { ResearchActionCard } from "@/features/research/components/research-action-card"
 
 export interface ResearchChatProps {
+  readonly sessionId?: string
   readonly messages: readonly ResearchMessageDto[]
   readonly sources?: readonly ReportSourceCitationDto[]
+  readonly isAnonymous?: boolean
   readonly isLoading?: boolean
   readonly isSending?: boolean
+  readonly isConfirmingAction?: boolean
+  readonly isCancellingAction?: boolean
+  readonly actionError?: unknown
   readonly pendingUserContent?: string | null
   readonly streamingContent?: string
   readonly streamError?: Error | null
   readonly error?: unknown
+  readonly onSubmitFollowUp?: (content: string) => void
+  readonly onConfirmAction?: (payload: ConfirmResearchActionDto) => void
+  readonly onCancelAction?: (payload: CancelResearchActionDto) => void
 }
 
 export function ResearchChat({
+  sessionId = "",
   messages,
   sources = [],
+  isAnonymous = false,
   isLoading = false,
   isSending = false,
+  isConfirmingAction = false,
+  isCancellingAction = false,
+  actionError,
   pendingUserContent = null,
   streamingContent = "",
   streamError = null,
   error,
+  onSubmitFollowUp,
+  onConfirmAction,
+  onCancelAction,
 }: ResearchChatProps) {
   const evidenceById = new Map(
     sources.map(fromReportSourceDto).map((s) => [s.id, s])
@@ -91,6 +110,21 @@ export function ResearchChat({
               <Message align="start">
                 <MessageContent className="gap-3">
                   <MarkdownContent content={msg.content} />
+                  {msg.actionProposal ? (
+                    <ResearchActionCard
+                      sessionId={sessionId}
+                      messageId={msg.id}
+                      proposal={msg.actionProposal}
+                      isAnonymous={isAnonymous}
+                      isSubmittingFollowUp={isSending}
+                      isConfirming={isConfirmingAction}
+                      isCancelling={isCancellingAction}
+                      confirmError={actionError}
+                      onSubmitFollowUp={onSubmitFollowUp}
+                      onConfirm={onConfirmAction}
+                      onCancel={onCancelAction}
+                    />
+                  ) : null}
                   {msg.evidenceIds.length > 0 ? (
                     <div className="flex flex-wrap gap-1.5">
                       {msg.evidenceIds.map((evId) => {

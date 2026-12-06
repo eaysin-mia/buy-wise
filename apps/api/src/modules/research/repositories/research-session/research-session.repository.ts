@@ -536,6 +536,25 @@ export class ResearchSessionRepository {
     return doc ? mapResearchSessionToDto(doc) : null;
   }
 
+  async appendProductIds(
+    sessionId: string,
+    productIds: readonly string[],
+  ): Promise<void> {
+    if (!Types.ObjectId.isValid(sessionId) || productIds.length === 0) {
+      return;
+    }
+    const objectIds = toObjectIds(productIds);
+    if (objectIds.length === 0) {
+      return;
+    }
+    await this.model
+      .updateOne(
+        { _id: new Types.ObjectId(sessionId) },
+        { $addToSet: { productIds: { $each: objectIds } } },
+      )
+      .exec();
+  }
+
   async markFailed(input: MarkFailedInput): Promise<ResearchSessionDto | null> {
     if (!Types.ObjectId.isValid(input.sessionId)) {
       return null;

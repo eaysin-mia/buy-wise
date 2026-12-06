@@ -7,6 +7,7 @@ import type { RequestWithSession } from '#infra/auth/auth.decorators.js';
 import { configureApp } from '#infra/http/configure-app.js';
 import { HttpExceptionFilter } from '#infra/http/http-exception.filter.js';
 import { AiQuotaExceededError } from '#modules/ai/domain/ai.errors.js';
+import { ResearchActionService } from '../application/research-action.service.js';
 import { ResearchService } from '../application/research.service.js';
 import { ResearchReportNotFoundError } from '../domain/research.errors.js';
 import { ResearchController } from '../research.controller.js';
@@ -35,6 +36,10 @@ describe('ResearchController (HTTP pipeline)', () => {
       controllers: [ResearchController],
       providers: [
         { provide: ResearchService, useValue: mockService },
+        {
+          provide: ResearchActionService,
+          useValue: { confirmAction: vi.fn(), cancelAction: vi.fn() },
+        },
         { provide: APP_FILTER, useClass: HttpExceptionFilter },
         {
           provide: APP_GUARD,

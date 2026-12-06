@@ -11,8 +11,12 @@ import {
   SynthesizedClaimSchema,
 } from "../ai/research-synthesizer.dto.js"
 import {
+  AlertTypeSchema,
   ClaimKindSchema,
+  ImportanceLevelSchema,
   IngestionErrorCodeSchema,
+  NotificationChannelSchema,
+  PremiumPreferenceSchema,
   SourceMonetizationSchema,
 } from "../enums.js"
 import { createCursorPaginatedSchema } from "../pagination.dto.js"
@@ -322,6 +326,114 @@ export type CreateResearchResponseDto = z.infer<
   typeof CreateResearchResponseSchema
 >
 
+export const ActionProposalStatusSchema = z.enum([
+  "NEEDS_INPUT",
+  "READY_TO_CONFIRM",
+  "EXECUTING",
+  "EXECUTED",
+  "CANCELLED",
+])
+export type ActionProposalStatus = z.infer<typeof ActionProposalStatusSchema>
+
+export const ProposedActionTypeSchema = z.enum([
+  "CREATE_PRICE_ALERT",
+  "SAVE_PRODUCT",
+  "SET_USER_PREFERENCE",
+  "INGEST_PRODUCT_URL",
+  "REFRESH_PRODUCT",
+  "COMPARE_VARIANTS",
+])
+export type ProposedActionType = z.infer<typeof ProposedActionTypeSchema>
+
+export const ActionNotificationPatchSchema = z.object({
+  email: z.boolean().optional(),
+  webPush: z.boolean().optional(),
+  inApp: z.boolean().optional(),
+})
+export type ActionNotificationPatchDto = z.infer<
+  typeof ActionNotificationPatchSchema
+>
+
+export const ActionPreferencePatchSchema = z.object({
+  country: CountryCodeSchema.optional(),
+  currency: CurrencyCodeSchema.optional(),
+  budgetSensitivity: ImportanceLevelSchema.optional(),
+  longevityPreference: ImportanceLevelSchema.optional(),
+  repairabilityImportance: ImportanceLevelSchema.optional(),
+  warrantyImportance: ImportanceLevelSchema.optional(),
+  localSellerPreference: ImportanceLevelSchema.optional(),
+  premiumPreference: PremiumPreferenceSchema.optional(),
+  notifications: ActionNotificationPatchSchema.optional(),
+})
+export type ActionPreferencePatchDto = z.infer<
+  typeof ActionPreferencePatchSchema
+>
+
+export const ProposedActionSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("CREATE_PRICE_ALERT"),
+    productId: ObjectIdStringSchema.optional(),
+    variantId: ObjectIdStringSchema.optional(),
+    productName: z.string().trim().min(1).max(200),
+    productSlug: z.string().trim().min(1).max(160).optional(),
+    alertType: AlertTypeSchema.default("TARGET_PRICE"),
+    targetPriceMinor: z.number().int().positive().optional(),
+    percentDrop: z.number().positive().max(95).optional(),
+    currency: CurrencyCodeSchema.default("BDT"),
+    country: CountryCodeSchema.default("BD"),
+    channels: z
+      .array(NotificationChannelSchema)
+      .min(1)
+      .max(3)
+      .default(["IN_APP", "EMAIL"]),
+  }),
+  z.object({
+    type: z.literal("SAVE_PRODUCT"),
+    productId: ObjectIdStringSchema.optional(),
+    variantId: ObjectIdStringSchema.optional(),
+    productName: z.string().trim().min(1).max(200),
+    productSlug: z.string().trim().min(1).max(160).optional(),
+    country: CountryCodeSchema.default("BD"),
+    notes: z.string().trim().max(500).optional(),
+  }),
+  z.object({
+    type: z.literal("SET_USER_PREFERENCE"),
+    preferencePatch: ActionPreferencePatchSchema,
+  }),
+  z.object({
+    type: z.literal("INGEST_PRODUCT_URL"),
+    url: z.string().url().max(1000),
+    country: CountryCodeSchema.default("BD"),
+    currency: CurrencyCodeSchema.default("BDT"),
+  }),
+  z.object({
+    type: z.literal("REFRESH_PRODUCT"),
+    productId: ObjectIdStringSchema,
+    productName: z.string().trim().min(1).max(200),
+    productSlug: z.string().trim().min(1).max(160).optional(),
+  }),
+  z.object({
+    type: z.literal("COMPARE_VARIANTS"),
+    variantIds: z.array(ObjectIdStringSchema).min(2).max(3),
+    productNames: z.array(z.string().trim().min(1).max(200)).min(2).max(3),
+  }),
+])
+export type ProposedActionDto = z.infer<typeof ProposedActionSchema>
+
+export const ActionProposalSchema = z.object({
+  actionId: z.string().trim().min(1).max(80),
+  status: ActionProposalStatusSchema,
+  action: ProposedActionSchema,
+  missingFields: z.array(z.string().trim().min(1).max(60)).max(10).default([]),
+  clarifications: z.array(ClarificationQuestionSchema).max(3).default([]),
+  preferencePatch: ActionPreferencePatchSchema.optional(),
+  requiresAccount: z.boolean(),
+  summary: z.string().trim().min(1).max(500),
+  resultUrl: z.string().trim().min(1).max(500).optional(),
+  executedAt: IsoDateTimeSchema.optional(),
+})
+export type ActionProposalDto = z.infer<typeof ActionProposalSchema>
+
 export const ResearchMessageSchema = z.object({
   id: ObjectIdStringSchema,
   sessionId: ObjectIdStringSchema,
@@ -330,6 +442,7 @@ export const ResearchMessageSchema = z.object({
   content: z.string().min(1).max(4000),
   evidenceIds: z.array(ObjectIdStringSchema).max(20),
   modelInfo: ModelInfoSchema.optional(),
+  actionProposal: ActionProposalSchema.optional(),
   createdAt: IsoDateTimeSchema,
 })
 export type ResearchMessageDto = z.infer<typeof ResearchMessageSchema>
@@ -346,9 +459,44 @@ export const PostResearchMessageResponseSchema = z.object({
   answer: z.string().min(1),
   evidenceIds: z.array(ObjectIdStringSchema).max(20),
   claims: z.array(SynthesizedClaimSchema).max(20),
+  actionProposal: ActionProposalSchema.optional(),
 })
 export type PostResearchMessageResponseDto = z.infer<
   typeof PostResearchMessageResponseSchema
+>
+
+export const ConfirmResearchActionSchema = z.object({
+  messageId: ObjectIdStringSchema,
+  actionId: z.string().trim().min(1).max(80),
+  preferencePatch: ActionPreferencePatchSchema.optional(),
+  actionOverrides: z
+    .object({
+      variantId: ObjectIdStringSchema.optional(),
+      targetPriceMinor: z.number().int().positive().optional(),
+      percentDrop: z.number().positive().max(95).optional(),
+      channels: z.array(NotificationChannelSchema).min(1).max(3).optional(),
+      alertType: AlertTypeSchema.optional(),
+    })
+    .optional(),
+})
+export type ConfirmResearchActionDto = z.infer<
+  typeof ConfirmResearchActionSchema
+>
+
+export const CancelResearchActionSchema = z.object({
+  messageId: ObjectIdStringSchema,
+  actionId: z.string().trim().min(1).max(80),
+})
+export type CancelResearchActionDto = z.infer<
+  typeof CancelResearchActionSchema
+>
+
+export const ConfirmResearchActionResponseSchema = z.object({
+  message: ResearchMessageSchema,
+  resultUrl: z.string().trim().min(1).max(500).optional(),
+})
+export type ConfirmResearchActionResponseDto = z.infer<
+  typeof ConfirmResearchActionResponseSchema
 >
 
 export const ShareResearchResponseSchema = z.object({

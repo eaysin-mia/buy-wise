@@ -20,6 +20,11 @@ import {
 } from '@buywise/dtos';
 import type { AuthSessionDto } from '@buywise/dtos/auth';
 import {
+  type CancelResearchActionDto,
+  CancelResearchActionSchema,
+  type ConfirmResearchActionDto,
+  type ConfirmResearchActionResponseDto,
+  ConfirmResearchActionSchema,
   type CreateResearchDto,
   type CreateResearchMessageDto,
   CreateResearchMessageSchema,
@@ -29,6 +34,7 @@ import {
   type PaginatedResearchMessagesDto,
   type PaginatedResearchSessionsDto,
   type PostResearchMessageResponseDto,
+  type ResearchMessageDto,
   type ResearchReportDto,
   type ResearchSessionDto,
   type ShareResearchResponseDto,
@@ -42,11 +48,15 @@ import {
 } from '@buywise/dtos/research';
 import { Public, Session } from '#infra/auth/auth.decorators.js';
 import { IdempotencyKey } from '#infra/http/idempotency-key.decorator.js';
+import { ResearchActionService } from './application/research-action.service.js';
 import { ResearchService } from './application/research.service.js';
 
 @Controller('v1/research')
 export class ResearchController {
-  constructor(private readonly researchService: ResearchService) {}
+  constructor(
+    private readonly researchService: ResearchService,
+    private readonly researchActionService: ResearchActionService,
+  ) {}
 
   @Get('share/:token')
   @Public()
@@ -207,6 +217,38 @@ export class ResearchController {
         res.end();
       }
     }
+  }
+
+  @Post(':id/actions/confirm')
+  @HttpCode(HttpStatus.OK)
+  confirmAction(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @IdempotencyKey(IdempotencyKeyHeaderSchema) idempotencyKey: string,
+    @Body({ schema: ConfirmResearchActionSchema })
+    body: ConfirmResearchActionDto,
+  ): Promise<ConfirmResearchActionResponseDto> {
+    return this.researchActionService.confirmAction({
+      authSession: session,
+      sessionId: id,
+      dto: body,
+      idempotencyKey,
+    });
+  }
+
+  @Post(':id/actions/cancel')
+  @HttpCode(HttpStatus.OK)
+  cancelAction(
+    @Session() session: AuthSessionDto | null,
+    @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @Body({ schema: CancelResearchActionSchema })
+    body: CancelResearchActionDto,
+  ): Promise<ResearchMessageDto> {
+    return this.researchActionService.cancelAction({
+      authSession: session,
+      sessionId: id,
+      dto: body,
+    });
   }
 
   @Post(':id/share')

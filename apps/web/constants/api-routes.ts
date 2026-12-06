@@ -89,6 +89,10 @@ export const API_ROUTES = {
     `/v1/research/${encodeURIComponent(id)}/messages`,
   RESEARCH_MESSAGES_STREAM: (id: string) =>
     `/v1/research/${encodeURIComponent(id)}/messages/stream`,
+  RESEARCH_ACTION_CONFIRM: (id: string) =>
+    `/v1/research/${encodeURIComponent(id)}/actions/confirm`,
+  RESEARCH_ACTION_CANCEL: (id: string) =>
+    `/v1/research/${encodeURIComponent(id)}/actions/cancel`,
   RESEARCH_SHARE: (id: string) =>
     `/v1/research/${encodeURIComponent(id)}/share`,
   RESEARCH_SHARED_REPORT: (token: string) =>

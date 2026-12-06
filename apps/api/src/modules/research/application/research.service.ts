@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type { CursorPaginationQueryDto } from '@buywise/dtos';
 import type { ModelInfoDto } from '@buywise/dtos/ai';
 import type { AuthSessionDto } from '@buywise/dtos/auth';
@@ -7,6 +7,7 @@ import type { EvidenceDto, EvidenceRecordDto } from '@buywise/dtos/evidence';
 import type { PublicListingItemDto } from '@buywise/dtos/listings';
 import type { VariantPriceSummaryDto } from '@buywise/dtos/prices';
 import type {
+  ActionProposalDto,
   CreateResearchDto,
   CreateResearchMessageDto,
   CreateResearchResponseDto,
@@ -52,6 +53,7 @@ import {
 import { ResearchMessageRepository } from '../repositories/research-message/research-message.repository.js';
 import { ResearchReportRepository } from '../repositories/research-report/research-report.repository.js';
 import { ResearchSessionRepository } from '../repositories/research-session/research-session.repository.js';
+import { ResearchActionService } from './research-action.service.js';
 import { ResearchOrchestratorService } from './research-orchestrator.service.js';
 
 interface ResearchActor {
@@ -83,6 +85,7 @@ export class ResearchService {
     private readonly prices: PricesService,
     private readonly jobs: JobQueueService,
     private readonly tx: TransactionService,
+    @Optional() private readonly actionService?: ResearchActionService,
   ) {}
 
   async createResearch(
@@ -385,6 +388,51 @@ export class ResearchService {
       this.ai.assertWithinQuota({ isAnonymous: true, recentResearchCount: 1 });
     }
     const owned = await this.getOwnedSession(actor.userId, sessionId);
+
+    if (this.actionService) {
+      const actionProposal = await this.actionService.planFollowUpAction({
+        authSession,
+        session: owned,
+        userMessage: dto.content,
+      });
+      if (actionProposal) {
+        const answer =
+          actionProposal.status === 'NEEDS_INPUT'
+            ? 'Please provide the missing details below so I can prepare this action:'
+            : `${actionProposal.summary}. Review and confirm below to proceed.`;
+        const modelInfo: ModelInfoDto = {
+          provider: 'deterministic',
+          model: 'research-action-planner',
+          promptVersion: 'follow-up-action.v1',
+        };
+        const { userMessage, assistantMessage } =
+          await this.persistConversationTurn(
+            sessionId,
+            actor.userId,
+            dto.content,
+            answer,
+            [],
+            modelInfo,
+            actionProposal,
+          );
+        return {
+          userMessage,
+          assistantMessage,
+          answer,
+          evidenceIds: [],
+          claims: [
+            {
+              text: answer,
+              support: 'SUPPORTED',
+              claimKind: 'SYSTEM_OBSERVATION',
+              evidenceIds: [],
+            },
+          ],
+          actionProposal,
+        };
+      }
+    }
+
     const context = await this.collectFollowUpContext(owned, dto);
 
     let aiReply = await this.ai.answerFollowUp(
@@ -450,6 +498,55 @@ export class ResearchService {
       this.ai.assertWithinQuota({ isAnonymous: true, recentResearchCount: 1 });
     }
     const owned = await this.getOwnedSession(actor.userId, params.sessionId);
+
+    if (this.actionService) {
+      const actionProposal = await this.actionService.planFollowUpAction({
+        authSession: params.authSession,
+        session: owned,
+        userMessage: params.dto.content,
+      });
+      if (params.signal.aborted) {
+        return null;
+      }
+      if (actionProposal) {
+        const answer =
+          actionProposal.status === 'NEEDS_INPUT'
+            ? 'Please provide the missing details below so I can prepare this action:'
+            : `${actionProposal.summary}. Review and confirm below to proceed.`;
+        params.onDelta(answer);
+        const modelInfo: ModelInfoDto = {
+          provider: 'deterministic',
+          model: 'research-action-planner',
+          promptVersion: 'follow-up-action.v1',
+        };
+        const { userMessage, assistantMessage } =
+          await this.persistConversationTurn(
+            params.sessionId,
+            actor.userId,
+            params.dto.content,
+            answer,
+            [],
+            modelInfo,
+            actionProposal,
+          );
+        return {
+          userMessage,
+          assistantMessage,
+          answer,
+          evidenceIds: [],
+          claims: [
+            {
+              text: answer,
+              support: 'SUPPORTED',
+              claimKind: 'SYSTEM_OBSERVATION',
+              evidenceIds: [],
+            },
+          ],
+          actionProposal,
+        };
+      }
+    }
+
     const context = await this.collectFollowUpContext(owned, params.dto);
 
     let fullText = '';
@@ -667,6 +764,7 @@ export class ResearchService {
     answer: string,
     evidenceIds: readonly string[],
     modelInfo: ResearchMessageDto['modelInfo'],
+    actionProposal?: ActionProposalDto,
   ): Promise<PersistedConversationTurn> {
     return this.tx.withTransaction(async (tx) => {
       const userMessage = await this.messages.create(
@@ -688,6 +786,7 @@ export class ResearchService {
           content: answer,
           evidenceIds: [...evidenceIds],
           modelInfo,
+          ...(actionProposal ? { actionProposal } : {}),
         },
         tx,
       );

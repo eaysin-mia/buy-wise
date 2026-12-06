@@ -13,6 +13,7 @@ export function mapResearchMessageToDto(
     content: doc.content,
     evidenceIds: doc.evidenceIds.map((id) => id.toHexString()),
     ...(doc.modelInfo ? { modelInfo: doc.modelInfo } : {}),
+    ...(doc.actionProposal ? { actionProposal: doc.actionProposal } : {}),
     createdAt: doc.createdAt.toISOString(),
   };
 }

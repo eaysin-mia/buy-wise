@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import type {
+  CancelResearchActionDto,
+  ConfirmResearchActionDto,
   CreateResearchDto,
   CreateResearchMessageDto,
   SubmitClarificationDto,
@@ -12,6 +14,8 @@ import { researchKeys } from "@/features/research/hooks/queries"
 import {
   cancelResearchSession,
   clarifyResearch,
+  confirmResearchAction,
+  cancelResearchAction,
   deleteResearchSession,
   regenerateResearch,
   renameResearchSession,
@@ -210,6 +214,37 @@ export function useSubmitResearchFeedback(sessionId: string) {
     onSuccess: async () => {
       await queryClient.invalidateQueries({
         queryKey: researchKeys.session(sessionId),
+      })
+    },
+  })
+}
+
+export function useConfirmResearchAction(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({
+      input,
+      idempotencyKey,
+    }: {
+      input: ConfirmResearchActionDto
+      idempotencyKey: string
+    }) => confirmResearchAction(sessionId, input, idempotencyKey),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.messages(sessionId),
+      })
+    },
+  })
+}
+
+export function useCancelResearchAction(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: CancelResearchActionDto) =>
+      cancelResearchAction(sessionId, input),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({
+        queryKey: researchKeys.messages(sessionId),
       })
     },
   })

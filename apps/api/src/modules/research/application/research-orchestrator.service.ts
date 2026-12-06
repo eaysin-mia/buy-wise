@@ -887,6 +887,27 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     });
   }
 
+  async discoverAndCatalogProduct(input: {
+    readonly query: string;
+    readonly country: string;
+    readonly currency: string;
+  }): Promise<string[]> {
+    const discoveredProductIds: string[] = [];
+    await this.fetchAndRecordSearchEvidence({
+      query: input.query,
+      limit: 5,
+      ingestRetailers: true,
+      country: input.country,
+      currency: input.currency,
+      onProductIngested: async (productId) => {
+        if (!discoveredProductIds.includes(productId)) {
+          discoveredProductIds.push(productId);
+        }
+      },
+    });
+    return discoveredProductIds;
+  }
+
   private async collectLiveWebEvidence(
     ctx: ResearchPipelineContext,
     options?: {

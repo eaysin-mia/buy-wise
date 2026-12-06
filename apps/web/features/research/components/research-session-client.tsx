@@ -39,7 +39,9 @@ import {
 } from "@/features/research/components/research-progress"
 import {
   useCancelResearch,
+  useCancelResearchAction,
   useClarifyResearch,
+  useConfirmResearchAction,
   useRegenerateResearch,
   useResearchFollowUpStream,
   useShareResearch,
@@ -100,6 +102,8 @@ export function ResearchSessionClient({
   const startMutation = useStartResearch()
   const followUpMutation = useResearchFollowUpStream(sessionId)
   const feedbackMutation = useSubmitResearchFeedback(sessionId)
+  const confirmActionMutation = useConfirmResearchAction(sessionId)
+  const cancelActionMutation = useCancelResearchAction(sessionId)
 
   const isGuestFollowUpBlocked =
     Boolean(clientSession?.user.isAnonymous) &&
@@ -365,14 +369,33 @@ export function ResearchSessionClient({
 
                 {canLoadReport && !isMetaOrOutOfScope ? (
                   <ResearchChat
+                    sessionId={sessionId}
                     messages={messagesQuery.data?.items ?? []}
                     sources={reportQuery.data?.sources ?? []}
+                    isAnonymous={Boolean(clientSession?.user.isAnonymous)}
                     isLoading={messagesQuery.isLoading}
                     isSending={followUpMutation.isPending}
+                    isConfirmingAction={confirmActionMutation.isPending}
+                    isCancellingAction={cancelActionMutation.isPending}
+                    actionError={
+                      confirmActionMutation.error ?? cancelActionMutation.error
+                    }
                     pendingUserContent={followUpMutation.pendingUserContent}
                     streamingContent={followUpMutation.streamingContent}
                     streamError={followUpMutation.error}
                     error={messagesQuery.error}
+                    onSubmitFollowUp={(content) => {
+                      void followUpMutation.mutate({ content })
+                    }}
+                    onConfirmAction={(payload) => {
+                      confirmActionMutation.mutate({
+                        input: payload,
+                        idempotencyKey: createResearchIdempotencyKey(),
+                      })
+                    }}
+                    onCancelAction={(payload) => {
+                      cancelActionMutation.mutate(payload)
+                    }}
                   />
                 ) : null}
               </MessageScrollerContent>

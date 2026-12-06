@@ -1,5 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { type MessageRole, MessageRoleSchema } from '@buywise/dtos/research';
+import {
+  type ActionProposalDto,
+  type MessageRole,
+  MessageRoleSchema,
+} from '@buywise/dtos/research';
 import {
   type HydratedDocument,
   Schema as MongooseSchema,
@@ -32,6 +36,12 @@ export class ResearchMessageDocument {
 
   @Prop({ type: ModelInfoSubdocument, required: false })
   modelInfo?: ModelInfoSubdocument;
+
+  @Prop({ type: MongooseSchema.Types.Mixed, required: false })
+  actionProposal?: ActionProposalDto;
+
+  @Prop({ type: String, required: false })
+  actionIdempotencyKey?: string;
 }
 
 export type ResearchMessageHydratedDocument =
@@ -42,3 +52,4 @@ export const ResearchMessageSchema = SchemaFactory.createForClass(
 
 ResearchMessageSchema.index({ sessionId: 1, _id: 1 });
 ResearchMessageSchema.index({ userId: 1 });
+ResearchMessageSchema.index({ userId: 1, sessionId: 1, actionIdempotencyKey: 1 });

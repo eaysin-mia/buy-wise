@@ -1,5 +1,9 @@
 import type { CursorPaginationQueryDto } from "@buywise/dtos"
 import {
+  type CancelResearchActionDto,
+  type ConfirmResearchActionDto,
+  type ConfirmResearchActionResponseDto,
+  ConfirmResearchActionResponseSchema,
   type CreateResearchDto,
   type CreateResearchMessageDto,
   type CreateResearchResponseDto,
@@ -9,6 +13,8 @@ import {
   type PaginatedResearchSessionsDto,
   PaginatedResearchSessionsSchema,
   type PostResearchMessageResponseDto,
+  type ResearchMessageDto,
+  ResearchMessageSchema,
   type ResearchReportDto,
   ResearchReportSchema,
   type ResearchSessionDto,
@@ -259,5 +265,29 @@ export function submitResearchFeedback(
     method: "POST",
     body: input,
     schema: ResearchSessionSchema,
+  })
+}
+
+export function confirmResearchAction(
+  sessionId: string,
+  input: ConfirmResearchActionDto,
+  idempotencyKey: string
+): Promise<ConfirmResearchActionResponseDto> {
+  return apiClient(API_ROUTES.RESEARCH_ACTION_CONFIRM(sessionId), {
+    method: "POST",
+    body: input,
+    schema: ConfirmResearchActionResponseSchema,
+    idempotencyKey,
+  })
+}
+
+export function cancelResearchAction(
+  sessionId: string,
+  input: CancelResearchActionDto
+): Promise<ResearchMessageDto> {
+  return apiClient(API_ROUTES.RESEARCH_ACTION_CANCEL(sessionId), {
+    method: "POST",
+    body: input,
+    schema: ResearchMessageSchema,
   })
 }
