@@ -3,11 +3,13 @@ import Link from "next/link"
 import { viewPaths } from "@better-auth-ui/core"
 import { notFound } from "next/navigation"
 
+import { Alert, AlertDescription, AlertTitle } from "@workspace/ui/components/alert"
 import { Auth } from "@workspace/ui/components/auth/auth"
 import { FieldDescription } from "@workspace/ui/components/field"
+import { BookmarkCheckIcon } from "lucide-react"
 import { APP_ROUTES } from "@/constants/app-routes"
 import { siteConfig } from "@/constants/config"
-import { redirectIfAuthenticated } from "@/features/auth/session"
+import { getCurrentSession, redirectIfAuthenticated } from "@/features/auth/session"
 
 const validAuthPaths = new Set<string>(Object.values(viewPaths.auth))
 
@@ -81,9 +83,21 @@ export default async function AuthPage({
   }
 
   const isEntryView = entryAuthPaths.has(path)
+  const session = isEntryView ? await getCurrentSession() : null
+  const isAnonymousGuest = Boolean(session?.user.isAnonymous)
 
   return (
     <div className="container flex flex-1 flex-col items-center justify-center gap-6 py-10">
+      {isEntryView && isAnonymousGuest ? (
+        <Alert className="max-w-sm">
+          <BookmarkCheckIcon />
+          <AlertTitle>Save your research</AlertTitle>
+          <AlertDescription>
+            Your previous guest research session will be saved to your account
+            when you sign in or create an account.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <Auth path={path} />
       {isEntryView && (
         <FieldDescription className="max-w-sm px-4 text-center text-balance">

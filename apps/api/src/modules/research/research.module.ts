@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, type OnModuleInit } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AuthAccountLinkRegistry } from '#infra/auth/auth-link-registry.js';
 import { InfraModule } from '#infra/infra.module.js';
 import { AiModule } from '#modules/ai/ai.module.js';
 import { CatalogModule } from '#modules/catalog/catalog.module.js';
@@ -53,4 +54,18 @@ import { ResearchController } from './research.controller.js';
   ],
   exports: [ResearchService, ResearchOrchestratorService],
 })
-export class ResearchModule {}
+export class ResearchModule implements OnModuleInit {
+  constructor(
+    private readonly authLinkRegistry: AuthAccountLinkRegistry,
+    private readonly researchService: ResearchService,
+  ) {}
+
+  onModuleInit(): void {
+    this.authLinkRegistry.register(({ anonymousUserId, newUserId }) =>
+      this.researchService.transferAnonymousUserData(
+        anonymousUserId,
+        newUserId,
+      ),
+    );
+  }
+}

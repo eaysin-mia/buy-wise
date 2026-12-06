@@ -1,7 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import type { QueryInputType, ResearchMode } from "@buywise/dtos/research"
+import { useSession } from "@workspace/ui/components/auth"
 import { useRouter } from "next/navigation"
 import {
   Card,
@@ -21,13 +22,17 @@ import {
 import { ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
 import { MESSAGES } from "@/constants/messages"
+import { GuestUpgradePrompt } from "@/features/research/components/guest-upgrade-prompt"
 import {
   detectQueryInputType,
   ResearchComposer,
 } from "@/features/research/components/research-composer"
 import { ResearchSuggestions } from "@/features/research/components/research-suggestions"
 import { useStartResearch } from "@/features/research/hooks/mutations"
-import { createResearchIdempotencyKey } from "@/features/research/utils/research.utils"
+import {
+  createResearchIdempotencyKey,
+  savePendingResearchDraft,
+} from "@/features/research/utils/research.utils"
 import { ApiError } from "@/lib/api-errors"
 import { authClient } from "@/lib/auth-client"
 
@@ -74,11 +79,16 @@ type StartResearchPayload = {
 
 export function HomeResearchHero() {
   const router = useRouter()
+  const { data: clientSession } = useSession(authClient)
   const startMutation = useStartResearch()
   const [authError, setAuthError] = useState<unknown>(null)
   const [lastPayload, setLastPayload] = useState<StartResearchPayload | null>(
     null
   )
+
+  useEffect(() => {
+    router.prefetch(APP_ROUTES.RESEARCH)
+  }, [router])
 
   const startResearch = async (payload: StartResearchPayload) => {
     setLastPayload(payload)
@@ -89,9 +99,11 @@ export function HomeResearchHero() {
       const isCompareQuery = /\b(vs\.?|versus|compare)\b/i.test(
         payload.rawInput
       )
-      const session = await authClient.getSession()
-      if (!session.data) {
-        await authClient.signIn.anonymous()
+      if (!clientSession) {
+        const session = await authClient.getSession()
+        if (!session.data) {
+          await authClient.signIn.anonymous()
+        }
       }
       const created = await startMutation.mutateAsync({
         input: {
@@ -113,12 +125,25 @@ export function HomeResearchHero() {
       })
       router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
     } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.statusCode === 429 &&
+        clientSession?.user.isAnonymous
+      ) {
+        savePendingResearchDraft({ rawInput: payload.rawInput })
+      }
       if (err instanceof ApiError || err instanceof Error) {
         setAuthError(err)
       }
       throw err
     }
   }
+
+  const activeError = authError ?? startMutation.error
+  const isGuestQuotaError =
+    activeError instanceof ApiError &&
+    activeError.statusCode === 429 &&
+    Boolean(clientSession?.user.isAnonymous)
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-12 py-6">
@@ -165,9 +190,11 @@ export function HomeResearchHero() {
           />
         </div>
 
-        {authError || startMutation.error ? (
+        {isGuestQuotaError ? (
+          <GuestUpgradePrompt redirectTo={APP_ROUTES.RESEARCH} />
+        ) : activeError ? (
           <ErrorState
-            error={authError ?? startMutation.error}
+            error={activeError}
             isRetrying={startMutation.isPending}
             onRetry={
               lastPayload

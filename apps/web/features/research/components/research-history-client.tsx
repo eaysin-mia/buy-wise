@@ -1,7 +1,9 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 import type { ResearchMode } from "@buywise/dtos/research"
+import { useSession } from "@workspace/ui/components/auth"
 import { useRouter } from "next/navigation"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -17,6 +19,7 @@ import { MessageCircleDashedIcon, PlusIcon } from "lucide-react"
 import { AppHeader } from "@/components/layout/app-header"
 import { ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
+import { GuestUpgradePrompt } from "@/features/research/components/guest-upgrade-prompt"
 import {
   detectQueryInputType,
   ResearchComposer,
@@ -28,14 +31,25 @@ import {
   useStartResearch,
 } from "@/features/research/hooks/mutations"
 import { useResearchHistory } from "@/features/research/hooks/queries"
-import { createResearchIdempotencyKey } from "@/features/research/utils/research.utils"
+import {
+  createResearchIdempotencyKey,
+  savePendingResearchDraft,
+} from "@/features/research/utils/research.utils"
+import { ApiError } from "@/lib/api-errors"
 import { authClient } from "@/lib/auth-client"
 
 export function ResearchHistoryClient() {
   const router = useRouter()
+  const { data: clientSession } = useSession(authClient)
   const historyQuery = useResearchHistory({ limit: 20 })
   const startMutation = useStartResearch()
   const deleteMutation = useDeleteResearch()
+  const [lastDraft, setLastDraft] = useState<string | null>(null)
+
+  const isGuestLimitReached =
+    Boolean(clientSession?.user.isAnonymous) &&
+    startMutation.error instanceof ApiError &&
+    startMutation.error.statusCode === 429
 
   const startResearchSession = async (payload: {
     readonly rawInput: string
@@ -43,14 +57,17 @@ export function ResearchHistoryClient() {
     readonly productIds?: string[]
     readonly variantIds?: string[]
   }) => {
+    setLastDraft(payload.rawInput)
     const inputType = detectQueryInputType(payload.rawInput)
     const isCompareQuery = /\b(vs\.?|versus|compare)\b/i.test(payload.rawInput)
-    const session = await authClient.getSession()
-    if (!session.data) {
-      await authClient.signIn.anonymous()
+    if (!clientSession) {
+      const session = await authClient.getSession()
+      if (!session.data) {
+        await authClient.signIn.anonymous()
+      }
     }
-    startMutation.mutate(
-      {
+    try {
+      const created = await startMutation.mutateAsync({
         input: {
           rawInput: payload.rawInput,
           inputType,
@@ -67,13 +84,18 @@ export function ResearchHistoryClient() {
           variantIds: payload.variantIds ?? [],
         },
         idempotencyKey: createResearchIdempotencyKey(),
-      },
-      {
-        onSuccess: (created) => {
-          router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
-        },
+      })
+      router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.statusCode === 429 &&
+        clientSession?.user.isAnonymous
+      ) {
+        savePendingResearchDraft({ rawInput: payload.rawInput })
       }
-    )
+      throw err
+    }
   }
 
   return (
@@ -125,8 +147,22 @@ export function ResearchHistoryClient() {
 
       <div className="shrink-0 px-3 pt-2 pb-4 sm:px-6 sm:pb-6">
         <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
-          {startMutation.error ? (
-            <ErrorState error={startMutation.error} />
+          {isGuestLimitReached ? (
+            <GuestUpgradePrompt redirectTo={APP_ROUTES.RESEARCH} />
+          ) : startMutation.error ? (
+            <ErrorState
+              error={startMutation.error}
+              isRetrying={startMutation.isPending}
+              onRetry={
+                lastDraft
+                  ? () => {
+                    void startResearchSession({ rawInput: lastDraft }).catch(
+                      () => undefined
+                    )
+                  }
+                  : undefined
+              }
+            />
           ) : null}
           <ResearchComposer
             isPending={startMutation.isPending}

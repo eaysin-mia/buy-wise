@@ -389,6 +389,95 @@ export class ResearchSessionRepository {
     return doc ? mapResearchSessionToDto(doc) : null;
   }
 
+  async updateParsedIntent(
+    sessionId: string,
+    intent: ResearchSessionIntentDto,
+  ): Promise<ResearchSessionDto | null> {
+    if (!Types.ObjectId.isValid(sessionId)) {
+      return null;
+    }
+    const doc = await this.model
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(sessionId),
+          status: { $ne: 'CANCELLED' },
+        },
+        {
+          $set: {
+            intent: toIntentDoc(intent),
+          },
+        },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .lean()
+      .exec();
+    return doc ? mapResearchSessionToDto(doc) : null;
+  }
+
+  async transitionToNeedsClarification(input: {
+    sessionId: string;
+    intent: ResearchSessionIntentDto;
+    clarifications: ClarificationQuestionDto[];
+  }): Promise<ResearchSessionDto | null> {
+    if (!Types.ObjectId.isValid(input.sessionId)) {
+      return null;
+    }
+    const doc = await this.model
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(input.sessionId),
+          status: { $ne: 'CANCELLED' },
+        },
+        {
+          $set: {
+            status: 'NEEDS_CLARIFICATION',
+            intent: toIntentDoc(input.intent),
+            clarifications: input.clarifications,
+            quotaCharges: [],
+          },
+          $unset: { startedAt: 1 },
+        },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .lean()
+      .exec();
+    return doc ? mapResearchSessionToDto(doc) : null;
+  }
+
+  async completeEarlyWithReport(input: {
+    sessionId: string;
+    intent: ResearchSessionIntentDto;
+    reportId: string;
+    completedAt: Date;
+  }): Promise<ResearchSessionDto | null> {
+    if (
+      !Types.ObjectId.isValid(input.sessionId) ||
+      !Types.ObjectId.isValid(input.reportId)
+    ) {
+      return null;
+    }
+    const doc = await this.model
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(input.sessionId),
+          status: { $ne: 'CANCELLED' },
+        },
+        {
+          $set: {
+            status: 'COMPLETED',
+            intent: toIntentDoc(input.intent),
+            reportId: new Types.ObjectId(input.reportId),
+            completedAt: input.completedAt,
+            quotaCharges: [],
+          },
+        },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .lean()
+      .exec();
+    return doc ? mapResearchSessionToDto(doc) : null;
+  }
+
   async updateProgress(
     input: UpdateProgressInput,
   ): Promise<ResearchSessionDto | null> {
@@ -610,6 +699,25 @@ export class ResearchSessionRepository {
             completedAt: now,
           },
         },
+      )
+      .exec();
+    return res.modifiedCount;
+  }
+
+  async reassignUser(
+    fromUserId: string,
+    toUserId: string,
+    tx?: TransactionContext,
+  ): Promise<number> {
+    if (!fromUserId || !toUserId || fromUserId === toUserId) {
+      return 0;
+    }
+    const session = TransactionService.unwrapSession(tx);
+    const res = await this.model
+      .updateMany(
+        { userId: fromUserId },
+        { $set: { userId: toUserId } },
+        { session },
       )
       .exec();
     return res.modifiedCount;

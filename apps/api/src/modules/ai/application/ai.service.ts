@@ -48,7 +48,7 @@ import { REVIEW_ANALYZER_SYSTEM_PROMPT } from '../prompts/review-analyzer.prompt
 import { EmbeddingRepository } from '../repositories/embedding.repository.js';
 
 export const REGISTERED_DAILY_RESEARCH_QUOTA = 20;
-export const GUEST_HOURLY_RESEARCH_QUOTA = 5;
+export const GUEST_HOURLY_RESEARCH_QUOTA = 1;
 const PRODUCT_EMBEDDING_MODEL = 'text-embedding-004';
 
 function filterItemsByEvidence<T extends { evidenceIds: string[] }>(

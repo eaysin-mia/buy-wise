@@ -1,6 +1,8 @@
 "use client"
 
 import Link from "next/link"
+import type { ResearchMode } from "@buywise/dtos/research"
+import { useSession } from "@workspace/ui/components/auth"
 import { useRouter } from "next/navigation"
 import { Badge } from "@workspace/ui/components/badge"
 import { Bubble, BubbleContent } from "@workspace/ui/components/bubble"
@@ -22,10 +24,12 @@ import { AppHeader } from "@/components/layout/app-header"
 import { ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
 import { MESSAGES } from "@/constants/messages"
+import { GuestUpgradePrompt } from "@/features/research/components/guest-upgrade-prompt"
 import { MessageActions } from "@/features/research/components/message-actions"
 import { ReportView } from "@/features/research/components/report-view"
 import { ResearchChat } from "@/features/research/components/research-chat"
 import {
+  detectQueryInputType,
   formatFollowUpWithFocus,
   ResearchComposer,
 } from "@/features/research/components/research-composer"
@@ -41,6 +45,7 @@ import {
   useRegenerateResearch,
   useResearchFollowUpStream,
   useShareResearch,
+  useStartResearch,
   useSubmitResearchFeedback,
   useUnshareResearch,
 } from "@/features/research/hooks/mutations"
@@ -50,6 +55,12 @@ import {
   useResearchReport,
   useResearchSession,
 } from "@/features/research/hooks/queries"
+import {
+  createResearchIdempotencyKey,
+  savePendingResearchDraft,
+} from "@/features/research/utils/research.utils"
+import { ApiError } from "@/lib/api-errors"
+import { authClient } from "@/lib/auth-client"
 
 export interface ResearchSessionClientProps {
   readonly sessionId: string
@@ -61,6 +72,7 @@ export function ResearchSessionClient({
   siteUrl,
 }: ResearchSessionClientProps) {
   const router = useRouter()
+  const { data: clientSession } = useSession(authClient)
   const sessionQuery = useResearchSession(sessionId)
   const historyQuery = useResearchHistory({ limit: 20 })
   const session = sessionQuery.data
@@ -73,10 +85,15 @@ export function ResearchSessionClient({
     Boolean(session.clarifications && session.clarifications.length > 0)
 
   const reportQuery = useResearchReport(sessionId, canLoadReport)
+  const isMetaOrOutOfScope = Boolean(
+    reportQuery.data?.notices.some(
+      (n) => n.code === "META_HELP" || n.code === "OUT_OF_SCOPE"
+    )
+  )
   const messagesQuery = useResearchMessages(
     sessionId,
     { limit: 50 },
-    canLoadReport
+    canLoadReport && !isMetaOrOutOfScope
   )
 
   const clarifyMutation = useClarifyResearch(sessionId)
@@ -85,8 +102,54 @@ export function ResearchSessionClient({
   const shareMutation = useShareResearch(sessionId)
   const unshareMutation = useUnshareResearch(sessionId)
   const deleteMutation = useDeleteResearch()
+  const startMutation = useStartResearch()
   const followUpMutation = useResearchFollowUpStream(sessionId)
   const feedbackMutation = useSubmitResearchFeedback(sessionId)
+
+  const isGuestFollowUpBlocked =
+    Boolean(clientSession?.user.isAnonymous) &&
+    canLoadReport &&
+    !isMetaOrOutOfScope
+
+  const startNewResearchFromSession = async (payload: {
+    readonly rawInput: string
+    readonly mode?: ResearchMode
+    readonly productIds?: string[]
+    readonly variantIds?: string[]
+  }) => {
+    const inputType = detectQueryInputType(payload.rawInput)
+    const isCompareQuery = /\b(vs\.?|versus|compare)\b/i.test(payload.rawInput)
+    try {
+      const created = await startMutation.mutateAsync({
+        input: {
+          rawInput: payload.rawInput,
+          inputType,
+          mode:
+            payload.mode ??
+            (isCompareQuery
+              ? "COMPARE"
+              : inputType === "NATURAL_LANGUAGE"
+                ? "REQUIREMENTS"
+                : "PRODUCT"),
+          country: "BD",
+          currency: "BDT",
+          productIds: payload.productIds ?? [],
+          variantIds: payload.variantIds ?? [],
+        },
+        idempotencyKey: createResearchIdempotencyKey(),
+      })
+      router.push(APP_ROUTES.RESEARCH_SESSION(created.id))
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.statusCode === 429 &&
+        clientSession?.user.isAnonymous
+      ) {
+        savePendingResearchDraft({ rawInput: payload.rawInput })
+      }
+      throw err
+    }
+  }
 
   if (sessionQuery.isLoading) {
     return (
@@ -121,13 +184,13 @@ export function ResearchSessionClient({
 
   const reportCopyText = reportQuery.data
     ? [
-        `Verdict: ${reportQuery.data.verdict}`,
-        ...reportQuery.data.blocks.flatMap((b) =>
-          "body" in b && b.body
-            ? [`${b.title ?? b.type.toUpperCase()}\n${b.body}`]
-            : []
-        ),
-      ].join("\n\n")
+      `Verdict: ${reportQuery.data.verdict}`,
+      ...reportQuery.data.blocks.flatMap((b) =>
+        "body" in b && b.body
+          ? [`${b.title ?? b.type.toUpperCase()}\n${b.body}`]
+          : []
+      ),
+    ].join("\n\n")
     : ""
 
   return (
@@ -294,12 +357,20 @@ export function ResearchSessionClient({
                               onFeedback={(productId, action) => {
                                 feedbackMutation.mutate({ productId, action })
                               }}
+                              onStartNewResearch={(prompt) => {
+                                void startNewResearchFromSession({
+                                  rawInput: prompt,
+                                }).catch(() => undefined)
+                              }}
                               onFollowUp={(question) => {
                                 void followUpMutation.mutate({
                                   content: question,
                                 })
                               }}
-                              isFollowingUp={followUpMutation.isPending}
+                              isFollowingUp={
+                                followUpMutation.isPending ||
+                                startMutation.isPending
+                              }
                             />
                             <MessageActions
                               text={reportCopyText}
@@ -312,7 +383,7 @@ export function ResearchSessionClient({
                   </Message>
                 </MessageScrollerItem>
 
-                {canLoadReport ? (
+                {canLoadReport && !isMetaOrOutOfScope ? (
                   <ResearchChat
                     messages={messagesQuery.data?.items ?? []}
                     sources={reportQuery.data?.sources ?? []}
@@ -334,30 +405,59 @@ export function ResearchSessionClient({
       {needsClarification || canLoadReport || isActive ? (
         <div className="shrink-0 px-3 pt-2 pb-4 sm:px-6 sm:pb-6">
           <div className="mx-auto flex w-full max-w-2xl flex-col gap-2">
+            {startMutation.error instanceof ApiError &&
+              startMutation.error.statusCode === 429 &&
+              clientSession?.user.isAnonymous ? (
+              <GuestUpgradePrompt
+                redirectTo={APP_ROUTES.RESEARCH_SESSION(sessionId)}
+              />
+            ) : startMutation.error ? (
+              <ErrorState error={startMutation.error} />
+            ) : null}
             {needsClarification ? (
               <ResearchClarificationCard
                 session={session}
                 isClarifying={clarifyMutation.isPending}
                 onClarify={(payload) => clarifyMutation.mutate(payload)}
               />
+            ) : isGuestFollowUpBlocked ? (
+              <GuestUpgradePrompt
+                redirectTo={APP_ROUTES.RESEARCH_SESSION(sessionId)}
+              />
             ) : (
               <ResearchComposer
-                context="follow-up"
+                context={isMetaOrOutOfScope ? "new-research" : "follow-up"}
                 placeholder={
                   isActive
                     ? "Researching verified sources..."
-                    : MESSAGES.research.chatPlaceholder
+                    : isMetaOrOutOfScope
+                      ? MESSAGES.research.composerPlaceholder
+                      : MESSAGES.research.chatPlaceholder
                 }
-                isPending={followUpMutation.isPending || isActive}
+                isPending={
+                  followUpMutation.isPending ||
+                  startMutation.isPending ||
+                  isActive
+                }
                 isActive={isActive}
                 onCancel={isActive ? () => cancelMutation.mutate() : undefined}
                 onSubmit={async ({
                   rawInput,
+                  mode,
                   actionFocus,
                   productIds,
                   variantIds,
                 }) => {
                   if (!canLoadReport) {
+                    return
+                  }
+                  if (isMetaOrOutOfScope) {
+                    await startNewResearchFromSession({
+                      rawInput,
+                      mode,
+                      productIds,
+                      variantIds,
+                    })
                     return
                   }
                   await followUpMutation.mutate({

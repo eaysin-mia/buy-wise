@@ -7,9 +7,11 @@ import {
   getActionsForContext,
 } from "@/features/research/components/research-composer"
 import {
+  consumePendingResearchDraft,
   isReportDataStale,
   isReportVersionCurrent,
   isResearchActiveStatus,
+  savePendingResearchDraft,
 } from "@/features/research/utils/research.utils"
 
 describe("research utils & composer input detection", () => {
@@ -99,5 +101,13 @@ describe("research utils & composer input detection", () => {
       "Focus on current BDT seller prices and 90-day price history: Is it worth it?"
     )
     expect(formatFollowUpWithFocus("Is it worth it?")).toBe("Is it worth it?")
+  })
+
+  it("saves, consumes once, and expires pending research drafts", () => {
+    savePendingResearchDraft({ rawInput: "Best laptop under 100k" })
+    expect(consumePendingResearchDraft()).toEqual({
+      rawInput: "Best laptop under 100k",
+    })
+    expect(consumePendingResearchDraft()).toBeNull()
   })
 })

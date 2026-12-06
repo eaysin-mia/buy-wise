@@ -159,4 +159,23 @@ export class ResearchReportRepository {
       .exec();
     return res.deletedCount;
   }
+
+  async reassignUser(
+    fromUserId: string,
+    toUserId: string,
+    tx?: TransactionContext,
+  ): Promise<number> {
+    if (!fromUserId || !toUserId || fromUserId === toUserId) {
+      return 0;
+    }
+    const session = TransactionService.unwrapSession(tx);
+    const res = await this.model
+      .updateMany(
+        { userId: fromUserId },
+        { $set: { userId: toUserId } },
+        { session },
+      )
+      .exec();
+    return res.modifiedCount;
+  }
 }

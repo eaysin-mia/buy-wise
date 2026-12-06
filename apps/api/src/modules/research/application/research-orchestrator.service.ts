@@ -24,6 +24,7 @@ import type { PublicListingItemDto } from '@buywise/dtos/listings';
 import type { VariantPriceSummaryDto } from '@buywise/dtos/prices';
 import type {
   ResearchSessionDto,
+  ResearchSessionIntentDto,
   ResearchStage,
   ResearchStageCountsDto,
   ResearchStageStateDto,
@@ -45,6 +46,7 @@ import { ResolveProductUseCase } from '#modules/matching/application/resolve-pro
 import { IngestUrlUseCase } from '#modules/matching/application/ingest-url.use-case.js';
 import { PricesService } from '#modules/prices/application/prices.service.js';
 import {
+  buildClarificationsForQuery,
   buildReportBlocks,
   buildVerifiedNumbersMap,
   computeReportNotices,
@@ -172,15 +174,179 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       return;
     }
 
+    let activeSession = startedSession;
+    const defaultCurrency =
+      activeSession.intent.budget?.currency ??
+      (activeSession.intent.country === 'BD' ? 'BDT' : 'USD');
+
+    if (
+      activeSession.intent.parsedBy.provider === 'system' &&
+      activeSession.intent.parsedBy.promptVersion === 'pending'
+    ) {
+      const parsed = await this.ai.parseQuery({
+        rawInput: activeSession.rawInput,
+        country: activeSession.intent.country,
+        currency: defaultCurrency,
+      });
+
+      const attachedProductIds = activeSession.productIds;
+      const isMetaHelp =
+        Boolean(parsed.data.isMetaHelp) && attachedProductIds.length === 0;
+      const isOutOfScope =
+        !isMetaHelp &&
+        Boolean(parsed.data.isOutOfScope) &&
+        attachedProductIds.length === 0;
+      const skipPipeline = isMetaHelp || isOutOfScope;
+
+      const mergedRequirements = [
+        ...parsed.data.requirements,
+        ...activeSession.intent.requirements,
+      ].slice(0, 20);
+
+      const mergedIntent: ResearchSessionIntentDto = {
+        ...activeSession.intent,
+        categoryText: parsed.data.categoryText,
+        brandNames: parsed.data.brandNames,
+        productNames: parsed.data.productNames,
+        ...(parsed.data.budget ? { budget: parsed.data.budget } : {}),
+        usage: parsed.data.usage,
+        requirements: mergedRequirements,
+        priorities: parsed.data.priorities,
+        parsedBy: parsed.modelInfo,
+        parseConfidence: parsed.data.parseConfidence,
+        ...(isOutOfScope ? { isOutOfScope: true } : {}),
+      };
+
+      const nowMs = Date.now();
+      const now = new Date(nowMs);
+
+      if (isMetaHelp) {
+        const metaHelpNotice = {
+          code: 'META_HELP' as const,
+          message:
+            'BuyWise is an evidence-grounded shopping research assistant. Ask about any product, price in Bangladesh, side-by-side comparison, or budget recommendation.',
+        };
+        const report = await this.reports.upsertBySessionId({
+          sessionId: activeSession.id,
+          userId: activeSession.userId,
+          schemaVersion: REPORT_SCHEMA_VERSION,
+          verdict: 'DEPENDS',
+          notices: [metaHelpNotice],
+          blocks: [
+            { type: 'notice', ...metaHelpNotice },
+            {
+              type: 'summary',
+              title: 'How BuyWise Works',
+              claims: [
+                {
+                  text: '1. Understands your query (product name, comparison, or budget/requirements in English, Bangla, or Banglish) and asks 1–3 quick clarifications only when needed.',
+                  support: 'SUPPORTED',
+                  claimKind: 'SYSTEM_OBSERVATION',
+                  evidenceIds: [],
+                },
+                {
+                  text: '2. Searches trusted Bangladeshi retailers (Star Tech, Ryans, TechLand BD, Pickaboo, Gadget & Gear, etc.), independent reviews, and community feedback.',
+                  support: 'SUPPORTED',
+                  claimKind: 'SYSTEM_OBSERVATION',
+                  evidenceIds: [],
+                },
+                {
+                  text: '3. Synthesizes an evidence-cited buying report where every price and claim links back to verified sources—then lets you ask follow-up questions.',
+                  support: 'SUPPORTED',
+                  claimKind: 'SYSTEM_OBSERVATION',
+                  evidenceIds: [],
+                },
+              ],
+            },
+            {
+              type: 'followups',
+              suggestions: [
+                'Compare Logitech MX Master 3S vs Keychron M6',
+                'Best 27-inch 1440p monitor for coding and design',
+                '30000 takar moddhe valo phone suggest koro',
+              ],
+            },
+          ],
+          fit: [],
+          priceSnapshot: [],
+          dataSnapshotAt: now,
+          staleAfter: new Date(nowMs + REPORT_STALE_WINDOW_MS),
+          modelInfo: parsed.modelInfo,
+        });
+        await this.sessions.completeEarlyWithReport({
+          sessionId: activeSession.id,
+          intent: mergedIntent,
+          reportId: report.id,
+          completedAt: now,
+        });
+        return;
+      }
+
+      if (isOutOfScope) {
+        const outOfScopeNotice = {
+          code: 'OUT_OF_SCOPE' as const,
+          message:
+            'This request is outside BuyWise’s shopping research scope. Try asking about products, prices, specs, or alternatives.',
+        };
+        const report = await this.reports.upsertBySessionId({
+          sessionId: activeSession.id,
+          userId: activeSession.userId,
+          schemaVersion: REPORT_SCHEMA_VERSION,
+          verdict: 'INSUFFICIENT_DATA',
+          notices: [outOfScopeNotice],
+          blocks: [{ type: 'notice', ...outOfScopeNotice }],
+          fit: [],
+          priceSnapshot: [],
+          dataSnapshotAt: now,
+          staleAfter: new Date(nowMs + REPORT_STALE_WINDOW_MS),
+          modelInfo: parsed.modelInfo,
+        });
+        await this.sessions.completeEarlyWithReport({
+          sessionId: activeSession.id,
+          intent: mergedIntent,
+          reportId: report.id,
+          completedAt: now,
+        });
+        return;
+      }
+
+      const clarifications = skipPipeline
+        ? []
+        : buildClarificationsForQuery({
+            inputType: activeSession.inputType,
+            rawInput: activeSession.rawInput,
+            parsedIntent: parsed.data,
+            attachedProductIds,
+            explicitRequirements: activeSession.intent.requirements,
+          });
+
+      if (clarifications.length > 0) {
+        await this.sessions.transitionToNeedsClarification({
+          sessionId: activeSession.id,
+          intent: mergedIntent,
+          clarifications,
+        });
+        return;
+      }
+
+      const updated = await this.sessions.updateParsedIntent(
+        activeSession.id,
+        mergedIntent,
+      );
+      if (updated) {
+        activeSession = updated;
+      }
+    }
+
     const currency =
-      startedSession.intent.budget?.currency ??
-      (startedSession.intent.country === 'BD' ? 'BDT' : 'USD');
+      activeSession.intent.budget?.currency ??
+      (activeSession.intent.country === 'BD' ? 'BDT' : 'USD');
 
     const ctx: ResearchPipelineContext = {
       sessionId,
-      session: startedSession,
+      session: activeSession,
       currency,
-      stages: startedSession.stages.map((s) => ({ ...s })),
+      stages: activeSession.stages.map((s) => ({ ...s })),
       partialFailure: false,
       products: [],
       targetVariantIds: new Set<string>(startedSession.intent.variantIds),

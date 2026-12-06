@@ -51,6 +51,7 @@ import {
 
 import { MESSAGES } from "@/constants/messages"
 import { useSearchProducts } from "@/features/catalog/hooks/queries"
+import { consumePendingResearchDraft } from "@/features/research/utils/research.utils"
 
 export type ResearchComposerContext = "new-research" | "follow-up"
 
@@ -312,6 +313,16 @@ export function ResearchComposer({
   useEffect(() => {
     setHighlightedIndex(0)
   }, [trigger?.kind, trigger?.query])
+
+  useEffect(() => {
+    if (context !== "new-research") {
+      return
+    }
+    const draft = consumePendingResearchDraft()
+    if (draft?.rawInput) {
+      setText((prev) => (prev.trim().length > 0 ? prev : draft.rawInput))
+    }
+  }, [context])
 
   const replaceTrigger = useCallback(
     (replacement = "") => {

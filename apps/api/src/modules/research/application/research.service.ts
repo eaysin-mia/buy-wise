@@ -37,7 +37,6 @@ import {
 } from '../domain/research.errors.js';
 import {
   applyClarificationAnswers,
-  buildClarificationsForQuery,
   buildFollowUpSearchQuery,
   buildReportSourceCitations,
   buildVerifiedNumbersMap,
@@ -47,7 +46,6 @@ import {
   GUEST_QUOTA_WINDOW_MS,
   normalizeLeadingSlashCommand,
   REGISTERED_QUOTA_WINDOW_MS,
-  REPORT_STALE_WINDOW_MS,
   RESEARCH_STALE_TIMEOUT_MS,
 } from '../domain/research.rules.js';
 import { ResearchMessageRepository } from '../repositories/research-message/research-message.repository.js';
@@ -116,56 +114,26 @@ export class ResearchService {
       }
     }
 
-    const parsed = await this.ai.parseQuery({
-      rawInput: cleanRawInput,
-      country: dto.country,
-      currency: dto.currency,
-    });
+    await this.assertWithinQuota(actor, nowMs);
 
     const explicitRequirements = dto.requirements ?? [];
     const attachedProductIds = dto.productIds ?? [];
-    const isMetaHelp =
-      Boolean(parsed.data.isMetaHelp) && attachedProductIds.length === 0;
-    const isOutOfScope =
-      !isMetaHelp &&
-      Boolean(parsed.data.isOutOfScope) &&
-      attachedProductIds.length === 0;
-    const skipPipeline = isMetaHelp || isOutOfScope;
-    const clarifications = skipPipeline
-      ? []
-      : buildClarificationsForQuery({
-          inputType: dto.inputType,
-          rawInput: cleanRawInput,
-          parsedIntent: parsed.data,
-          attachedProductIds,
-          explicitRequirements,
-        });
-
-    const needsClarification = clarifications.length > 0;
-    if (!needsClarification && !skipPipeline) {
-      await this.assertWithinQuota(actor, nowMs);
-    }
-
-    const mergedRequirements = [
-      ...parsed.data.requirements,
-      ...explicitRequirements,
-    ].slice(0, 20);
-
     const intent: ResearchSessionIntentDto = {
-      categoryText: parsed.data.categoryText,
       brandIds: [],
-      brandNames: parsed.data.brandNames,
+      brandNames: [],
       productIds: attachedProductIds,
-      productNames: parsed.data.productNames,
+      productNames: [],
       variantIds: dto.variantIds ?? [],
-      ...(parsed.data.budget ? { budget: parsed.data.budget } : {}),
       country: dto.country,
-      usage: parsed.data.usage,
-      requirements: mergedRequirements,
-      priorities: parsed.data.priorities,
-      parsedBy: parsed.modelInfo,
-      parseConfidence: parsed.data.parseConfidence,
-      ...(isOutOfScope ? { isOutOfScope: true } : {}),
+      usage: [],
+      requirements: explicitRequirements.slice(0, 20),
+      priorities: [],
+      parsedBy: {
+        provider: 'system',
+        model: 'pending-parse',
+        promptVersion: 'pending',
+      },
+      parseConfidence: 0,
     };
 
     const { session, replayed } = await this.sessions.createWithIdempotency(
@@ -176,122 +144,15 @@ export class ResearchService {
         inputType: dto.inputType,
         rawInput: cleanRawInput,
         intent,
-        status: skipPipeline
-          ? 'COMPLETED'
-          : needsClarification
-            ? 'NEEDS_CLARIFICATION'
-            : 'QUEUED',
-        ...(needsClarification ? { clarifications } : {}),
+        status: 'QUEUED',
         stages: createInitialStages(),
         productIds: attachedProductIds,
-        ...(needsClarification || skipPipeline
-          ? {}
-          : { quotaChargedAt: new Date(nowMs) }),
+        quotaChargedAt: new Date(nowMs),
       },
       nowMs,
     );
 
-    if (isMetaHelp) {
-      const now = new Date(nowMs);
-      const metaHelpNotice = {
-        code: 'META_HELP' as const,
-        message:
-          'BuyWise is an evidence-grounded shopping research assistant. Ask about any product, price in Bangladesh, side-by-side comparison, or budget recommendation.',
-      };
-      const report = await this.reports.upsertBySessionId({
-        sessionId: session.id,
-        userId: actor.userId,
-        schemaVersion: 2,
-        verdict: 'DEPENDS',
-        notices: [metaHelpNotice],
-        blocks: [
-          { type: 'notice', ...metaHelpNotice },
-          {
-            type: 'summary',
-            title: 'How BuyWise Works',
-            claims: [
-              {
-                text: '1. Understands your query (product name, comparison, or budget/requirements in English, Bangla, or Banglish) and asks 1–3 quick clarifications only when needed.',
-                support: 'SUPPORTED',
-                claimKind: 'SYSTEM_OBSERVATION',
-                evidenceIds: [],
-              },
-              {
-                text: '2. Searches trusted Bangladeshi retailers (Star Tech, Ryans, TechLand BD, Pickaboo, Gadget & Gear, etc.), independent reviews, and community feedback.',
-                support: 'SUPPORTED',
-                claimKind: 'SYSTEM_OBSERVATION',
-                evidenceIds: [],
-              },
-              {
-                text: '3. Synthesizes an evidence-cited buying report where every price and claim links back to verified sources—then lets you ask follow-up questions.',
-                support: 'SUPPORTED',
-                claimKind: 'SYSTEM_OBSERVATION',
-                evidenceIds: [],
-              },
-            ],
-          },
-          {
-            type: 'followups',
-            suggestions: [
-              'Compare Logitech MX Master 3S vs Keychron M6',
-              'Best 27-inch 1440p monitor for coding and design',
-              '30000 takar moddhe valo phone suggest koro',
-            ],
-          },
-        ],
-        fit: [],
-        priceSnapshot: [],
-        dataSnapshotAt: now,
-        staleAfter: new Date(nowMs + REPORT_STALE_WINDOW_MS),
-        modelInfo: parsed.modelInfo,
-      });
-      return {
-        id: session.id,
-        status: 'COMPLETED',
-        report,
-      };
-    }
-
-    if (isOutOfScope) {
-      const now = new Date(nowMs);
-      const outOfScopeNotice = {
-        code: 'OUT_OF_SCOPE' as const,
-        message:
-          'This request is outside BuyWise’s shopping research scope. Try asking about products, prices, specs, or alternatives.',
-      };
-      const report = await this.reports.upsertBySessionId({
-        sessionId: session.id,
-        userId: actor.userId,
-        schemaVersion: 2,
-        verdict: 'INSUFFICIENT_DATA',
-        notices: [outOfScopeNotice],
-        blocks: [{ type: 'notice', ...outOfScopeNotice }],
-        fit: [],
-        priceSnapshot: [],
-        dataSnapshotAt: now,
-        staleAfter: new Date(nowMs + REPORT_STALE_WINDOW_MS),
-        modelInfo: parsed.modelInfo,
-      });
-      return {
-        id: session.id,
-        status: 'COMPLETED',
-        report,
-      };
-    }
-
     if (!replayed && session.status === 'QUEUED') {
-      if (effectiveMode === 'QUICK' && attachedProductIds.length > 0) {
-        await this.orchestrator.runPipeline(session.id);
-        const quickReport = await this.reports.findBySessionId(session.id);
-        if (quickReport) {
-          const hydrated = await this.hydrateReportSources(quickReport);
-          return {
-            id: session.id,
-            status: 'COMPLETED',
-            report: hydrated,
-          };
-        }
-      }
       await this.orchestrator.enqueueAndTrigger(session.id);
     }
 
@@ -359,6 +220,9 @@ export class ResearchService {
     sessionId: string,
   ): Promise<ResearchSessionDto> {
     const actor = this.requireActor(authSession);
+    if (actor.isAnonymous) {
+      this.ai.assertWithinQuota({ isAnonymous: true, recentResearchCount: 1 });
+    }
     const owned = await this.getOwnedSession(actor.userId, sessionId);
     if (
       owned.status !== 'NEEDS_CLARIFICATION' &&
@@ -390,6 +254,9 @@ export class ResearchService {
     nowMs = Date.now(),
   ): Promise<CreateResearchResponseDto> {
     const actor = this.requireActor(authSession);
+    if (actor.isAnonymous) {
+      this.ai.assertWithinQuota({ isAnonymous: true, recentResearchCount: 1 });
+    }
     const owned = await this.getOwnedSession(actor.userId, sessionId);
     if (
       owned.status === 'NEEDS_CLARIFICATION' ||
@@ -469,6 +336,9 @@ export class ResearchService {
     sessionId: string,
   ): Promise<ShareResearchResponseDto> {
     const actor = this.requireActor(authSession);
+    if (actor.isAnonymous) {
+      this.ai.assertWithinQuota({ isAnonymous: true, recentResearchCount: 1 });
+    }
     const owned = await this.getOwnedSession(actor.userId, sessionId);
     if (owned.isShared && owned.shareToken) {
       return { shareToken: owned.shareToken };
@@ -510,6 +380,9 @@ export class ResearchService {
     dto: CreateResearchMessageDto,
   ): Promise<PostResearchMessageResponseDto> {
     const actor = this.requireActor(authSession);
+    if (actor.isAnonymous) {
+      this.ai.assertWithinQuota({ isAnonymous: true, recentResearchCount: 1 });
+    }
     const owned = await this.getOwnedSession(actor.userId, sessionId);
     const context = await this.collectFollowUpContext(owned, dto);
 
@@ -572,6 +445,9 @@ export class ResearchService {
     onDelta: (text: string) => void;
   }): Promise<PostResearchMessageResponseDto | null> {
     const actor = this.requireActor(params.authSession);
+    if (actor.isAnonymous) {
+      this.ai.assertWithinQuota({ isAnonymous: true, recentResearchCount: 1 });
+    }
     const owned = await this.getOwnedSession(actor.userId, params.sessionId);
     const context = await this.collectFollowUpContext(owned, params.dto);
 
@@ -845,6 +721,22 @@ export class ResearchService {
         ? { clarifications: session.clarifications }
         : {}),
     };
+  }
+
+  async transferAnonymousUserData(
+    anonymousUserId: string,
+    newUserId: string,
+  ): Promise<void> {
+    if (!anonymousUserId || !newUserId || anonymousUserId === newUserId) {
+      return;
+    }
+    await this.tx.withTransaction(async (tx) => {
+      await Promise.all([
+        this.sessions.reassignUser(anonymousUserId, newUserId, tx),
+        this.reports.reassignUser(anonymousUserId, newUserId, tx),
+        this.messages.reassignUser(anonymousUserId, newUserId, tx),
+      ]);
+    });
   }
 
   private async hydrateReportSources(

@@ -12,6 +12,7 @@ import { buildDeleteAccountVerificationEmail } from '../email/templates/delete-a
 import { buildResetPasswordEmail } from '../email/templates/reset-password.template.js';
 import { buildVerificationEmail } from '../email/templates/verify-email.template.js';
 import type { ApiEnv } from '../env.js';
+import type { AuthAccountLinkRegistry } from './auth-link-registry.js';
 
 export const AUTH_INSTANCE = Symbol('AUTH_INSTANCE');
 
@@ -58,6 +59,7 @@ export function createAuthInstance(
   client: MongoClient,
   env: ApiEnv,
   emailPort?: EmailPort,
+  linkRegistry?: AuthAccountLinkRegistry,
 ) {
   const logger = new Logger('BetterAuth');
   const db = client.db();
@@ -173,6 +175,14 @@ export function createAuthInstance(
       }),
       anonymous({
         emailDomainName: 'anonymous.buywise.invalid',
+        onLinkAccount: async ({ anonymousUser, newUser }) => {
+          if (linkRegistry) {
+            await linkRegistry.notifyLinked({
+              anonymousUserId: anonymousUser.user.id,
+              newUserId: newUser.user.id,
+            });
+          }
+        },
       }),
     ],
   });

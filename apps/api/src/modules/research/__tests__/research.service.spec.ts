@@ -160,7 +160,66 @@ describe('ResearchService', () => {
     expect(enqueueAndTrigger).not.toHaveBeenCalled();
   });
 
-  it('pauses ambiguous NATURAL_LANGUAGE without consuming quota until clarify submission', async () => {
+  it('returns QUEUED immediately without blocking on parseQuery and rejects a 2nd guest prompt via quota', async () => {
+    const queuedSession = makeSession({
+      inputType: 'NATURAL_LANGUAGE',
+      rawInput: 'best laptop',
+      status: 'QUEUED',
+    });
+
+    const countQuotaChargesSince = vi
+      .fn()
+      .mockResolvedValueOnce(0)
+      .mockResolvedValueOnce(1);
+    const createWithIdempotency = vi.fn(async () => ({
+      session: queuedSession,
+      replayed: false,
+    }));
+    const parseQuery = vi.fn();
+    const enqueueAndTrigger = vi.fn(async () => ({}) as never);
+    const realAi = new AiService({} as never, {} as never);
+
+    const service = await buildService({
+      sessions: {
+        findActiveIdempotencyMatch: vi.fn(async () => null),
+        countQuotaChargesSince,
+        createWithIdempotency,
+      },
+      ai: {
+        parseQuery,
+        assertWithinQuota: realAi.assertWithinQuota.bind(realAi),
+      },
+      orchestrator: { enqueueAndTrigger },
+    });
+
+    const created = await service.createResearch(
+      makeAuthSession('user-1', true),
+      'idem-first',
+      {
+        rawInput: 'best laptop',
+        inputType: 'NATURAL_LANGUAGE',
+        mode: 'REQUIREMENTS',
+        country: 'BD',
+        currency: 'BDT',
+      },
+    );
+
+    expect(created.status).toBe('QUEUED');
+    expect(parseQuery).not.toHaveBeenCalled();
+    expect(enqueueAndTrigger).toHaveBeenCalledWith(queuedSession.id);
+
+    await expect(
+      service.createResearch(makeAuthSession('user-1', true), 'idem-second', {
+        rawInput: 'best phone',
+        inputType: 'NATURAL_LANGUAGE',
+        mode: 'REQUIREMENTS',
+        country: 'BD',
+        currency: 'BDT',
+      }),
+    ).rejects.toThrow(/Guest research limit reached \(1\/hour\)/);
+  });
+
+  it('transitions NEEDS_CLARIFICATION session to QUEUED on clarifyResearch', async () => {
     const clarifications = [
       { key: 'budget', question: 'Budget?', options: ['Budget', 'Mid-range'] },
     ];
@@ -176,57 +235,21 @@ describe('ResearchService', () => {
     };
 
     const countQuotaChargesSince = vi.fn(async () => 0);
-    const createWithIdempotency = vi.fn(async () => ({
-      session: pausedSession,
-      replayed: false,
-    }));
     const transitionClarifiedToQueued = vi.fn(async () => queuedSession);
     const enqueueAndTrigger = vi.fn(async () => ({}) as never);
     const realAi = new AiService({} as never, {} as never);
 
     const service = await buildService({
       sessions: {
-        findActiveIdempotencyMatch: vi.fn(async () => null),
         countQuotaChargesSince,
-        createWithIdempotency,
         findById: vi.fn(async () => pausedSession),
         transitionClarifiedToQueued,
       },
       ai: {
-        parseQuery: vi.fn(async () => ({
-          data: {
-            categoryText: null,
-            brandNames: [],
-            productNames: [],
-            country: 'BD',
-            usage: [],
-            requirements: [],
-            priorities: [],
-            parseConfidence: 0.4,
-          },
-          modelInfo: pausedSession.intent.parsedBy,
-        })),
         assertWithinQuota: realAi.assertWithinQuota.bind(realAi),
       },
       orchestrator: { enqueueAndTrigger },
     });
-
-    const created = await service.createResearch(
-      makeAuthSession('user-1', true),
-      'idem-ambig',
-      {
-        rawInput: 'best laptop',
-        inputType: 'NATURAL_LANGUAGE',
-        mode: 'REQUIREMENTS',
-        country: 'BD',
-        currency: 'BDT',
-      },
-    );
-
-    expect(created.status).toBe('NEEDS_CLARIFICATION');
-    expect(created.clarifications?.length).toBeGreaterThanOrEqual(1);
-    expect(countQuotaChargesSince).not.toHaveBeenCalled();
-    expect(enqueueAndTrigger).not.toHaveBeenCalled();
 
     const clarified = await service.clarifyResearch(
       makeAuthSession('user-1', true),
@@ -423,71 +446,6 @@ describe('ResearchService', () => {
     );
   });
 
-  it('completes meta-help queries immediately with META_HELP notice and skips orchestrator', async () => {
-    const completedSession = makeSession({
-      inputType: 'NATURAL_LANGUAGE',
-      rawInput: 'How does BuyWise work?',
-      status: 'COMPLETED',
-    });
-    const createWithIdempotency = vi.fn(async () => ({
-      session: completedSession,
-      replayed: false,
-    }));
-    const capturedNoticeCodes: string[] = [];
-    const upsertBySessionId = vi.fn(
-      async (input: { notices: readonly { code: string }[] }) => {
-        capturedNoticeCodes.push(...input.notices.map((n) => n.code));
-        return {} as never;
-      },
-    );
-    const enqueueAndTrigger = vi.fn(async () => ({}) as never);
-    const realAi = new AiService({} as never, {} as never);
-
-    const service = await buildService({
-      sessions: {
-        findActiveIdempotencyMatch: vi.fn(async () => null),
-        countQuotaChargesSince: vi.fn(async () => 0),
-        createWithIdempotency,
-      },
-      reports: { upsertBySessionId },
-      ai: {
-        parseQuery: vi.fn(async () => ({
-          data: {
-            categoryText: null,
-            brandNames: [],
-            productNames: [],
-            country: 'BD',
-            usage: [],
-            requirements: [],
-            priorities: [],
-            parseConfidence: 0.9,
-            isMetaHelp: true,
-          },
-          modelInfo: completedSession.intent.parsedBy,
-        })),
-        assertWithinQuota: realAi.assertWithinQuota.bind(realAi),
-      },
-      orchestrator: { enqueueAndTrigger },
-    });
-
-    const created = await service.createResearch(
-      makeAuthSession('user-1', false),
-      'idem-meta',
-      {
-        rawInput: 'How does BuyWise work?',
-        inputType: 'NATURAL_LANGUAGE',
-        mode: 'PRODUCT',
-        country: 'BD',
-        currency: 'BDT',
-      },
-    );
-
-    expect(created.status).toBe('COMPLETED');
-    expect(enqueueAndTrigger).not.toHaveBeenCalled();
-    expect(upsertBySessionId).toHaveBeenCalledTimes(1);
-    expect(capturedNoticeCodes).toContain('META_HELP');
-  });
-
   it('streams grounded follow-up deltas and persists user/assistant messages', async () => {
     const session = makeSession({ status: 'COMPLETED' });
     const report: ResearchReportDto = {
@@ -556,5 +514,35 @@ describe('ResearchService', () => {
     expect(deltas).toEqual(['Battery ', 'lasts 30h.']);
     expect(result?.answer).toBe('Battery lasts 30h.');
     expect(createMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('transfers anonymous guest research sessions, reports, and messages on account link', async () => {
+    const reassignSessions = vi.fn(async () => 1);
+    const reassignReports = vi.fn(async () => 1);
+    const reassignMessages = vi.fn(async () => 2);
+
+    const service = await buildService({
+      sessions: { reassignUser: reassignSessions },
+      reports: { reassignUser: reassignReports },
+      messages: { reassignUser: reassignMessages },
+    });
+
+    await service.transferAnonymousUserData('anon-user-1', 'perm-user-2');
+
+    expect(reassignSessions).toHaveBeenCalledWith(
+      'anon-user-1',
+      'perm-user-2',
+      expect.anything(),
+    );
+    expect(reassignReports).toHaveBeenCalledWith(
+      'anon-user-1',
+      'perm-user-2',
+      expect.anything(),
+    );
+    expect(reassignMessages).toHaveBeenCalledWith(
+      'anon-user-1',
+      'perm-user-2',
+      expect.anything(),
+    );
   });
 });

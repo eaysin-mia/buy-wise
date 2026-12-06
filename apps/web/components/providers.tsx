@@ -1,7 +1,8 @@
 "use client"
 
-import type {} from "@workspace/ui/lib/auth/auth-plugin"
-import { QueryClientProvider } from "@tanstack/react-query"
+import type { } from "@workspace/ui/lib/auth/auth-plugin"
+import { QueryClientProvider, useQueryClient } from "@tanstack/react-query"
+import { useSession } from "@workspace/ui/components/auth"
 import { AuthProvider } from "@workspace/ui/components/auth/auth-provider"
 import { Toaster } from "@workspace/ui/components/sonner"
 import {
@@ -13,11 +14,32 @@ import {
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
-import { type ReactNode, useMemo } from "react"
+import { type ReactNode, useEffect, useMemo, useRef } from "react"
 
 import { APP_ROUTES } from "@/constants/app-routes"
 import { authClient } from "@/lib/auth-client"
 import { getQueryClient } from "@/lib/query-client"
+
+function SessionQuerySync() {
+  const queryClient = useQueryClient()
+  const { data: session } = useSession(authClient)
+  const prevUserIdRef = useRef<string | undefined>(undefined)
+
+  useEffect(() => {
+    const nextUserId = session?.user?.id
+    if (
+      prevUserIdRef.current !== undefined &&
+      prevUserIdRef.current !== nextUserId
+    ) {
+      void queryClient.invalidateQueries()
+    }
+    if (nextUserId !== undefined) {
+      prevUserIdRef.current = nextUserId
+    }
+  }, [queryClient, session?.user?.id])
+
+  return null
+}
 
 export function Providers({ children }: { children: ReactNode }) {
   const router = useRouter()
@@ -38,7 +60,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <AuthProvider
         authClient={authClient}
         Link={Link}
-        redirectTo={APP_ROUTES.ACCOUNT}
+        redirectTo={APP_ROUTES.RESEARCH}
         navigate={({ to, replace }) => {
           if (replace) {
             router.replace(to)
@@ -61,6 +83,7 @@ export function Providers({ children }: { children: ReactNode }) {
         }}
         plugins={plugins}
       >
+        <SessionQuerySync />
         {children}
         <Toaster />
       </AuthProvider>

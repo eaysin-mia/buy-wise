@@ -66,6 +66,7 @@ export interface ReportViewProps {
   readonly onFeedback?: (productId: string, action: FeedbackAction) => void
   readonly isSubmittingFeedback?: boolean
   readonly onFollowUp?: (question: string) => void
+  readonly onStartNewResearch?: (prompt: string) => void
   readonly isFollowingUp?: boolean
 }
 
@@ -83,6 +84,7 @@ export function ReportView({
   onFeedback,
   isSubmittingFeedback = false,
   onFollowUp,
+  onStartNewResearch,
   isFollowingUp = false,
 }: ReportViewProps) {
   const mappedSources = report.sources.map(fromReportSourceDto)
@@ -143,7 +145,7 @@ export function ReportView({
               <h3 className="text-sm font-semibold tracking-tight text-foreground">
                 Try asking
               </h3>
-              {onFollowUp ? (
+              {onStartNewResearch || onFollowUp ? (
                 <div className="flex flex-wrap gap-2">
                   {block.suggestions.map((suggestion, sIdx) => (
                     <Button
@@ -152,7 +154,9 @@ export function ReportView({
                       variant="outline"
                       size="sm"
                       disabled={isFollowingUp}
-                      onClick={() => onFollowUp(suggestion)}
+                      onClick={() =>
+                        (onStartNewResearch ?? onFollowUp)?.(suggestion)
+                      }
                     >
                       {suggestion}
                     </Button>

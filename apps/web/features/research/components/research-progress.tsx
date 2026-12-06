@@ -193,12 +193,45 @@ export function ResearchProgress({
   isCancelling = false,
 }: ResearchProgressProps) {
   const isActive = session.status === "QUEUED" || session.status === "RUNNING"
+  const isPendingParse =
+    isActive &&
+    session.intent.parsedBy.provider === "system" &&
+    session.intent.parsedBy.promptVersion === "pending"
   const [open, setOpen] = useState(isActive)
   useEffect(() => {
     if (!isActive) {
       setOpen(false)
     }
   }, [isActive])
+
+  if (isPendingParse) {
+    return (
+      <Trace className="w-full">
+        <div className="flex items-center justify-between gap-2">
+          <TraceLine status="running">
+            <TraceIcon>
+              <Spinner />
+            </TraceIcon>
+            <TraceTitle>Understanding your request…</TraceTitle>
+          </TraceLine>
+          {onCancel ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="text-xs text-muted-foreground hover:text-foreground"
+              disabled={isCancelling}
+              onClick={onCancel}
+            >
+              {isCancelling ? <Spinner data-icon="inline-start" /> : null}
+              <span>{MESSAGES.common.cancel}</span>
+            </Button>
+          ) : null}
+        </div>
+      </Trace>
+    )
+  }
+
   const visibleStages = session.stages.filter((s) => s.status !== "SKIPPED")
   const hasAnyStartedStage = visibleStages.some((s) => s.status !== "PENDING")
   if (!isActive && !hasAnyStartedStage) {
