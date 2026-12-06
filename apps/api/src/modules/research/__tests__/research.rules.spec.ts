@@ -15,6 +15,7 @@ import {
   extractUrlHostname,
   getPipelineModeConfig,
   isWithinFreshness,
+  normalizeLeadingSlashCommand,
   PRICE_FRESHNESS_MS,
 } from '../domain/research.rules.js';
 
@@ -384,5 +385,38 @@ describe('research.rules (pure domain)', () => {
     expect(reqs.runReviews).toBe(true);
     expect(reqs.runCommunity).toBe(true);
     expect(reqs.runAlternatives).toBe(true);
+  });
+
+  it('normalizes accidental leading slash commands in normalizeLeadingSlashCommand', () => {
+    expect(
+      normalizeLeadingSlashCommand('/alternatives Sony WH-1000XM5', 'PRODUCT'),
+    ).toEqual({
+      rawInput: 'Sony WH-1000XM5',
+      mode: 'ALTERNATIVES',
+    });
+
+    expect(normalizeLeadingSlashCommand('/quick XM5 price', 'PRODUCT')).toEqual(
+      {
+        rawInput: 'XM5 price',
+        mode: 'QUICK',
+      },
+    );
+
+    expect(
+      normalizeLeadingSlashCommand('/prices Pixel 9 Pro', 'PRODUCT'),
+    ).toEqual({
+      rawInput: 'Pixel 9 Pro',
+      mode: 'PRODUCT',
+    });
+
+    expect(normalizeLeadingSlashCommand('/alternatives', 'PRODUCT')).toEqual({
+      rawInput: '/alternatives',
+      mode: 'ALTERNATIVES',
+    });
+
+    expect(normalizeLeadingSlashCommand('Sony WH-1000XM5', 'PRODUCT')).toEqual({
+      rawInput: 'Sony WH-1000XM5',
+      mode: 'PRODUCT',
+    });
   });
 });

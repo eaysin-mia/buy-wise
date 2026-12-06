@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest"
 
 import { HOME_CAPABILITY_CARDS } from "@/features/research/components/home-research-hero"
-import { detectQueryInputType } from "@/features/research/components/research-composer"
+import {
+  detectQueryInputType,
+  formatFollowUpWithFocus,
+  getActionsForContext,
+} from "@/features/research/components/research-composer"
 import {
   isReportDataStale,
   isReportVersionCurrent,
@@ -65,5 +69,35 @@ describe("research utils & composer input detection", () => {
       "Personalized Fit & Preferences",
       "Smart Alternatives",
     ])
+  })
+
+  it("filters composer actions by context and formats follow-up focus cleanly", () => {
+    const newResearchActions = getActionsForContext("new-research")
+    expect(newResearchActions.map((a) => a.command)).toEqual([
+      "/quick",
+      "/compare",
+      "/alternatives",
+      "/deep",
+      "/prices",
+      "/specs",
+      "/reviews",
+    ])
+    expect(newResearchActions.every((a) => a.placeholderHint.length > 0)).toBe(
+      true
+    )
+
+    const followUpActions = getActionsForContext("follow-up")
+    expect(followUpActions.map((a) => a.command)).toEqual([
+      "/compare",
+      "/alternatives",
+      "/prices",
+      "/specs",
+      "/reviews",
+    ])
+
+    expect(formatFollowUpWithFocus("Is it worth it?", "PRICES")).toBe(
+      "Focus on current BDT seller prices and 90-day price history: Is it worth it?"
+    )
+    expect(formatFollowUpWithFocus("Is it worth it?")).toBe("Is it worth it?")
   })
 })

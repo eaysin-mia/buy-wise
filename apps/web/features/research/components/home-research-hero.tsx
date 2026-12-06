@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import type { QueryInputType, ResearchMode } from "@buywise/dtos/research"
 import { useRouter } from "next/navigation"
 import {
   Card,
@@ -21,10 +22,8 @@ import { ErrorState } from "@/components/state-feedback"
 import { APP_ROUTES } from "@/constants/app-routes"
 import { MESSAGES } from "@/constants/messages"
 import {
-  type AttachedProductMention,
   detectQueryInputType,
   ResearchComposer,
-  type ResearchSlashCommand,
 } from "@/features/research/components/research-composer"
 import { ResearchSuggestions } from "@/features/research/components/research-suggestions"
 import { useStartResearch } from "@/features/research/hooks/mutations"
@@ -67,9 +66,10 @@ export const HOME_CAPABILITY_CARDS = [
 
 type StartResearchPayload = {
   readonly rawInput: string
+  readonly inputType?: QueryInputType
   readonly productIds?: string[]
   readonly variantIds?: string[]
-  readonly mode?: "QUICK" | "PRODUCT" | "COMPARE" | "REQUIREMENTS"
+  readonly mode?: ResearchMode
 }
 
 export function HomeResearchHero() {
@@ -80,53 +80,12 @@ export function HomeResearchHero() {
     null
   )
 
-  const handleSlashAction = (
-    command: ResearchSlashCommand,
-    mentions: readonly AttachedProductMention[]
-  ) => {
-    const first = mentions[0]
-    if (command === "/quick" && first) {
-      void startResearch({
-        rawInput: first.label,
-        productIds: [first.productId],
-        variantIds: first.variantId ? [first.variantId] : [],
-        mode: "QUICK",
-      }).catch(() => undefined)
-      return
-    }
-    if (command === "/compare") {
-      const variantIds = mentions
-        .map((m) => m.variantId)
-        .filter((id): id is string => Boolean(id))
-        .slice(0, 3)
-      const qs =
-        variantIds.length > 0
-          ? `?variantIds=${encodeURIComponent(variantIds.join(","))}`
-          : ""
-      router.push(`${APP_ROUTES.COMPARE}${qs}`)
-      return
-    }
-    if (command === "/alternatives" && first?.slug) {
-      router.push(APP_ROUTES.ALTERNATIVES(first.slug))
-      return
-    }
-    if (
-      (command === "/prices" ||
-        command === "/specs" ||
-        command === "/reviews") &&
-      first?.slug
-    ) {
-      router.push(APP_ROUTES.PRODUCT(first.slug))
-      return
-    }
-    router.push(APP_ROUTES.SEARCH)
-  }
-
   const startResearch = async (payload: StartResearchPayload) => {
     setLastPayload(payload)
     setAuthError(null)
     try {
-      const inputType = detectQueryInputType(payload.rawInput)
+      const inputType =
+        payload.inputType ?? detectQueryInputType(payload.rawInput)
       const isCompareQuery = /\b(vs\.?|versus|compare)\b/i.test(
         payload.rawInput
       )
@@ -176,10 +135,22 @@ export function HomeResearchHero() {
         <div className="flex flex-col gap-4">
           <ResearchComposer
             isPending={startMutation.isPending}
-            onSlashAction={handleSlashAction}
             onSubmit={async (payload) => {
+              if (
+                payload.mode === "COMPARE" &&
+                !payload.rawInput &&
+                payload.variantIds.length >= 2
+              ) {
+                const ids = payload.variantIds.slice(0, 3).join(",")
+                router.push(
+                  `${APP_ROUTES.COMPARE}?variantIds=${encodeURIComponent(ids)}`
+                )
+                return
+              }
               await startResearch({
                 rawInput: payload.rawInput,
+                inputType: payload.inputType,
+                mode: payload.mode,
                 productIds: payload.productIds,
                 variantIds: payload.variantIds,
               })

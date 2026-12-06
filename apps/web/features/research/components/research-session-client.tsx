@@ -25,7 +25,10 @@ import { MESSAGES } from "@/constants/messages"
 import { MessageActions } from "@/features/research/components/message-actions"
 import { ReportView } from "@/features/research/components/report-view"
 import { ResearchChat } from "@/features/research/components/research-chat"
-import { ResearchComposer } from "@/features/research/components/research-composer"
+import {
+  formatFollowUpWithFocus,
+  ResearchComposer,
+} from "@/features/research/components/research-composer"
 import {
   ResearchClarificationCard,
   ResearchProgress,
@@ -339,6 +342,7 @@ export function ResearchSessionClient({
               />
             ) : (
               <ResearchComposer
+                context="follow-up"
                 placeholder={
                   isActive
                     ? "Researching verified sources..."
@@ -347,12 +351,17 @@ export function ResearchSessionClient({
                 isPending={followUpMutation.isPending || isActive}
                 isActive={isActive}
                 onCancel={isActive ? () => cancelMutation.mutate() : undefined}
-                onSubmit={async ({ rawInput, productIds, variantIds }) => {
+                onSubmit={async ({
+                  rawInput,
+                  actionFocus,
+                  productIds,
+                  variantIds,
+                }) => {
                   if (!canLoadReport) {
                     return
                   }
                   await followUpMutation.mutate({
-                    content: rawInput,
+                    content: formatFollowUpWithFocus(rawInput, actionFocus),
                     productIds,
                     variantIds,
                   })

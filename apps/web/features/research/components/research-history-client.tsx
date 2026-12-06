@@ -1,6 +1,7 @@
 "use client"
 
 import Link from "next/link"
+import type { ResearchMode } from "@buywise/dtos/research"
 import { useRouter } from "next/navigation"
 import { Button } from "@workspace/ui/components/button"
 import {
@@ -38,10 +39,12 @@ export function ResearchHistoryClient() {
 
   const startResearchSession = async (payload: {
     readonly rawInput: string
+    readonly mode?: ResearchMode
     readonly productIds?: string[]
     readonly variantIds?: string[]
   }) => {
     const inputType = detectQueryInputType(payload.rawInput)
+    const isCompareQuery = /\b(vs\.?|versus|compare)\b/i.test(payload.rawInput)
     const session = await authClient.getSession()
     if (!session.data) {
       await authClient.signIn.anonymous()
@@ -51,7 +54,13 @@ export function ResearchHistoryClient() {
         input: {
           rawInput: payload.rawInput,
           inputType,
-          mode: inputType === "NATURAL_LANGUAGE" ? "REQUIREMENTS" : "PRODUCT",
+          mode:
+            payload.mode ??
+            (isCompareQuery
+              ? "COMPARE"
+              : inputType === "NATURAL_LANGUAGE"
+                ? "REQUIREMENTS"
+                : "PRODUCT"),
           country: "BD",
           currency: "BDT",
           productIds: payload.productIds ?? [],
@@ -122,8 +131,20 @@ export function ResearchHistoryClient() {
           <ResearchComposer
             isPending={startMutation.isPending}
             onSubmit={async (payload) => {
+              if (
+                payload.mode === "COMPARE" &&
+                !payload.rawInput &&
+                payload.variantIds.length >= 2
+              ) {
+                const ids = payload.variantIds.slice(0, 3).join(",")
+                router.push(
+                  `${APP_ROUTES.COMPARE}?variantIds=${encodeURIComponent(ids)}`
+                )
+                return
+              }
               await startResearchSession({
                 rawInput: payload.rawInput,
+                mode: payload.mode,
                 productIds: payload.productIds,
                 variantIds: payload.variantIds,
               })

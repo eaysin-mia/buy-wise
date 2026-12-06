@@ -1,7 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import type { QueryInputType } from "@buywise/dtos/research"
+import type { QueryInputType, ResearchMode } from "@buywise/dtos/research"
 import { Badge } from "@workspace/ui/components/badge"
 import {
   Command,
@@ -37,11 +37,10 @@ import {
   ArrowUpIcon,
   AtSignIcon,
   CpuIcon,
-  LinkIcon,
   type LucideIcon,
   MessageSquareTextIcon,
+  MicroscopeIcon,
   PlusIcon,
-  RefreshCwIcon,
   ScaleIcon,
   ShuffleIcon,
   SquareIcon,
@@ -53,71 +52,131 @@ import {
 import { MESSAGES } from "@/constants/messages"
 import { useSearchProducts } from "@/features/catalog/hooks/queries"
 
+export type ResearchComposerContext = "new-research" | "follow-up"
+
+export type ResearchActionFocus =
+  "PRICES" | "SPECS" | "REVIEWS" | "ALTERNATIVES" | "COMPARE"
+
 export type ResearchSlashCommand =
   | "/quick"
   | "/compare"
   | "/alternatives"
+  | "/deep"
   | "/prices"
   | "/specs"
   | "/reviews"
-  | "/refresh"
-  | "/url"
 
-const SLASH_ACTIONS: ReadonlyArray<{
+export interface ResearchActionConfig {
   readonly command: ResearchSlashCommand
   readonly label: string
   readonly description: string
+  readonly placeholderHint: string
   readonly icon: LucideIcon
-}> = [
+  readonly mode?: ResearchMode
+  readonly focus?: ResearchActionFocus
+  readonly contexts: readonly ResearchComposerContext[]
+}
+
+export const SLASH_ACTIONS: readonly ResearchActionConfig[] = [
   {
     command: "/quick",
     label: "Quick answer",
-    description: "Instant answer from cached data when available",
+    description: "Fast price or spec check from cached data",
+    placeholderHint: "Ask for an instant price or spec check…",
     icon: ZapIcon,
+    mode: "QUICK",
+    contexts: ["new-research"],
   },
   {
     command: "/compare",
-    label: "Compare variants",
-    description: "Open side-by-side comparison for attached items",
+    label: "Compare",
+    description: "Compare 2–3 products or variants side by side",
+    placeholderHint:
+      "Mention 2–3 items with @ or type 'Product A vs Product B'…",
     icon: ScaleIcon,
+    mode: "COMPARE",
+    focus: "COMPARE",
+    contexts: ["new-research", "follow-up"],
   },
   {
     command: "/alternatives",
-    label: "Find alternatives",
+    label: "Alternatives",
     description: "Explore cheaper, similar, or upgrade products",
+    placeholderHint:
+      "Name a product or @mention one to find cheaper or upgrade options…",
     icon: ShuffleIcon,
+    mode: "ALTERNATIVES",
+    focus: "ALTERNATIVES",
+    contexts: ["new-research", "follow-up"],
+  },
+  {
+    command: "/deep",
+    label: "Deep research",
+    description: "Full multi-source report with reviews, warranty & TCO",
+    placeholderHint:
+      "Ask for an in-depth buying report with budget or priorities…",
+    icon: MicroscopeIcon,
+    mode: "DEEP",
+    contexts: ["new-research"],
   },
   {
     command: "/prices",
     label: "Check prices",
     description: "Inspect current seller offers and 90d price status",
+    placeholderHint:
+      "Name a product or @mention one to inspect BDT offers & 90d history…",
     icon: TagIcon,
+    focus: "PRICES",
+    contexts: ["new-research", "follow-up"],
   },
   {
     command: "/specs",
     label: "View specs",
     description: "Inspect normalized specifications and conflicts",
+    placeholderHint:
+      "Name a product or @mention one to inspect specs & conflicts…",
     icon: CpuIcon,
+    focus: "SPECS",
+    contexts: ["new-research", "follow-up"],
   },
   {
     command: "/reviews",
     label: "Review intelligence",
-    description: "Focus research on recurring issues and pros/concerns",
+    description: "Focus on recurring issues and pros/concerns",
+    placeholderHint:
+      "Name a product or @mention one to check recurring issues & sentiment…",
     icon: MessageSquareTextIcon,
-  },
-  {
-    command: "/refresh",
-    label: "Refresh data",
-    description: "Queue fresh seller/price checks for a product",
-    icon: RefreshCwIcon,
-  },
-  {
-    command: "/url",
-    label: "Paste product URL",
-    description: "Resolve or ingest a supported store product page",
-    icon: LinkIcon,
+    focus: "REVIEWS",
+    contexts: ["new-research", "follow-up"],
   },
 ]
+
+export function getActionsForContext(
+  context: ResearchComposerContext
+): readonly ResearchActionConfig[] {
+  return SLASH_ACTIONS.filter((action) => action.contexts.includes(context))
+}
+
+const FOLLOW_UP_FOCUS_PREFIX: Readonly<Record<ResearchActionFocus, string>> = {
+  PRICES: "Focus on current BDT seller prices and 90-day price history",
+  SPECS:
+    "Focus on normalized specifications and any claimed vs measured conflicts",
+  REVIEWS: "Focus on review sentiment, pros/concerns, and recurring issues",
+  ALTERNATIVES: "Focus on cheaper, comparable, or upgrade alternatives",
+  COMPARE: "Compare these options side by side with clear trade-offs",
+}
+
+export function formatFollowUpWithFocus(
+  rawInput: string,
+  focus?: ResearchActionFocus
+): string {
+  const trimmed = rawInput.trim()
+  if (!focus) {
+    return trimmed
+  }
+  const prefix = FOLLOW_UP_FOCUS_PREFIX[focus]
+  return trimmed ? `${prefix}: ${trimmed}` : prefix
+}
 
 export interface AttachedProductMention {
   readonly productId: string
@@ -179,41 +238,50 @@ function detectTriggerAtCursor(
   }
 }
 
+export interface ResearchComposerSubmitPayload {
+  readonly rawInput: string
+  readonly inputType: QueryInputType
+  readonly mode?: ResearchMode
+  readonly actionFocus?: ResearchActionFocus
+  readonly actionCommand?: ResearchSlashCommand
+  readonly productIds: string[]
+  readonly variantIds: string[]
+  readonly mentions: readonly AttachedProductMention[]
+}
+
 export interface ResearchComposerProps {
+  readonly context?: ResearchComposerContext
   readonly placeholder?: string
   readonly isPending?: boolean
   readonly isActive?: boolean
   readonly initialMentions?: readonly AttachedProductMention[]
-  readonly onSubmit: (payload: {
-    readonly rawInput: string
-    readonly inputType: QueryInputType
-    readonly productIds: string[]
-    readonly variantIds: string[]
-  }) => void | Promise<void>
+  readonly onSubmit: (
+    payload: ResearchComposerSubmitPayload
+  ) => void | Promise<void>
   readonly onCancel?: () => void
-  readonly onSlashAction?: (
-    command: ResearchSlashCommand,
-    mentions: readonly AttachedProductMention[]
-  ) => void
   readonly className?: string
 }
 
 export function ResearchComposer({
+  context = "new-research",
   placeholder = MESSAGES.research.composerPlaceholder,
   isPending = false,
   isActive = false,
   initialMentions = [],
   onSubmit,
   onCancel,
-  onSlashAction,
   className,
 }: ResearchComposerProps) {
   const [text, setText] = useState("")
   const [mentions, setMentions] =
     useState<readonly AttachedProductMention[]>(initialMentions)
+  const [selectedAction, setSelectedAction] =
+    useState<ResearchActionConfig | null>(null)
   const [trigger, setTrigger] = useState<ActiveTrigger | null>(null)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+
+  const availableActions = getActionsForContext(context)
 
   const searchResult = useSearchProducts(
     { q: trigger?.query.trim() || undefined, limit: 8 },
@@ -222,7 +290,7 @@ export function ResearchComposer({
 
   const filteredSlashActions =
     trigger?.kind === "slash"
-      ? SLASH_ACTIONS.filter((action) => {
+      ? availableActions.filter((action) => {
           const q = trigger.query.toLowerCase()
           return (
             action.command.toLowerCase().includes(`/${q}`) ||
@@ -245,23 +313,26 @@ export function ResearchComposer({
     setHighlightedIndex(0)
   }, [trigger?.kind, trigger?.query])
 
-  const stripTriggerText = useCallback(
+  const replaceTrigger = useCallback(
     (replacement = "") => {
       if (!trigger) {
+        requestAnimationFrame(() => {
+          textareaRef.current?.focus()
+        })
         return text
       }
       const next =
         text.slice(0, trigger.startIndex) +
         replacement +
         text.slice(trigger.endIndex)
+      const nextPos = trigger.startIndex + replacement.length
       setText(next)
       setTrigger(null)
       requestAnimationFrame(() => {
         const el = textareaRef.current
         if (el) {
-          const pos = trigger.startIndex + replacement.length
           el.focus()
-          el.setSelectionRange(pos, pos)
+          el.setSelectionRange(nextPos, nextPos)
         }
       })
       return next
@@ -276,9 +347,9 @@ export function ResearchComposer({
           ? prev
           : [...prev, item].slice(0, 5)
       )
-      stripTriggerText("")
+      replaceTrigger("")
     },
-    [stripTriggerText]
+    [replaceTrigger]
   )
 
   const handleRemoveMention = (productId: string) => {
@@ -286,16 +357,11 @@ export function ResearchComposer({
   }
 
   const handleSelectSlash = useCallback(
-    (command: ResearchSlashCommand) => {
-      const nextText = stripTriggerText("")
-      if (onSlashAction) {
-        onSlashAction(command, mentions)
-        return
-      }
-      const prefix = command === "/url" ? "" : `${command} `
-      setText(prefix ? `${prefix}${nextText.trimStart()}` : nextText)
+    (action: ResearchActionConfig) => {
+      replaceTrigger("")
+      setSelectedAction(action)
     },
-    [mentions, onSlashAction, stripTriggerText]
+    [replaceTrigger]
   )
 
   const insertTokenAtCursor = (token: string) => {
@@ -314,9 +380,13 @@ export function ResearchComposer({
     })
   }
 
+  const canSubmitCompareMentions =
+    selectedAction?.command === "/compare" && mentions.length >= 2
+  const canSubmit = Boolean(text.trim()) || canSubmitCompareMentions
+
   const handleSubmit = async () => {
     const trimmed = text.trim()
-    if (!trimmed || isPending) {
+    if ((!trimmed && !canSubmitCompareMentions) || isPending) {
       return
     }
     const productIds = mentions.map((m) => m.productId)
@@ -328,17 +398,26 @@ export function ResearchComposer({
       await onSubmit({
         rawInput: trimmed,
         inputType: detectQueryInputType(trimmed),
+        mode: selectedAction?.mode,
+        actionFocus: selectedAction?.focus,
+        actionCommand: selectedAction?.command,
         productIds,
         variantIds,
+        mentions,
       })
       setText("")
       setTrigger(null)
+      setSelectedAction(null)
     } catch {
-      // Preserve draft text when submission fails so user can edit or retry
+      // Preserve draft text, mentions, and selectedAction when submission fails
     }
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) {
+      return
+    }
+
     if (trigger && activeItemCount > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault()
@@ -357,7 +436,7 @@ export function ResearchComposer({
         if (trigger.kind === "slash") {
           const picked = filteredSlashActions[highlightedIndex]
           if (picked) {
-            handleSelectSlash(picked.command)
+            handleSelectSlash(picked)
           }
         } else {
           const picked = mentionItems[highlightedIndex]
@@ -382,6 +461,19 @@ export function ResearchComposer({
     if (e.key === "Escape" && trigger) {
       e.preventDefault()
       setTrigger(null)
+      return
+    }
+
+    if (
+      e.key === "Backspace" &&
+      !trigger &&
+      selectedAction &&
+      text.length === 0 &&
+      e.currentTarget.selectionStart === 0 &&
+      e.currentTarget.selectionEnd === 0
+    ) {
+      e.preventDefault()
+      setSelectedAction(null)
       return
     }
 
@@ -425,7 +517,7 @@ export function ResearchComposer({
             className="w-(--anchor-width) gap-0 p-0"
           >
             <Command shouldFilter={false}>
-              <CommandList className="max-h-60">
+              <CommandList className="max-h-72">
                 {trigger?.kind === "slash" ? (
                   filteredSlashActions.length === 0 ? (
                     <CommandEmpty>No matching commands.</CommandEmpty>
@@ -440,7 +532,7 @@ export function ResearchComposer({
                             onMouseEnter={() => setHighlightedIndex(index)}
                             onMouseDown={(event) => {
                               event.preventDefault()
-                              handleSelectSlash(action.command)
+                              handleSelectSlash(action)
                             }}
                             data-selected={
                               index === highlightedIndex ? "true" : undefined
@@ -450,7 +542,7 @@ export function ResearchComposer({
                                 ? "cursor-pointer bg-accent text-accent-foreground"
                                 : "cursor-pointer"
                             }
-                            onSelect={() => handleSelectSlash(action.command)}
+                            onSelect={() => handleSelectSlash(action)}
                           >
                             <Icon className="text-muted-foreground" />
                             <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -539,11 +631,25 @@ export function ResearchComposer({
         </Popover>
 
         <InputGroup className="flex-col rounded-2xl border border-border/80 bg-background shadow-xs focus-within:border-ring">
-          {mentions.length > 0 ? (
+          {selectedAction || mentions.length > 0 ? (
             <InputGroupAddon
               align="block-start"
               className="flex flex-wrap gap-1.5 px-3 pt-2.5 pb-0"
             >
+              {selectedAction ? (
+                <Badge variant="secondary" className="gap-1.5 pr-1 font-medium">
+                  <selectedAction.icon className="size-3 text-primary" />
+                  <span>{selectedAction.label}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${selectedAction.label} action`}
+                    onClick={() => setSelectedAction(null)}
+                    className="rounded-full p-0.5 text-muted-foreground hover:bg-background/80 hover:text-foreground"
+                  >
+                    <XIcon className="size-3" />
+                  </button>
+                </Badge>
+              ) : null}
               {mentions.map((item) => (
                 <Badge
                   key={item.productId}
@@ -568,8 +674,12 @@ export function ResearchComposer({
           <InputGroupTextarea
             ref={textareaRef}
             value={text}
-            placeholder={placeholder}
-            aria-label={placeholder}
+            placeholder={
+              selectedAction ? selectedAction.placeholderHint : placeholder
+            }
+            aria-label={
+              selectedAction ? selectedAction.placeholderHint : placeholder
+            }
             rows={2}
             disabled={isPending}
             onChange={(e) => {
@@ -621,12 +731,12 @@ export function ResearchComposer({
                   <DropdownMenuSeparator />
                   <DropdownMenuGroup>
                     <DropdownMenuLabel>Quick actions</DropdownMenuLabel>
-                    {SLASH_ACTIONS.map((action) => {
+                    {availableActions.map((action) => {
                       const Icon = action.icon
                       return (
                         <DropdownMenuItem
                           key={action.command}
-                          onClick={() => handleSelectSlash(action.command)}
+                          onClick={() => handleSelectSlash(action)}
                         >
                           <Icon />
                           <span>{action.label}</span>
@@ -656,7 +766,7 @@ export function ResearchComposer({
                 size="icon-sm"
                 className="rounded-full"
                 aria-label={MESSAGES.common.submit}
-                disabled={isPending || !text.trim()}
+                disabled={isPending || !canSubmit}
               >
                 {isPending ? <Spinner /> : <ArrowUpIcon />}
               </InputGroupButton>

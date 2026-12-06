@@ -18,6 +18,7 @@ import type {
   ReportPriceSnapshotItemDto,
   ReportSourceCitationDto,
   ReportVerdict,
+  ResearchMode,
   ResearchReportDto,
   ResearchSessionIntentDto,
   ResearchStage,
@@ -734,4 +735,38 @@ export function toPriceSnapshotItems(
     }
   }
   return snapshots;
+}
+
+const SLASH_MODE_MAP: Readonly<Record<string, ResearchMode>> = {
+  '/quick': 'QUICK',
+  '/compare': 'COMPARE',
+  '/alternatives': 'ALTERNATIVES',
+  '/deep': 'DEEP',
+};
+
+const SLASH_PREFIX_RE =
+  /^(\/(?:quick|compare|alternatives|deep|prices|specs|reviews))\b(?:\s+([\s\S]*))?$/i;
+
+/**
+ * Strips an accidental leading `/command` prefix from user input and maps
+ * mode commands (`/quick`, `/compare`, `/alternatives`, `/deep`) when found.
+ */
+export function normalizeLeadingSlashCommand(
+  rawInput: string,
+  requestedMode: ResearchMode,
+): { readonly rawInput: string; readonly mode: ResearchMode } {
+  const trimmed = rawInput.trim();
+  const match = SLASH_PREFIX_RE.exec(trimmed);
+  if (!match) {
+    return { rawInput: trimmed, mode: requestedMode };
+  }
+
+  const command = match[1]?.toLowerCase() ?? '';
+  const remainder = (match[2] ?? '').trim();
+  const mappedMode = SLASH_MODE_MAP[command] ?? requestedMode;
+
+  return {
+    rawInput: remainder.length > 0 ? remainder : trimmed,
+    mode: mappedMode,
+  };
 }

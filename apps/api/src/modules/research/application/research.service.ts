@@ -45,6 +45,7 @@ import {
   createInitialStages,
   extractUrlHostname,
   GUEST_QUOTA_WINDOW_MS,
+  normalizeLeadingSlashCommand,
   REGISTERED_QUOTA_WINDOW_MS,
   REPORT_STALE_WINDOW_MS,
   RESEARCH_STALE_TIMEOUT_MS,
@@ -101,15 +102,22 @@ export class ResearchService {
       return this.toCreateResponse(existing);
     }
 
+    const normalizedInput = normalizeLeadingSlashCommand(
+      dto.rawInput,
+      dto.mode,
+    );
+    const cleanRawInput = normalizedInput.rawInput;
+    const effectiveMode = normalizedInput.mode;
+
     if (dto.inputType === 'URL') {
-      const host = extractUrlHostname(dto.rawInput);
+      const host = extractUrlHostname(cleanRawInput);
       if (!host) {
         throw new ResearchValidationError('URL input must use http or https');
       }
     }
 
     const parsed = await this.ai.parseQuery({
-      rawInput: dto.rawInput,
+      rawInput: cleanRawInput,
       country: dto.country,
       currency: dto.currency,
     });
@@ -127,7 +135,7 @@ export class ResearchService {
       ? []
       : buildClarificationsForQuery({
           inputType: dto.inputType,
-          rawInput: dto.rawInput,
+          rawInput: cleanRawInput,
           parsedIntent: parsed.data,
           attachedProductIds,
           explicitRequirements,
@@ -164,9 +172,9 @@ export class ResearchService {
       {
         userId: actor.userId,
         idempotencyKey,
-        mode: dto.mode,
+        mode: effectiveMode,
         inputType: dto.inputType,
-        rawInput: dto.rawInput,
+        rawInput: cleanRawInput,
         intent,
         status: skipPipeline
           ? 'COMPLETED'
@@ -272,7 +280,7 @@ export class ResearchService {
     }
 
     if (!replayed && session.status === 'QUEUED') {
-      if (dto.mode === 'QUICK' && attachedProductIds.length > 0) {
+      if (effectiveMode === 'QUICK' && attachedProductIds.length > 0) {
         await this.orchestrator.runPipeline(session.id);
         const quickReport = await this.reports.findBySessionId(session.id);
         if (quickReport) {
