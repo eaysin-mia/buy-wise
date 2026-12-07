@@ -54,6 +54,53 @@ const STAGE_LABELS: Record<ResearchStage, string> = {
   BUILD_REPORT: "Building cited buying report",
 }
 
+function resolveSessionSubject(session: ResearchSessionDto): string {
+  const names = session.intent.productNames.map((n) => n.trim()).filter(Boolean)
+  if (names.length === 1 && names[0]) {
+    return names[0].slice(0, 60)
+  }
+  if (names.length > 1) {
+    return names.slice(0, 2).join(" vs ").slice(0, 70)
+  }
+  if (session.intent.categoryText?.trim()) {
+    return session.intent.categoryText.trim().slice(0, 50)
+  }
+  const raw = session.rawInput.trim()
+  return raw.length > 48 ? `${raw.slice(0, 45)}…` : raw
+}
+
+function getDynamicStageLabel(
+  key: ResearchStage,
+  session: ResearchSessionDto
+): string {
+  const subject = resolveSessionSubject(session)
+  if (!subject) {
+    return STAGE_LABELS[key]
+  }
+  switch (key) {
+    case "IDENTIFY_PRODUCT":
+      return session.mode === "COMPARE"
+        ? `Resolving ${subject}`
+        : `Identifying ${subject}`
+    case "FIND_SELLERS":
+      return `Finding verified sellers for ${subject}`
+    case "COLLECT_PRICES":
+      return `Collecting live prices for ${subject}`
+    case "COLLECT_SPECS":
+      return `Gathering specifications for ${subject}`
+    case "COLLECT_REVIEWS":
+      return `Collecting reviews for ${subject}`
+    case "COLLECT_COMMUNITY":
+      return `Checking community feedback on ${subject}`
+    case "FIND_ALTERNATIVES":
+      return `Finding alternatives to ${subject}`
+    case "ANALYZE":
+      return `Analyzing evidence & trade-offs for ${subject}`
+    case "BUILD_REPORT":
+      return `Building cited report for ${subject}`
+  }
+}
+
 function toTraceStatus(
   status: StageStatus
 ): "running" | "error" | "pending" | undefined {
@@ -240,8 +287,9 @@ export function ResearchProgress({
   const doneCount = visibleStages.filter((s) => s.status === "DONE").length
   const totalCount = visibleStages.length
 
+  const subject = resolveSessionSubject(session)
   const summaryLabel = isActive
-    ? `Researching verified sources (${doneCount}/${totalCount})`
+    ? `Researching ${subject || "verified sources"} (${doneCount}/${totalCount})`
     : session.status === "CANCELLED"
       ? "Research cancelled"
       : session.status === "FAILED"
@@ -281,7 +329,9 @@ export function ResearchProgress({
                 <TraceIcon>
                   <StageStatusIcon status={stage.status} />
                 </TraceIcon>
-                <TraceTitle>{STAGE_LABELS[stage.key]}</TraceTitle>
+                <TraceTitle>
+                  {getDynamicStageLabel(stage.key, session)}
+                </TraceTitle>
               </TraceLine>
             ))}
           </div>

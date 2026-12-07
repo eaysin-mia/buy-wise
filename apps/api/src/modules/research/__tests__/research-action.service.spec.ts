@@ -17,7 +17,7 @@ import { PricesService } from '#modules/prices/application/prices.service.js';
 import { ResearchActionService } from '../application/research-action.service.js';
 import { ResearchOrchestratorService } from '../application/research-orchestrator.service.js';
 import {
-  ResearchOwnershipError,
+  ResearchAccountRequiredError,
   ResearchStateConflictError,
 } from '../domain/research.errors.js';
 import { ResearchMessageRepository } from '../repositories/research-message/research-message.repository.js';
@@ -466,7 +466,7 @@ describe('ResearchActionService', () => {
         dto: { messageId: MESSAGE_ID, actionId: 'act-guest' },
         idempotencyKey: 'idem-guest',
       }),
-    ).rejects.toBeInstanceOf(ResearchOwnershipError);
+    ).rejects.toBeInstanceOf(ResearchAccountRequiredError);
   });
 
   it('throws 409 Conflict when atomic claim fails on concurrent/duplicate confirm', async () => {
@@ -694,6 +694,80 @@ describe('ResearchActionService', () => {
     if (secondTurn?.action.type === 'CREATE_PRICE_ALERT') {
       expect(secondTurn.action.targetPriceMinor).toBe(3500000);
       expect(secondTurn.action.productId).toBe(PRODUCT_ID);
+    }
+  });
+
+  it('transitions to READY_TO_CONFIRM without re-asking when user enables notification channels in NEEDS_INPUT reply', async () => {
+    const service = await createActionHarness({
+      extractFollowUpAction: vi.fn(async () => ({
+        data: { actionType: 'NONE' as const },
+        modelInfo: { provider: 'test', model: 'test', promptVersion: 'v1' },
+      })),
+      getPreferences: vi.fn(async () => makePreference(false)),
+      listBySession: vi.fn(async () => ({
+        items: [
+          {
+            id: MESSAGE_ID,
+            sessionId: SESSION_ID,
+            userId: USER_ID,
+            role: 'ASSISTANT' as const,
+            content: 'Details needed',
+            evidenceIds: [],
+            actionProposal: {
+              actionId: 'act-pref-loop',
+              status: 'NEEDS_INPUT' as const,
+              action: {
+                type: 'CREATE_PRICE_ALERT' as const,
+                productId: PRODUCT_ID,
+                variantId: VARIANT_ID,
+                productName: 'Nothing Phone (2a)',
+                productSlug: 'nothing-phone-2a',
+                alertType: 'TARGET_PRICE' as const,
+                currency: 'BDT',
+                country: 'BD',
+                channels: ['IN_APP' as const, 'EMAIL' as const],
+              },
+              missingFields: [
+                'targetPriceMinor',
+                'preference.notifications.email',
+              ],
+              clarifications: [
+                { key: 'target_price', question: 'Target price?', options: [] },
+                {
+                  key: 'enable_notification_channels',
+                  question: 'Enable Email?',
+                  options: [
+                    'Yes, enable Email & In-app inbox',
+                    'Use In-app only',
+                  ],
+                },
+              ],
+              preferencePatch: { notifications: { email: true } },
+              requiresAccount: true,
+              summary: 'Create price alert for Nothing Phone (2a)',
+            },
+            createdAt: NOW,
+          },
+        ],
+        nextCursor: null,
+      })),
+    });
+
+    const result = await service.planFollowUpAction({
+      authSession: makeAuthSession(false),
+      session: makeSession(),
+      userMessage:
+        'Target price: 25000 · Notifications: Yes, enable Email & In-app inbox',
+    });
+
+    expect(result?.status).toBe('READY_TO_CONFIRM');
+    expect(result?.clarifications).toEqual([]);
+    expect(result?.preferencePatch?.notifications).toEqual({
+      email: true,
+      inApp: true,
+    });
+    if (result?.action.type === 'CREATE_PRICE_ALERT') {
+      expect(result.action.targetPriceMinor).toBe(2500000);
     }
   });
 });

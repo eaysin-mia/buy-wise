@@ -67,6 +67,51 @@ export function buildAmbiguousProductClarification(
   };
 }
 
+export function mergePreferenceWithPatch(
+  preference: UserPreferenceDto | null,
+  patch?: ActionPreferencePatchDto,
+): UserPreferenceDto | null {
+  if (!patch) {
+    return preference;
+  }
+  const baseNotif = preference?.notifications ?? {
+    email: false,
+    webPush: false,
+    inApp: false,
+  };
+  const mergedNotif = {
+    email: patch.notifications?.email ?? baseNotif.email,
+    webPush: patch.notifications?.webPush ?? baseNotif.webPush,
+    inApp: patch.notifications?.inApp ?? baseNotif.inApp,
+  };
+  if (!preference) {
+    return {
+      id: null,
+      userId: 'pending',
+      country: patch.country ?? null,
+      currency: patch.currency ?? null,
+      locale: null,
+      budgetSensitivity: patch.budgetSensitivity ?? null,
+      longevityPreference: patch.longevityPreference ?? null,
+      repairabilityImportance: patch.repairabilityImportance ?? null,
+      warrantyImportance: patch.warrantyImportance ?? null,
+      localSellerPreference: patch.localSellerPreference ?? null,
+      premiumPreference: patch.premiumPreference ?? null,
+      preferredBrandIds: [],
+      avoidedBrandIds: [],
+      notifications: mergedNotif,
+      createdAt: null,
+      updatedAt: null,
+    };
+  }
+  return {
+    ...preference,
+    ...(patch.country !== undefined ? { country: patch.country } : {}),
+    ...(patch.currency !== undefined ? { currency: patch.currency } : {}),
+    notifications: mergedNotif,
+  };
+}
+
 export function computeNotificationPreferenceNeeds(
   requestedChannels: readonly NotificationChannel[],
   preference: UserPreferenceDto | null,
@@ -226,7 +271,7 @@ export function parsePendingActionReply(
 
   let targetPriceMinor: number | undefined;
   const priceMatch = trimmed.match(
-    /(?:target_price\s*:\s*|below\s+|under\s+|at\s+|^)(\d+(?:\.\d+)?)\s*(k)?\b/i,
+    /(?:target[_\s]+price\s*:\s*|below\s+|under\s+|at\s+|^)(\d+(?:\.\d+)?)\s*(k)?\b/i,
   );
   if (priceMatch?.[1]) {
     const rawNum = Number(priceMatch[1]);

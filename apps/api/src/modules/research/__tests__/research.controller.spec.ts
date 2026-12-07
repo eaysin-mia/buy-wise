@@ -31,6 +31,11 @@ describe('ResearchController (HTTP pipeline)', () => {
     getSharedReport: vi.fn(),
   };
 
+  const mockActionService = {
+    confirmAction: vi.fn(),
+    cancelAction: vi.fn(),
+  };
+
   beforeAll(async () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [ResearchController],
@@ -38,7 +43,7 @@ describe('ResearchController (HTTP pipeline)', () => {
         { provide: ResearchService, useValue: mockService },
         {
           provide: ResearchActionService,
-          useValue: { confirmAction: vi.fn(), cancelAction: vi.fn() },
+          useValue: mockActionService,
         },
         { provide: APP_FILTER, useClass: HttpExceptionFilter },
         {
@@ -223,5 +228,37 @@ describe('ResearchController (HTTP pipeline)', () => {
       .delete('/v1/research/65f1a2b3c4d5e6f7a8b9c001')
       .set('x-test-user-id', 'user-1');
     expect(del.status).toBe(204);
+  });
+
+  it('validates Idempotency-Key header as string on POST /v1/research/:id/actions/confirm', async () => {
+    const missingKey = await request(app.getHttpServer())
+      .post('/v1/research/65f1a2b3c4d5e6f7a8b9c001/actions/confirm')
+      .set('x-test-user-id', 'user-1')
+      .send({
+        messageId: '65f1a2b3c4d5e6f7a8b9c002',
+        actionId: 'act-1',
+      });
+    expect(missingKey.status).toBe(400);
+
+    mockActionService.confirmAction.mockResolvedValueOnce({
+      message: { id: '65f1a2b3c4d5e6f7a8b9c002' },
+      resultUrl: '/watchlist',
+    });
+
+    const ok = await request(app.getHttpServer())
+      .post('/v1/research/65f1a2b3c4d5e6f7a8b9c001/actions/confirm')
+      .set('x-test-user-id', 'user-1')
+      .set('Idempotency-Key', 'idem-confirm-1')
+      .send({
+        messageId: '65f1a2b3c4d5e6f7a8b9c002',
+        actionId: 'act-1',
+      });
+    expect(ok.status).toBe(200);
+    expect(mockActionService.confirmAction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: 'idem-confirm-1',
+        sessionId: '65f1a2b3c4d5e6f7a8b9c001',
+      }),
+    );
   });
 });

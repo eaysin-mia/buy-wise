@@ -23,9 +23,11 @@ import {
   doesActionRequireAccount,
   evaluateAlertActionSlots,
   hasNonEmptyPreferencePatch,
+  mergePreferenceWithPatch,
   parsePendingActionReply,
 } from '../domain/research-action.rules.js';
 import {
+  ResearchAccountRequiredError,
   ResearchOwnershipError,
   ResearchSessionNotFoundError,
   ResearchStateConflictError,
@@ -178,7 +180,10 @@ export class ResearchActionService {
     dto: ConfirmResearchActionDto;
     idempotencyKey: string;
   }): Promise<ConfirmResearchActionResponseDto> {
-    const key = input.idempotencyKey.trim();
+    const key =
+      typeof input.idempotencyKey === 'string'
+        ? input.idempotencyKey.trim()
+        : '';
     if (!key) {
       throw new ResearchValidationError('Idempotency-Key header is required');
     }
@@ -220,11 +225,8 @@ export class ResearchActionService {
       throw new ResearchStateConflictError('Pending action proposal not found');
     }
 
-    if (
-      doesActionRequireAccount(proposal.action.type) &&
-      (actor.isAnonymous || !input.authSession?.user.emailVerified)
-    ) {
-      throw new ResearchOwnershipError();
+    if (doesActionRequireAccount(proposal.action.type) && actor.isAnonymous) {
+      throw new ResearchAccountRequiredError();
     }
 
     const claimed = await this.messages.claimActionForExecution(
@@ -504,6 +506,7 @@ export class ResearchActionService {
       channels?: ('IN_APP' | 'EMAIL' | 'WEB_PUSH')[];
       country?: string;
       currency?: string;
+      preferencePatch?: ActionPreferencePatchDto;
     };
     sessionProducts: ResolvedProductCandidate[];
     intentProductNames: readonly string[];
@@ -598,11 +601,28 @@ export class ResearchActionService {
       channels,
     };
 
+    const effectivePreference = mergePreferenceWithPatch(
+      input.preference,
+      input.extracted.preferencePatch,
+    );
+
     const evaluation = evaluateAlertActionSlots({
       action: alertAction,
-      preference: input.preference,
+      preference: effectivePreference,
       hasActivePriceBaseline: Boolean(summary?.currentLowest),
     });
+
+    const mergedPreferencePatch: ActionPreferencePatchDto | undefined =
+      input.extracted.preferencePatch || evaluation.preferencePatch
+        ? {
+            ...input.extracted.preferencePatch,
+            ...evaluation.preferencePatch,
+            notifications: {
+              ...input.extracted.preferencePatch?.notifications,
+              ...evaluation.preferencePatch?.notifications,
+            },
+          }
+        : undefined;
 
     return {
       actionId: input.actionId,
@@ -610,8 +630,8 @@ export class ResearchActionService {
       action: alertAction,
       missingFields: evaluation.missingFields,
       clarifications: evaluation.clarifications,
-      ...(evaluation.preferencePatch
-        ? { preferencePatch: evaluation.preferencePatch }
+      ...(mergedPreferencePatch
+        ? { preferencePatch: mergedPreferencePatch }
         : {}),
       requiresAccount: true,
       summary: `Create price alert for ${resolved.candidate.name}`,
@@ -1178,11 +1198,7 @@ export class ResearchActionService {
   private async loadAccountPreferenceIfEligible(
     authSession: AuthSessionDto | null,
   ): Promise<UserPreferenceDto | null> {
-    if (
-      !authSession ||
-      authSession.user.isAnonymous ||
-      !authSession.user.emailVerified
-    ) {
+    if (!authSession || authSession.user.isAnonymous) {
       return null;
     }
     try {

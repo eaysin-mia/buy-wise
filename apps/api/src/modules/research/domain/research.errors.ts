@@ -51,3 +51,11 @@ export class ResearchUnauthorizedError extends AppDomainError {
     super(ErrorCode.UNAUTHORIZED, message, AppErrorKind.UNAUTHORIZED);
   }
 }
+
+export class ResearchAccountRequiredError extends AppDomainError {
+  constructor(
+    message = 'Sign in to a registered account to complete this action',
+  ) {
+    super(ErrorCode.FORBIDDEN, message, AppErrorKind.FORBIDDEN);
+  }
+}

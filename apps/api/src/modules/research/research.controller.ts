@@ -231,7 +231,8 @@ export class ResearchController {
   confirmAction(
     @Session() session: AuthSessionDto | null,
     @Param('id', { schema: ObjectIdStringSchema }) id: string,
-    @IdempotencyKey(IdempotencyKeyHeaderSchema) idempotencyKey: string,
+    @IdempotencyKey({ schema: IdempotencyKeyHeaderSchema })
+    idempotencyKey: string,
     @Body({ schema: ConfirmResearchActionSchema })
     body: ConfirmResearchActionDto,
   ): Promise<ConfirmResearchActionResponseDto> {

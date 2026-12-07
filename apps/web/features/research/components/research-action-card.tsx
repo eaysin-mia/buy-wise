@@ -8,17 +8,25 @@ import type {
   CancelResearchActionDto,
   ConfirmResearchActionDto,
 } from "@buywise/dtos/research"
+import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
 import {
   Card,
+  CardAction,
   CardContent,
   CardFooter,
   CardHeader,
   CardTitle,
 } from "@workspace/ui/components/card"
 import { Checkbox } from "@workspace/ui/components/checkbox"
-import { Field, FieldGroup, FieldLabel } from "@workspace/ui/components/field"
+import {
+  Field,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@workspace/ui/components/field"
 import { Input } from "@workspace/ui/components/input"
 import {
   Questionnaire,
@@ -59,6 +67,16 @@ export interface ResearchActionCardProps {
   readonly onCancel?: (payload: CancelResearchActionDto) => void
 }
 
+const CLARIFICATION_LABELS: Record<string, string> = {
+  target_price: "Target price",
+  percent_drop: "Price drop",
+  enable_notification_channels: "Notifications",
+  target_product: "Product",
+  product_url: "Product URL",
+  preference_channels: "Preferences",
+  compare_products: "Compare",
+}
+
 function formatActionFollowUpAnswers(
   proposal: ActionProposalDto,
   answers: Record<string, string | string[]>
@@ -68,13 +86,14 @@ function formatActionFollowUpAnswers(
     const raw = answers[q.key]
     const text = Array.isArray(raw) ? raw.join(", ") : (raw ?? "").trim()
     if (text) {
-      parts.push(`${q.key}: ${text}`)
+      const label = CLARIFICATION_LABELS[q.key] ?? q.question
+      parts.push(`${label}: ${text}`)
     }
   }
   if (parts.length === 0) {
     return proposal.summary
   }
-  return `For "${proposal.summary}": ${parts.join("; ")}`
+  return parts.join(" · ")
 }
 
 export function ResearchActionCard({
@@ -106,21 +125,18 @@ export function ResearchActionCard({
 
   if (proposal.status === "EXECUTED") {
     return (
-      <Card className="border-border/70 bg-muted/30">
-        <CardHeader className="flex-row items-center justify-between gap-2 py-3">
-          <div className="flex items-center gap-2">
-            <CheckCircle2Icon
-              className="size-4 text-positive"
-              aria-hidden="true"
-            />
-            <CardTitle className="text-sm font-medium">
-              {proposal.summary}
-            </CardTitle>
-          </div>
-          <Badge variant="secondary">Completed</Badge>
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>{proposal.summary}</CardTitle>
+          <CardAction>
+            <Badge variant="secondary">
+              <CheckCircle2Icon data-icon="inline-start" aria-hidden="true" />
+              <span>Completed</span>
+            </Badge>
+          </CardAction>
         </CardHeader>
         {proposal.resultUrl ? (
-          <CardFooter className="pt-0 pb-3">
+          <CardFooter>
             <Button
               size="xs"
               variant="outline"
@@ -138,15 +154,15 @@ export function ResearchActionCard({
 
   if (proposal.status === "CANCELLED") {
     return (
-      <Card className="border-border/60 bg-muted/20">
-        <CardHeader className="flex-row items-center justify-between gap-2 py-3">
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <XCircleIcon className="size-4" aria-hidden="true" />
-            <CardTitle className="text-sm font-normal">
-              {proposal.summary}
-            </CardTitle>
-          </div>
-          <Badge variant="outline">Cancelled</Badge>
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>{proposal.summary}</CardTitle>
+          <CardAction>
+            <Badge variant="outline">
+              <XCircleIcon data-icon="inline-start" aria-hidden="true" />
+              <span>Cancelled</span>
+            </Badge>
+          </CardAction>
         </CardHeader>
       </Card>
     )
@@ -155,14 +171,14 @@ export function ResearchActionCard({
   if (proposal.status === "NEEDS_INPUT") {
     const questions = proposal.clarifications
     return (
-      <Card className="border-border/80">
-        <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
-          <CardTitle className="text-sm font-medium">
-            {proposal.summary}
-          </CardTitle>
-          <Badge variant="outline">Details needed</Badge>
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>{proposal.summary}</CardTitle>
+          <CardAction>
+            <Badge variant="outline">Details needed</Badge>
+          </CardAction>
         </CardHeader>
-        <CardContent className="pt-0">
+        <CardContent>
           {questions.length > 0 ? (
             <Questionnaire
               onSubmit={(event) => {
@@ -182,9 +198,7 @@ export function ResearchActionCard({
             >
               {questions.map((q) => (
                 <QuestionnaireItem key={q.key} name={q.key} required>
-                  <QuestionnaireTitle className="text-sm font-medium">
-                    {q.question}
-                  </QuestionnaireTitle>
+                  <QuestionnaireTitle>{q.question}</QuestionnaireTitle>
                   <QuestionnaireChoices>
                     {q.options.map((opt) => (
                       <QuestionnaireChoice key={opt} value={opt}>
@@ -203,7 +217,7 @@ export function ResearchActionCard({
                   <QuestionnaireError />
                 </QuestionnaireItem>
               ))}
-              <QuestionnaireActions className="pt-2">
+              <QuestionnaireActions>
                 {questions.length > 1 ? <QuestionnairePrevious /> : null}
                 {questions.length > 1 ? <QuestionnaireNext /> : null}
                 <QuestionnaireSubmit disabled={isSubmittingFollowUp}>
@@ -235,12 +249,13 @@ export function ResearchActionCard({
 
   if (proposal.requiresAccount && isAnonymous) {
     return (
-      <div className="flex flex-col gap-2">
-        <Card className="border-border/80">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium">
-              {proposal.summary}
-            </CardTitle>
+      <div className="flex flex-col gap-3">
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>{proposal.summary}</CardTitle>
+            <CardAction>
+              <Badge variant="outline">Account required</Badge>
+            </CardAction>
           </CardHeader>
         </Card>
         <GuestUpgradePrompt
@@ -281,26 +296,26 @@ export function ResearchActionCard({
     })
   }
 
+  const inAppId = `action-inapp-${proposal.actionId}`
+  const emailId = `action-email-${proposal.actionId}`
+
   return (
-    <Card className="border-border/80">
-      <CardHeader className="flex-row items-center justify-between gap-2 pb-2">
-        <CardTitle className="text-sm font-medium">
-          {proposal.summary}
-        </CardTitle>
-        <Badge variant="secondary">Ready to confirm</Badge>
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>{proposal.summary}</CardTitle>
+        <CardAction>
+          <Badge variant="secondary">Ready to confirm</Badge>
+        </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3 pt-0">
+      <CardContent className="flex flex-col gap-4">
         {proposal.preferencePatch ? (
-          <div className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-            <SlidersHorizontalIcon
-              className="size-3.5 shrink-0"
-              aria-hidden="true"
-            />
-            <span>
+          <Alert variant="info">
+            <SlidersHorizontalIcon aria-hidden="true" />
+            <AlertDescription>
               Your account preferences will be saved first before running this
               action.
-            </span>
-          </div>
+            </AlertDescription>
+          </Alert>
         ) : null}
 
         {proposal.action.type === "CREATE_PRICE_ALERT" ? (
@@ -319,31 +334,33 @@ export function ResearchActionCard({
                 />
               </Field>
             ) : null}
-            <Field>
-              <FieldLabel>Delivery channels</FieldLabel>
-              <div className="flex flex-wrap gap-4">
-                <label className="flex items-center gap-2 text-sm">
+            <FieldSet>
+              <FieldLegend variant="label">Delivery channels</FieldLegend>
+              <FieldGroup data-slot="checkbox-group">
+                <Field orientation="horizontal">
                   <Checkbox
+                    id={inAppId}
                     checked={useInApp}
                     onCheckedChange={(v) => setUseInApp(Boolean(v))}
                   />
-                  <span>In-app inbox</span>
-                </label>
-                <label className="flex items-center gap-2 text-sm">
+                  <FieldLabel htmlFor={inAppId}>In-app inbox</FieldLabel>
+                </Field>
+                <Field orientation="horizontal">
                   <Checkbox
+                    id={emailId}
                     checked={useEmail}
                     onCheckedChange={(v) => setUseEmail(Boolean(v))}
                   />
-                  <span>Email</span>
-                </label>
-              </div>
-            </Field>
+                  <FieldLabel htmlFor={emailId}>Email</FieldLabel>
+                </Field>
+              </FieldGroup>
+            </FieldSet>
           </FieldGroup>
         ) : null}
 
         {confirmError ? <ErrorState error={confirmError} /> : null}
       </CardContent>
-      <CardFooter className="gap-2 pt-0">
+      <CardFooter className="gap-2">
         <Button
           type="button"
           size="sm"

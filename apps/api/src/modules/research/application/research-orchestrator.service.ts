@@ -463,22 +463,19 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     }
 
     const validEvidenceIds = new Set(ctx.evidenceById.keys());
-    if (
-      !(await this.runStage(ctx, 'FIND_ALTERNATIVES', () =>
+    const [altOk, analyzeOk] = await Promise.all([
+      this.runStage(ctx, 'FIND_ALTERNATIVES', () =>
         modeConfig.runAlternatives
           ? this.analyzeAlternatives(ctx, validEvidenceIds)
           : Promise.resolve({ skipped: true, counts: { candidates: 0 } }),
-      ))
-    ) {
-      return;
-    }
-    if (
-      !(await this.runStage(ctx, 'ANALYZE', () =>
+      ),
+      this.runStage(ctx, 'ANALYZE', () =>
         modeConfig.runReviews
           ? this.analyzeReviews(ctx, reviewExcerpts, validEvidenceIds)
           : Promise.resolve({ skipped: true, counts: { themes: 0 } }),
-      ))
-    ) {
+      ),
+    ]);
+    if (!altOk || !analyzeOk) {
       return;
     }
 
@@ -1300,21 +1297,30 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       currency: ctx.currency,
     });
 
+    const prioritizedEvidence = [...allEvidence]
+      .sort((a, b) => {
+        const score = (ev: EvidenceDto) =>
+          (ev.subject === 'PRICE' || ev.subject === 'SPECIFICATION' ? 1 : 0) +
+          ev.confidence;
+        return score(b) - score(a);
+      })
+      .slice(0, 24);
+
     const verifiedContext: ResearchSynthesizerInputDto = {
       mode: ctx.session.mode,
       rawInput: ctx.session.rawInput,
       country: ctx.session.intent.country,
       currency: ctx.currency,
-      products: ctx.products.slice(0, 20).map((p) => ({
+      products: ctx.products.slice(0, 8).map((p) => ({
         id: p.id,
         name: p.name,
         slug: p.slug,
         defaultVariantId: p.defaultVariantId,
         specs: ctx.specsByProductId.get(p.id) ?? [],
       })),
-      priceSummaries: ctx.priceSummaries.slice(0, 20),
-      listings: ctx.listings.slice(0, 20),
-      evidence: allEvidence.slice(0, 50).map((ev) => ({
+      priceSummaries: ctx.priceSummaries.slice(0, 12),
+      listings: ctx.listings.slice(0, 12),
+      evidence: prioritizedEvidence.map((ev) => ({
         id: ev.id,
         productId: ev.productId,
         subject: ev.subject,
