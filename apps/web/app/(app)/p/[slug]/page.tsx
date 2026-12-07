@@ -122,7 +122,7 @@ export default async function ProductPage({
 
   return (
     <>
-      <AppHeader title={productRes.name} backHref={APP_ROUTES.SEARCH} />
+      <AppHeader title="Product" backHref={APP_ROUTES.SEARCH} />
       <AppContent>
         <script
           type="application/ld+json"

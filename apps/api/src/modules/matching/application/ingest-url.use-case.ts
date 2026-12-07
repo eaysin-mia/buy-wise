@@ -263,9 +263,9 @@ export class IngestUrlUseCase {
             tx,
           );
 
-          if (decision.productId && offer.specs.length > 0) {
+          if (decision.productId) {
             const specItems: CreateEvidenceDto[] = offer.specs
-              .slice(0, 20)
+              .slice(0, 19)
               .map((spec) => ({
                 subject: 'SPECIFICATION',
                 subjectKey: spec.key,
@@ -295,7 +295,48 @@ export class IngestUrlUseCase {
                 extractedBy: 'PARSER',
               }));
 
-            await this.evidenceService.recordSpecEvidenceBatch(specItems, tx);
+            const evidenceBatch: CreateEvidenceDto[] = [...specItems];
+            if (offer.priceMinor !== undefined && offer.priceMinor > 0) {
+              evidenceBatch.push({
+                subject: 'PRICE',
+                subjectKey: `price_${offer.currency.toLowerCase()}`,
+                productId: decision.productId,
+                ...(decision.variantId
+                  ? { variantId: decision.variantId }
+                  : {}),
+                sellerId: seller.id,
+                listingId: upserted.id,
+                sourceId: source.id,
+                sourceType: source.type,
+                url: offer.canonicalUrl,
+                title: offer.title,
+                claimKind: 'SOURCE_CLAIM',
+                claim:
+                  `${offer.sellerName} listed ${offer.title} at ${offer.currency} ${(offer.priceMinor / 100).toLocaleString('en-US')} (${offer.availability})`.slice(
+                    0,
+                    500,
+                  ),
+                value: {
+                  type: 'TEXT',
+                  text: `${offer.currency} ${(offer.priceMinor / 100).toLocaleString('en-US')}`,
+                  rawText: `${offer.currency} ${offer.priceMinor / 100}`,
+                },
+                confidence: source.trust.PRICE ?? 0.85,
+                observedAt: offer.snapshot.fetchedAt,
+                snapshot: {
+                  contentHash: offer.snapshot.contentHash,
+                  fetchedAt: offer.snapshot.fetchedAt,
+                },
+                extractedBy: 'PARSER',
+              });
+            }
+
+            if (evidenceBatch.length > 0) {
+              await this.evidenceService.recordSpecEvidenceBatch(
+                evidenceBatch,
+                tx,
+              );
+            }
           }
 
           return {
@@ -304,6 +345,40 @@ export class IngestUrlUseCase {
           };
         },
       );
+
+      if (
+        decision.productId &&
+        decision.variantId &&
+        offer.priceMinor !== undefined &&
+        offer.priceMinor > 0 &&
+        typeof this.pricesService.rollupVariantDay === 'function'
+      ) {
+        await this.pricesService.rollupVariantDay({
+          variantId: decision.variantId,
+          productId: decision.productId,
+          country: offer.country,
+          currency: offer.currency,
+          condition: offer.condition,
+          dateIso: offer.snapshot.fetchedAt,
+          offers: [
+            {
+              listingId: savedListing.id,
+              sellerId: savedListing.sellerId,
+              productId: decision.productId,
+              variantId: decision.variantId,
+              country: offer.country,
+              currency: offer.currency,
+              condition: offer.condition,
+              priceMinor: offer.priceMinor,
+              listPriceMinor: offer.listPriceMinor,
+              shippingMinor: offer.shippingMinor,
+              estimatedTotalMinor: savedListing.current.estimatedTotalMinor,
+              availability: offer.availability,
+              observedAt: offer.snapshot.fetchedAt,
+            },
+          ],
+        });
+      }
 
       await this.sourcesService.recordRun({
         sourceId: source.id,

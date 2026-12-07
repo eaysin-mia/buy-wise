@@ -16,8 +16,17 @@ import type {
   PriceHistoryResponseDto,
   VariantPriceSummaryDto,
 } from "@buywise/dtos/prices"
+import { Alert, AlertDescription } from "@workspace/ui/components/alert"
 import { Badge } from "@workspace/ui/components/badge"
 import { Button } from "@workspace/ui/components/button"
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@workspace/ui/components/card"
 import {
   Dialog,
   DialogContent,
@@ -128,8 +137,50 @@ export function ProductDetailClient({
   }
 
   const activeListings = listingsQuery.data?.items ?? initialListings
-  const activeSummary =
+  const rawSummary =
     summaryQuery.data !== undefined ? summaryQuery.data : initialPriceSummary
+  const fallbackLowestListing = activeListings
+    .filter(
+      (l) =>
+        l.current.priceMinor !== undefined &&
+        l.current.priceMinor > 0 &&
+        (l.current.availability === "IN_STOCK" ||
+          l.current.availability === "LOW_STOCK")
+    )
+    .sort(
+      (a, b) => (a.current.priceMinor ?? 0) - (b.current.priceMinor ?? 0)
+    )[0]
+
+  const activeSummary: VariantPriceSummaryDto | null =
+    rawSummary ??
+    (fallbackLowestListing &&
+    fallbackLowestListing.current.priceMinor !== undefined &&
+    selectedVariantId
+      ? {
+          id: fallbackLowestListing.id,
+          variantId: selectedVariantId,
+          productId: product.id,
+          country: fallbackLowestListing.country,
+          currency: fallbackLowestListing.currency,
+          condition: fallbackLowestListing.condition,
+          currentLowest: {
+            priceMinor: fallbackLowestListing.current.priceMinor,
+            listingId: fallbackLowestListing.id,
+            sellerId: fallbackLowestListing.sellerId,
+            observedAt: fallbackLowestListing.lastCheckedAt,
+          },
+          allTime: {},
+          windows: {},
+          changePct: {},
+          historyDays: 0,
+          offerCount: activeListings.length,
+          inStockOfferCount: activeListings.filter(
+            (l) => l.current.availability === "IN_STOCK"
+          ).length,
+          status: "INSUFFICIENT_DATA",
+          computedAt: fallbackLowestListing.lastCheckedAt,
+        }
+      : null)
   const activeHistory = historyQuery.data ?? initialPriceHistory
   const activeSpecs = specsQuery.data?.specs ?? initialSpecs
   const sources = initialEvidence.map((ev) => fromEvidenceDto(ev))
@@ -169,26 +220,33 @@ export function ProductDetailClient({
       {researchMutation.error ? (
         <ErrorState error={researchMutation.error} />
       ) : null}
-      {/* 1. What is it */}
-      <header className="flex flex-col gap-4 border-b pb-6 md:flex-row md:items-start md:justify-between">
-        <div className="flex flex-col gap-2">
+      <Card>
+        <CardHeader>
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">{product.lifecycle.stage}</Badge>
             {product.modelNumber ? (
               <Badge variant="outline">{product.modelNumber}</Badge>
             ) : null}
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          <CardTitle className="text-2xl font-semibold tracking-tight sm:text-3xl">
             {product.name}
-          </h1>
+          </CardTitle>
           {product.description ? (
-            <p className="max-w-2xl text-sm text-muted-foreground">
+            <CardDescription className="max-w-2xl">
               {product.description}
-            </p>
+            </CardDescription>
           ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+        </CardHeader>
+        {variants.length > 1 ? (
+          <CardContent>
+            <VariantPicker
+              variants={variants}
+              selectedVariantId={selectedVariantId}
+              onSelect={setSelectedVariantId}
+            />
+          </CardContent>
+        ) : null}
+        <CardFooter className="flex-wrap gap-2">
           <Button
             type="button"
             size="sm"
@@ -269,34 +327,38 @@ export function ProductDetailClient({
                 : MESSAGES.common.refreshData}
             </span>
           </Button>
+        </CardFooter>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          <PriceBlock
+            summary={activeSummary}
+            isLoading={summaryQuery.isLoading}
+          />
+          <SellerTable listings={activeListings} />
+          <PriceHistoryChart
+            history={activeHistory}
+            summary={activeSummary}
+            range={range}
+            onRangeChange={setRange}
+          />
         </div>
-      </header>
 
-      <VariantPicker
-        variants={variants}
-        selectedVariantId={selectedVariantId}
-        onSelect={setSelectedVariantId}
-      />
-
-      {/* 2. Current price & status */}
-      <PriceBlock summary={activeSummary} isLoading={summaryQuery.isLoading} />
-
-      {/* 3. Where to buy */}
-      <SellerTable listings={activeListings} />
-
-      {/* 4. Specifications */}
-      <SpecTable specs={activeSpecs} definitions={specDefinitions} />
-
-      {/* 5. Price history */}
-      <PriceHistoryChart
-        history={activeHistory}
-        summary={activeSummary}
-        range={range}
-        onRangeChange={setRange}
-      />
-
-      {/* 6. Detailed evidence */}
-      <SourceList sources={sources} />
+        <div className="flex flex-col gap-6 lg:col-span-5">
+          {activeSpecs.length === 0 ? (
+            <Alert variant="info">
+              <SparklesIcon aria-hidden="true" />
+              <AlertDescription>
+                Verified specifications have not been extracted yet. Run Deep
+                Research above to gather official and review specs.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+          <SpecTable specs={activeSpecs} definitions={specDefinitions} />
+          <SourceList sources={sources} />
+        </div>
+      </div>
     </div>
   )
 }
