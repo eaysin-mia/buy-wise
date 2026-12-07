@@ -395,6 +395,10 @@ describe('IngestUrlUseCase', () => {
           subject: 'SPECIFICATION',
           listingId: LISTING_ID,
         }),
+        expect.objectContaining({
+          subject: 'PRICE',
+          listingId: LISTING_ID,
+        }),
       ],
       fakeTx,
     );
