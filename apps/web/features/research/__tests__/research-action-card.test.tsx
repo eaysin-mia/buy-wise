@@ -167,4 +167,61 @@ describe("ResearchActionCard", () => {
     const link = screen.getByRole("button", { name: /Open/i })
     expect(link.getAttribute("href")).toBe("/p/samsung-galaxy-a55")
   })
+
+  it("renders superseded NEEDS_INPUT and READY_TO_CONFIRM cards as non-interactive", () => {
+    const needsInputProposal: ActionProposalDto = {
+      actionId: "act-sup-1",
+      status: "NEEDS_INPUT",
+      action: {
+        type: "CREATE_PRICE_ALERT",
+        productName: "Nothing Phone (2a)",
+        alertType: "TARGET_PRICE",
+        currency: "BDT",
+        country: "BD",
+        channels: ["IN_APP"],
+        sellerIds: [],
+        sellerNames: [],
+      },
+      missingFields: ["targetPriceMinor"],
+      clarifications: [
+        {
+          key: "target_price",
+          question: "Target price?",
+          options: [],
+        },
+      ],
+      requiresAccount: true,
+      summary: "Create price alert for Nothing Phone (2a)",
+    }
+
+    const { rerender } = render(
+      <ResearchActionCard
+        sessionId={SESSION_ID}
+        messageId={MESSAGE_ID}
+        proposal={needsInputProposal}
+        isSuperseded
+      />
+    )
+
+    expect(screen.getByText("Answered")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull()
+
+    rerender(
+      <ResearchActionCard
+        sessionId={SESSION_ID}
+        messageId={MESSAGE_ID}
+        proposal={{
+          ...needsInputProposal,
+          status: "READY_TO_CONFIRM",
+          missingFields: [],
+          clarifications: [],
+        }}
+        isSuperseded
+      />
+    )
+
+    expect(screen.getByText("Superseded")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Confirm & Run" })).toBeNull()
+  })
 })

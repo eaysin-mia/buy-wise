@@ -200,6 +200,11 @@ export class ResearchController {
         sessionId: id,
         dto: body,
         signal: controller.signal,
+        onStatus: (stage) => {
+          if (!res.writableEnded) {
+            res.write(`data: ${JSON.stringify({ type: 'status', stage })}\n\n`);
+          }
+        },
         onDelta: (text) => {
           if (!res.writableEnded) {
             res.write(`data: ${JSON.stringify({ type: 'delta', text })}\n\n`);

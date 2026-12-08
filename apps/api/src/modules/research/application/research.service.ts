@@ -492,6 +492,7 @@ export class ResearchService {
     dto: CreateResearchMessageDto;
     signal: AbortSignal;
     onDelta: (text: string) => void;
+    onStatus?: (stage: string) => void;
   }): Promise<PostResearchMessageResponseDto | null> {
     const actor = this.requireActor(params.authSession);
     if (actor.isAnonymous) {
@@ -500,6 +501,7 @@ export class ResearchService {
     const owned = await this.getOwnedSession(actor.userId, params.sessionId);
 
     if (this.actionService) {
+      params.onStatus?.('Understanding your request...');
       const actionProposal = await this.actionService.planFollowUpAction({
         authSession: params.authSession,
         session: owned,
@@ -547,8 +549,10 @@ export class ResearchService {
       }
     }
 
+    params.onStatus?.('Searching verified session evidence...');
     const context = await this.collectFollowUpContext(owned, params.dto);
 
+    params.onStatus?.('Writing grounded response...');
     let fullText = '';
     for await (const delta of this.ai.streamFollowUpAnswer(
       params.dto.content,

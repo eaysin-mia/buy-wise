@@ -58,6 +58,7 @@ export interface ResearchActionCardProps {
   readonly messageId: string
   readonly proposal: ActionProposalDto
   readonly isAnonymous?: boolean
+  readonly isSuperseded?: boolean
   readonly isSubmittingFollowUp?: boolean
   readonly isConfirming?: boolean
   readonly isCancelling?: boolean
@@ -102,6 +103,7 @@ export function ResearchActionCard({
   messageId,
   proposal,
   isAnonymous = false,
+  isSuperseded = false,
   isSubmittingFollowUp = false,
   isConfirming = false,
   isCancelling = false,
@@ -162,6 +164,25 @@ export function ResearchActionCard({
             <Badge variant="outline">
               <XCircleIcon data-icon="inline-start" aria-hidden="true" />
               <span>Cancelled</span>
+            </Badge>
+          </CardAction>
+        </CardHeader>
+      </Card>
+    )
+  }
+
+  if (
+    isSuperseded &&
+    (proposal.status === "NEEDS_INPUT" ||
+      proposal.status === "READY_TO_CONFIRM")
+  ) {
+    return (
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>{proposal.summary}</CardTitle>
+          <CardAction>
+            <Badge variant="outline">
+              {proposal.status === "NEEDS_INPUT" ? "Answered" : "Superseded"}
             </Badge>
           </CardAction>
         </CardHeader>

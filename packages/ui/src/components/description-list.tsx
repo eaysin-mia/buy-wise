@@ -52,7 +52,10 @@ function DescriptionTerm({ className, ...props }: React.ComponentProps<"dt">) {
   return (
     <dt
       data-slot="description-term"
-      className={cn("font-medium text-muted-foreground", className)}
+      className={cn(
+        "min-w-0 font-medium wrap-break-word text-muted-foreground",
+        className
+      )}
       {...props}
     />
   )

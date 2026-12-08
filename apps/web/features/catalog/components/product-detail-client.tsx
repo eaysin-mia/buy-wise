@@ -197,8 +197,8 @@ export function ProductDetailClient({
     researchMutation.mutate(
       {
         input: {
-          rawInput: product.name,
-          inputType: "PRODUCT_NAME",
+          rawInput: `Is ${product.name} worth buying?`,
+          inputType: "NATURAL_LANGUAGE",
           mode: "PRODUCT",
           country: "BD",
           currency: "BDT",

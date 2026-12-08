@@ -171,6 +171,7 @@ export async function streamResearchFollowUp(
   input: CreateResearchMessageDto,
   options: {
     onDelta: (text: string) => void
+    onStatus?: (stage: string) => void
     signal?: AbortSignal
   }
 ): Promise<PostResearchMessageResponseDto> {
@@ -218,7 +219,9 @@ export async function streamResearchFollowUp(
       if (!event.success) {
         continue
       }
-      if (event.data.type === "delta") {
+      if (event.data.type === "status") {
+        options.onStatus?.(event.data.stage)
+      } else if (event.data.type === "delta") {
         options.onDelta(event.data.text)
       } else if (event.data.type === "error") {
         throw new Error(event.data.message)

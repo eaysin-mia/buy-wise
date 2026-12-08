@@ -511,6 +511,10 @@ export type ShareResearchResponseDto = z.infer<
 
 export const ResearchStreamEventSchema = z.discriminatedUnion("type", [
   z.object({
+    type: z.literal("status"),
+    stage: z.string().min(1),
+  }),
+  z.object({
     type: z.literal("delta"),
     text: z.string(),
   }),

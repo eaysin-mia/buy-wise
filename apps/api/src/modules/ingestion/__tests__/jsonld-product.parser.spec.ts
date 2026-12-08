@@ -196,6 +196,9 @@ describe('jsonld-product.parser', () => {
             <li>Display: 6.7-inch AMOLED 120Hz</li>
             <li>Processor: Dimensity 7200 Pro</li>
             <li>RAM: 8GB / 12GB</li>
+            <li>Branch 1: Jamuna Future Park, Dhaka</li>
+            <li>Free Nationwide Delivery: Available</li>
+            <li>100% Authentic Products: Guaranteed</li>
           </ul>
         </body>
       </html>

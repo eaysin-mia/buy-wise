@@ -17,6 +17,7 @@ import {
   confirmResearchAction,
   cancelResearchAction,
   deleteResearchSession,
+  listResearchMessages,
   regenerateResearch,
   renameResearchSession,
   shareResearchSession,
@@ -143,6 +144,7 @@ export function useResearchFollowUpStream(sessionId: string) {
     null
   )
   const [streamingContent, setStreamingContent] = useState("")
+  const [streamingStatus, setStreamingStatus] = useState<string | null>(null)
   const [streamError, setStreamError] = useState<Error | null>(null)
 
   useEffect(() => {
@@ -165,17 +167,37 @@ export function useResearchFollowUpStream(sessionId: string) {
       setIsPending(true)
       setPendingUserContent(input.content)
       setStreamingContent("")
+      setStreamingStatus("Checking verified session evidence...")
       setStreamError(null)
 
       try {
-        await streamResearchFollowUp(sessionId, input, {
+        const result = await streamResearchFollowUp(sessionId, input, {
           signal: controller.signal,
+          onStatus: (stage) => {
+            setStreamingStatus(stage)
+          },
           onDelta: (delta) => {
+            setStreamingStatus(null)
             setStreamingContent((prev) => prev + delta)
           },
         })
-        await queryClient.invalidateQueries({
-          queryKey: researchKeys.messages(sessionId),
+        queryClient.setQueriesData<
+          Awaited<ReturnType<typeof listResearchMessages>>
+        >({ queryKey: ["research", "messages", sessionId] }, (existing) => {
+          if (!existing) {
+            return {
+              items: [result.userMessage, result.assistantMessage],
+              nextCursor: null,
+            }
+          }
+          const seen = new Set(existing.items.map((m) => m.id))
+          const appended = [result.userMessage, result.assistantMessage].filter(
+            (m) => !seen.has(m.id)
+          )
+          return {
+            ...existing,
+            items: [...existing.items, ...appended],
+          }
         })
       } catch (err) {
         if (controller.signal.aborted) {
@@ -190,6 +212,7 @@ export function useResearchFollowUpStream(sessionId: string) {
         }
         setPendingUserContent(null)
         setStreamingContent("")
+        setStreamingStatus(null)
         setIsPending(false)
       }
     },
@@ -202,6 +225,7 @@ export function useResearchFollowUpStream(sessionId: string) {
     isPending,
     pendingUserContent,
     streamingContent,
+    streamingStatus,
     error: streamError,
   }
 }

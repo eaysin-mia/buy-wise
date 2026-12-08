@@ -382,6 +382,7 @@ export function ResearchSessionClient({
                     }
                     pendingUserContent={followUpMutation.pendingUserContent}
                     streamingContent={followUpMutation.streamingContent}
+                    streamingStatus={followUpMutation.streamingStatus}
                     streamError={followUpMutation.error}
                     error={messagesQuery.error}
                     onSubmitFollowUp={(content) => {
@@ -442,8 +443,14 @@ export function ResearchSessionClient({
                   startMutation.isPending ||
                   isActive
                 }
-                isActive={isActive}
-                onCancel={isActive ? () => cancelMutation.mutate() : undefined}
+                isActive={isActive || followUpMutation.isPending}
+                onCancel={
+                  isActive
+                    ? () => cancelMutation.mutate()
+                    : followUpMutation.isPending
+                      ? () => followUpMutation.abort()
+                      : undefined
+                }
                 onSubmit={async ({
                   rawInput,
                   mode,

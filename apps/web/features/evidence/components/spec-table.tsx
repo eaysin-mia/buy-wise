@@ -23,6 +23,44 @@ export interface SpecTableProps {
   readonly title?: string
 }
 
+const UPPERCASE_SPEC_TOKENS = new Set([
+  "ram",
+  "rom",
+  "cpu",
+  "gpu",
+  "os",
+  "ui",
+  "usb",
+  "nfc",
+  "sim",
+  "ip",
+  "hd",
+  "uhd",
+  "oled",
+  "amoled",
+  "lcd",
+  "led",
+  "wifi",
+  "gps",
+  "hdr",
+  "5g",
+  "4g",
+])
+
+function formatSpecLabel(rawKey: string): string {
+  return rawKey
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((token) => {
+      const lower = token.toLowerCase()
+      if (UPPERCASE_SPEC_TOKENS.has(lower)) {
+        return lower.toUpperCase()
+      }
+      return lower.charAt(0).toUpperCase() + lower.slice(1)
+    })
+    .join(" ")
+}
+
 export function SpecTable({
   specs,
   definitions = [],
@@ -67,10 +105,11 @@ export function SpecTable({
             </h3>
             <DescriptionList>
               {groupSpecs.map((spec) => {
-                const label = defByKey.get(spec.key)?.label ?? spec.key
+                const label =
+                  defByKey.get(spec.key)?.label ?? formatSpecLabel(spec.key)
                 return (
                   <DescriptionItem key={spec.key}>
-                    <DescriptionTerm className="flex items-center gap-2">
+                    <DescriptionTerm className="flex flex-wrap items-center gap-1.5">
                       <span>{label}</span>
                       {spec.status === "SINGLE_SOURCE" ? (
                         <Badge variant="outline">Single source</Badge>

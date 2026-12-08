@@ -1,3 +1,4 @@
+import { Badge } from "@workspace/ui/components/badge"
 import {
   Card,
   CardContent,
@@ -19,11 +20,38 @@ export interface SourceListProps {
   readonly description?: string
 }
 
+interface GroupedSource {
+  readonly key: string
+  readonly primary: EvidenceChipData
+  readonly count: number
+}
+
+function groupSourcesByOrigin(
+  sources: readonly EvidenceChipData[]
+): GroupedSource[] {
+  const groups = new Map<string, GroupedSource>()
+  for (const src of sources) {
+    const key = `${src.url || src.sourceName}::${src.claimKind}`
+    const existing = groups.get(key)
+    if (!existing) {
+      groups.set(key, { key, primary: src, count: 1 })
+    } else {
+      groups.set(key, {
+        ...existing,
+        count: existing.count + 1,
+      })
+    }
+  }
+  return [...groups.values()]
+}
+
 export function SourceList({
   sources,
   title = "Cited Sources",
   description = "Verified evidence records referenced above.",
 }: SourceListProps) {
+  const groupedSources = groupSourcesByOrigin(sources)
+
   return (
     <Card>
       <CardHeader>
@@ -31,27 +59,32 @@ export function SourceList({
         <CardDescription>{description}</CardDescription>
       </CardHeader>
       <CardContent>
-        {sources.length === 0 ? (
+        {groupedSources.length === 0 ? (
           <UnverifiedNote />
         ) : (
           <ul className="flex flex-col gap-3">
-            {sources.map((src) => {
-              const safeUrl = safeHttpUrl(src.url)
+            {groupedSources.map(({ key, primary, count }) => {
+              const safeUrl = safeHttpUrl(primary.url)
               return (
                 <li
-                  key={src.id}
+                  key={key}
                   className="flex flex-col gap-1.5 rounded-lg border p-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-medium">
-                        {src.sourceName}
+                        {primary.sourceName}
                       </span>
-                      <ClaimKindBadge kind={src.claimKind} />
+                      <ClaimKindBadge kind={primary.claimKind} />
+                      {count > 1 ? (
+                        <Badge variant="outline">{count} records</Badge>
+                      ) : null}
                     </div>
-                    <FreshnessStamp lastCheckedAt={src.observedAt} />
+                    <FreshnessStamp lastCheckedAt={primary.observedAt} />
                   </div>
-                  <p className="text-sm text-muted-foreground">{src.claim}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {primary.claim}
+                  </p>
                   {safeUrl ? (
                     <a
                       href={safeUrl}

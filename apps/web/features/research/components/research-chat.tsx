@@ -34,6 +34,7 @@ export interface ResearchChatProps {
   readonly actionError?: unknown
   readonly pendingUserContent?: string | null
   readonly streamingContent?: string
+  readonly streamingStatus?: string | null
   readonly streamError?: Error | null
   readonly error?: unknown
   readonly onSubmitFollowUp?: (content: string) => void
@@ -53,6 +54,7 @@ export function ResearchChat({
   actionError,
   pendingUserContent = null,
   streamingContent = "",
+  streamingStatus = null,
   streamError = null,
   error,
   onSubmitFollowUp,
@@ -67,7 +69,7 @@ export function ResearchChat({
     return <ErrorState error={error} />
   }
 
-  if (isLoading) {
+  if (isLoading && messages.length === 0) {
     return (
       <div className="flex flex-col gap-4">
         <Skeleton className="h-10 w-2/3 self-end rounded-2xl" />
@@ -88,8 +90,9 @@ export function ResearchChat({
   return (
     <div className="flex flex-col gap-6">
       <Marker>Follow-up Q&amp;A</Marker>
-      {messages.map((msg) => {
+      {messages.map((msg, index) => {
         const isUser = msg.role === "USER"
+        const isSuperseded = index < messages.length - 1 || isSending
         return (
           <MessageScrollerItem
             key={msg.id}
@@ -116,6 +119,7 @@ export function ResearchChat({
                       messageId={msg.id}
                       proposal={msg.actionProposal}
                       isAnonymous={isAnonymous}
+                      isSuperseded={isSuperseded}
                       isSubmittingFollowUp={isSending}
                       isConfirming={isConfirmingAction}
                       isCancelling={isCancellingAction}
@@ -159,7 +163,9 @@ export function ResearchChat({
             ) : (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Spinner />
-                <span>Checking verified session evidence...</span>
+                <span>
+                  {streamingStatus ?? "Checking verified session evidence..."}
+                </span>
               </div>
             )}
           </MessageContent>

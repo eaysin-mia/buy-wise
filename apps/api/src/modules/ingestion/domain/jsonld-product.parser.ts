@@ -83,13 +83,27 @@ function normalizeSpecKey(rawKey: string): string {
     .slice(0, 60);
 }
 
+const NON_SPEC_KEY_PATTERN =
+  /^(?:\d|_)|(?:branch|store|shop|location|address|delivery|shipping|warranty|emi|exchange|return|refund|authentic|genuine|best_price|service|support|hotline|phone|contact|offer|discount|promo|installment|availability|stock|outlet|showroom)/i;
+
+function isLikelyProductSpec(
+  key: string,
+  rawName: string,
+  rawValue: string,
+): boolean {
+  if (!key || !rawName || !rawValue) return false;
+  if (NON_SPEC_KEY_PATTERN.test(key)) return false;
+  if (rawValue.length > 180) return false;
+  return true;
+}
+
 export function extractHtmlSpecs(
   html: string,
 ): Array<{ key: string; rawText: string }> {
   const seen = new Set<string>();
   const specs: Array<{ key: string; rawText: string }> = [];
 
-  const pushPair = (rawName: string, rawValue: string) => {
+  const pushPair = (rawName: string, rawValue: string, strict = false) => {
     const cleanName = stripHtmlTags(rawName);
     const cleanVal = stripHtmlTags(rawValue);
     if (
@@ -102,6 +116,9 @@ export function extractHtmlSpecs(
     }
     const key = normalizeSpecKey(cleanName);
     if (!key || seen.has(key)) {
+      return;
+    }
+    if (strict && !isLikelyProductSpec(key, cleanName, cleanVal)) {
       return;
     }
     seen.add(key);
@@ -121,7 +138,7 @@ export function extractHtmlSpecs(
     const text = stripHtmlTags(match[1] ?? '');
     const colonIdx = text.indexOf(':');
     if (colonIdx > 1 && colonIdx < 45) {
-      pushPair(text.slice(0, colonIdx), text.slice(colonIdx + 1));
+      pushPair(text.slice(0, colonIdx), text.slice(colonIdx + 1), true);
     }
   }
 
