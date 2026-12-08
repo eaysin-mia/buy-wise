@@ -82,6 +82,8 @@ describe('research-action.rules', () => {
         currency: 'BDT',
         country: 'BD',
         channels: ['IN_APP'],
+        sellerIds: [],
+        sellerNames: [],
       },
       preference: makePreference({
         notifications: { email: true, webPush: false, inApp: true },
@@ -104,6 +106,8 @@ describe('research-action.rules', () => {
         currency: 'BDT',
         country: 'BD',
         channels: ['IN_APP', 'EMAIL'],
+        sellerIds: [],
+        sellerNames: [],
       },
       preference: makePreference({
         notifications: { email: true, webPush: false, inApp: true },
@@ -138,6 +142,8 @@ describe('research-action.rules', () => {
         currency: 'BDT',
         country: 'BD',
         channels: ['IN_APP'],
+        sellerIds: [],
+        sellerNames: [],
       },
       clarifications: [
         { key: 'target_price', question: 'Target price?', options: [] },
@@ -154,6 +160,8 @@ describe('research-action.rules', () => {
         currency: 'BDT',
         country: 'BD',
         channels: ['EMAIL'],
+        sellerIds: [],
+        sellerNames: [],
       },
       clarifications: [
         {
@@ -167,5 +175,67 @@ describe('research-action.rules', () => {
     expect(parsedPref.preferencePatch).toEqual({
       notifications: { email: true },
     });
+  });
+
+  it('asks seller_scope when availableSellers exist and parses Any verified store vs specific platform', () => {
+    const baseAction = {
+      type: 'CREATE_PRICE_ALERT' as const,
+      productName: 'Nothing Phone (2a) 5G',
+      alertType: 'TARGET_PRICE' as const,
+      targetPriceMinor: 2500000,
+      currency: 'BDT',
+      country: 'BD',
+      channels: ['IN_APP' as const, 'EMAIL' as const],
+      sellerIds: [] as string[],
+      sellerNames: [] as string[],
+    };
+
+    const needsSeller = evaluateAlertActionSlots({
+      action: baseAction,
+      preference: makePreference({
+        notifications: { email: true, webPush: false, inApp: true },
+      }),
+      hasActivePriceBaseline: true,
+      availableSellers: [
+        { sellerId: '65f1a2b3c4d5e6f7a8b9c111', sellerName: 'startech.com.bd' },
+        { sellerId: '65f1a2b3c4d5e6f7a8b9c222', sellerName: 'ryans.com' },
+      ],
+      sellerScopeAnswered: false,
+    });
+
+    expect(needsSeller.status).toBe('NEEDS_INPUT');
+    expect(needsSeller.missingFields).toContain('sellerScope');
+    expect(needsSeller.clarifications[0]?.key).toBe('seller_scope');
+    expect(needsSeller.clarifications[0]?.options).toEqual([
+      'Any verified store',
+      'startech.com.bd',
+      'ryans.com',
+    ]);
+
+    const answeredAny = parsePendingActionReply('Any verified store', {
+      action: baseAction,
+      clarifications: needsSeller.clarifications,
+    });
+    expect(answeredAny.sellerSelection).toBe('ANY');
+
+    const answeredSpecific = parsePendingActionReply('startech.com.bd', {
+      action: baseAction,
+      clarifications: needsSeller.clarifications,
+    });
+    expect(answeredSpecific.sellerSelection).toBe('startech.com.bd');
+
+    const readyAfterAnswer = evaluateAlertActionSlots({
+      action: baseAction,
+      preference: makePreference({
+        notifications: { email: true, webPush: false, inApp: true },
+      }),
+      hasActivePriceBaseline: true,
+      availableSellers: [
+        { sellerId: '65f1a2b3c4d5e6f7a8b9c111', sellerName: 'startech.com.bd' },
+      ],
+      sellerScopeAnswered: true,
+    });
+    expect(readyAfterAnswer.status).toBe('READY_TO_CONFIRM');
+    expect(readyAfterAnswer.clarifications).toEqual([]);
   });
 });

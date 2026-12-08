@@ -175,6 +175,8 @@ export function evaluateAlertActionSlots(input: {
   action: Extract<ProposedActionDto, { type: 'CREATE_PRICE_ALERT' }>;
   preference: UserPreferenceDto | null;
   hasActivePriceBaseline: boolean;
+  availableSellers?: ReadonlyArray<{ sellerId: string; sellerName: string }>;
+  sellerScopeAnswered?: boolean;
 }): {
   status: 'NEEDS_INPUT' | 'READY_TO_CONFIRM';
   missingFields: string[];
@@ -227,6 +229,23 @@ export function evaluateAlertActionSlots(input: {
     }
   }
 
+  if (
+    !input.sellerScopeAnswered &&
+    (input.availableSellers?.length ?? 0) > 0 &&
+    clarifications.length < 3
+  ) {
+    missingFields.push('sellerScope');
+    clarifications.push({
+      key: 'seller_scope',
+      question:
+        'Track price drops from any verified store, or a specific online platform?',
+      options: [
+        'Any verified store',
+        ...(input.availableSellers ?? []).slice(0, 4).map((s) => s.sellerName),
+      ],
+    });
+  }
+
   if (clarifications.length > 0) {
     return {
       status: 'NEEDS_INPUT',
@@ -255,6 +274,7 @@ export interface ParsedPendingReply {
   readonly percentDrop?: number;
   readonly channels?: NotificationChannel[];
   readonly preferencePatch?: ActionPreferencePatchDto;
+  readonly sellerSelection?: string;
 }
 
 export function parsePendingActionReply(
@@ -327,6 +347,25 @@ export function parsePendingActionReply(
     }
   }
 
+  let sellerSelection: string | undefined;
+  const sellerClarification = pendingProposal.clarifications.find(
+    (c) => c.key === 'seller_scope',
+  );
+  if (sellerClarification) {
+    if (/any\s+verified\s+store|any\s+store/i.test(trimmed)) {
+      sellerSelection = 'ANY';
+    } else {
+      const matchedSeller = sellerClarification.options.find(
+        (opt) =>
+          opt !== 'Any verified store' &&
+          trimmed.toLowerCase().includes(opt.toLowerCase()),
+      );
+      if (matchedSeller) {
+        sellerSelection = matchedSeller;
+      }
+    }
+  }
+
   return {
     ...(productQuery ? { productQuery } : {}),
     ...(url ? { url } : {}),
@@ -334,5 +373,6 @@ export function parsePendingActionReply(
     ...(percentDrop !== undefined ? { percentDrop } : {}),
     ...(channels ? { channels } : {}),
     ...(preferencePatch ? { preferencePatch } : {}),
+    ...(sellerSelection ? { sellerSelection } : {}),
   };
 }

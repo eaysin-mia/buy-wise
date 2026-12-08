@@ -71,6 +71,7 @@ const CLARIFICATION_LABELS: Record<string, string> = {
   target_price: "Target price",
   percent_drop: "Price drop",
   enable_notification_channels: "Notifications",
+  seller_scope: "Store",
   target_product: "Product",
   product_url: "Product URL",
   preference_channels: "Preferences",
@@ -320,6 +321,14 @@ export function ResearchActionCard({
 
         {proposal.action.type === "CREATE_PRICE_ALERT" ? (
           <FieldGroup>
+            <Field>
+              <FieldLabel>Online platform</FieldLabel>
+              <p className="text-sm text-muted-foreground">
+                {proposal.action.sellerNames.length > 0
+                  ? proposal.action.sellerNames.join(", ")
+                  : "Any verified store"}
+              </p>
+            </Field>
             {proposal.action.alertType === "TARGET_PRICE" ? (
               <Field>
                 <FieldLabel htmlFor={`action-target-${proposal.actionId}`}>

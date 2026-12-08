@@ -24,6 +24,8 @@ describe("ResearchActionCard", () => {
         currency: "BDT",
         country: "BD",
         channels: ["IN_APP"],
+        sellerIds: [],
+        sellerNames: [],
       },
       missingFields: ["targetPriceMinor"],
       clarifications: [
@@ -72,6 +74,8 @@ describe("ResearchActionCard", () => {
         currency: "BDT",
         country: "BD",
         channels: ["IN_APP", "EMAIL"],
+        sellerIds: [],
+        sellerNames: [],
       },
       missingFields: [],
       clarifications: [],

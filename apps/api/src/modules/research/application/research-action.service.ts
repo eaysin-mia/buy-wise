@@ -16,6 +16,7 @@ import { AlertsService } from '#modules/alerts/application/alerts.service.js';
 import { AiService } from '#modules/ai/application/ai.service.js';
 import { CatalogService } from '#modules/catalog/application/catalog.service.js';
 import { IngestUrlUseCase } from '#modules/matching/application/ingest-url.use-case.js';
+import { ListingsService } from '#modules/listings/application/listings.service.js';
 import { MeService } from '#modules/me/application/me.service.js';
 import { PricesService } from '#modules/prices/application/prices.service.js';
 import {
@@ -57,6 +58,7 @@ export class ResearchActionService {
     private readonly messages: ResearchMessageRepository,
     @Optional() private readonly ingestUrlUseCase?: IngestUrlUseCase,
     @Optional() private readonly orchestrator?: ResearchOrchestratorService,
+    @Optional() private readonly listingsService?: ListingsService,
   ) {}
 
   async planFollowUpAction(input: {
@@ -354,6 +356,7 @@ export class ResearchActionService {
           input.overrides?.targetPriceMinor ?? action.targetPriceMinor;
         const percentDrop = input.overrides?.percentDrop ?? action.percentDrop;
         const channels = input.overrides?.channels ?? action.channels;
+        const sellerIds = input.overrides?.sellerIds ?? action.sellerIds;
 
         await this.alertsService.createAlert(
           input.authSession,
@@ -365,7 +368,7 @@ export class ResearchActionService {
             basis: 'ITEM_PRICE',
             ...(targetPriceMinor !== undefined ? { targetPriceMinor } : {}),
             ...(percentDrop !== undefined ? { percentDrop } : {}),
-            sellerIds: [],
+            sellerIds,
             conditions: ['NEW'],
             mode: 'ONCE',
             cooldownHours: 24,
@@ -507,6 +510,10 @@ export class ResearchActionService {
       country?: string;
       currency?: string;
       preferencePatch?: ActionPreferencePatchDto;
+      sellerSelection?: string;
+      prevSellerIds?: readonly string[];
+      prevSellerNames?: readonly string[];
+      sellerScopeAnswered?: boolean;
     };
     sessionProducts: ResolvedProductCandidate[];
     intentProductNames: readonly string[];
@@ -546,6 +553,8 @@ export class ResearchActionService {
         country,
         currency,
         channels,
+        sellerIds: [],
+        sellerNames: [],
       };
       return {
         actionId: input.actionId,
@@ -573,12 +582,44 @@ export class ResearchActionService {
       };
     }
 
-    const summary = await this.prices.findVariantPriceSummary({
-      variantId: resolved.candidate.variantId,
-      country,
-      currency,
-      condition: 'NEW',
-    });
+    const [summary, availableSellers] = await Promise.all([
+      this.prices.findVariantPriceSummary({
+        variantId: resolved.candidate.variantId,
+        country,
+        currency,
+        condition: 'NEW',
+      }),
+      this.loadAvailableSellers(
+        resolved.candidate.productId,
+        resolved.candidate.variantId,
+        country,
+      ),
+    ]);
+
+    let sellerIds = [...(input.extracted.prevSellerIds ?? [])];
+    let sellerNames = [...(input.extracted.prevSellerNames ?? [])];
+    let sellerScopeAnswered = Boolean(
+      input.extracted.sellerScopeAnswered || sellerIds.length > 0,
+    );
+
+    if (input.extracted.sellerSelection === 'ANY') {
+      sellerIds = [];
+      sellerNames = [];
+      sellerScopeAnswered = true;
+    } else if (input.extracted.sellerSelection) {
+      const normalizedQuery = input.extracted.sellerSelection.toLowerCase();
+      const matched = availableSellers.find(
+        (seller) =>
+          seller.sellerName.toLowerCase() === normalizedQuery ||
+          seller.sellerName.toLowerCase().includes(normalizedQuery) ||
+          normalizedQuery.includes(seller.sellerName.toLowerCase()),
+      );
+      if (matched) {
+        sellerIds = [matched.sellerId];
+        sellerNames = [matched.sellerName];
+        sellerScopeAnswered = true;
+      }
+    }
 
     const alertAction: Extract<
       ProposedActionDto,
@@ -599,6 +640,8 @@ export class ResearchActionService {
       country,
       currency,
       channels,
+      sellerIds,
+      sellerNames,
     };
 
     const effectivePreference = mergePreferenceWithPatch(
@@ -610,6 +653,8 @@ export class ResearchActionService {
       action: alertAction,
       preference: effectivePreference,
       hasActivePriceBaseline: Boolean(summary?.currentLowest),
+      availableSellers,
+      sellerScopeAnswered,
     });
 
     const mergedPreferencePatch: ActionPreferencePatchDto | undefined =
@@ -908,7 +953,8 @@ export class ResearchActionService {
       pendingParsed.percentDrop !== undefined ||
       pendingParsed.channels ||
       pendingParsed.preferencePatch ||
-      pendingParsed.productQuery,
+      pendingParsed.productQuery ||
+      pendingParsed.sellerSelection,
     );
 
     const effectiveType =
@@ -919,7 +965,13 @@ export class ResearchActionService {
           : 'NONE';
 
     if (effectiveType !== pendingProposal.action.type) {
-      return llmExtracted;
+      return {
+        ...llmExtracted,
+        sellerSelection: undefined,
+        prevSellerIds: undefined,
+        prevSellerNames: undefined,
+        sellerScopeAnswered: false,
+      };
     }
 
     const prevAction = pendingProposal.action;
@@ -928,6 +980,17 @@ export class ResearchActionService {
       prevAction.productName !== 'Selected product'
         ? prevAction.productName
         : undefined;
+
+    const wasSellerScopeAsked =
+      pendingProposal.missingFields.includes('sellerScope');
+    const prevSellerIds =
+      prevAction.type === 'CREATE_PRICE_ALERT'
+        ? (prevAction.sellerIds ?? [])
+        : [];
+    const prevSellerNames =
+      prevAction.type === 'CREATE_PRICE_ALERT'
+        ? (prevAction.sellerNames ?? [])
+        : [];
 
     return {
       ...llmExtracted,
@@ -957,6 +1020,14 @@ export class ResearchActionService {
           : undefined),
       preferencePatch:
         llmExtracted.preferencePatch ?? pendingParsed.preferencePatch,
+      sellerSelection: pendingParsed.sellerSelection,
+      prevSellerIds,
+      prevSellerNames,
+      sellerScopeAnswered:
+        Boolean(pendingParsed.sellerSelection) ||
+        (prevAction.type === 'CREATE_PRICE_ALERT' &&
+          !wasSellerScopeAsked &&
+          prevSellerIds.length > 0),
     };
   }
 
@@ -1246,6 +1317,47 @@ export class ResearchActionService {
           }
         : {}),
     };
+  }
+
+  private async loadAvailableSellers(
+    productId: string,
+    variantId: string,
+    country: string,
+  ): Promise<Array<{ sellerId: string; sellerName: string }>> {
+    if (!this.listingsService) {
+      return [];
+    }
+    try {
+      const { items } = await this.listingsService.getProductListings(
+        productId,
+        {
+          variantId,
+          country,
+          sort: 'price',
+        },
+      );
+      const seen = new Set<string>();
+      const sellers: Array<{ sellerId: string; sellerName: string }> = [];
+      for (const item of items) {
+        if (!item.sellerId || seen.has(item.sellerId)) {
+          continue;
+        }
+        seen.add(item.sellerId);
+        let sellerName = item.sellerId;
+        try {
+          sellerName = new URL(item.canonicalUrl).hostname.replace(
+            /^www\./i,
+            '',
+          );
+        } catch {
+          sellerName = item.sellerId;
+        }
+        sellers.push({ sellerId: item.sellerId, sellerName });
+      }
+      return sellers;
+    } catch {
+      return [];
+    }
   }
 
   private requireActor(authSession: AuthSessionDto | null): {

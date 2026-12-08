@@ -59,6 +59,75 @@ type JsonLdProductNode = z.infer<typeof JsonLdProductNodeSchema>;
 const SCRIPT_LD_JSON_REGEX =
   /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
 
+const TABLE_ROW_SPEC_REGEX =
+  /<tr[^>]*>\s*<(?:th|td)[^>]*>([\s\S]*?)<\/(?:th|td)>\s*<td[^>]*>([\s\S]*?)<\/td>\s*<\/tr>/gi;
+const DL_PAIR_SPEC_REGEX =
+  /<dt[^>]*>([\s\S]*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/gi;
+const LI_COLON_SPEC_REGEX = /<li[^>]*>([\s\S]*?)<\/li>/gi;
+
+function stripHtmlTags(raw: string): string {
+  return raw
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeSpecKey(rawKey: string): string {
+  return rawKey
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 60);
+}
+
+export function extractHtmlSpecs(
+  html: string,
+): Array<{ key: string; rawText: string }> {
+  const seen = new Set<string>();
+  const specs: Array<{ key: string; rawText: string }> = [];
+
+  const pushPair = (rawName: string, rawValue: string) => {
+    const cleanName = stripHtmlTags(rawName);
+    const cleanVal = stripHtmlTags(rawValue);
+    if (
+      !cleanName ||
+      !cleanVal ||
+      cleanName.length > 60 ||
+      cleanVal.length > 240
+    ) {
+      return;
+    }
+    const key = normalizeSpecKey(cleanName);
+    if (!key || seen.has(key)) {
+      return;
+    }
+    seen.add(key);
+    specs.push({ key, rawText: cleanVal });
+  };
+
+  for (const match of html.matchAll(TABLE_ROW_SPEC_REGEX)) {
+    if (specs.length >= 30) break;
+    pushPair(match[1] ?? '', match[2] ?? '');
+  }
+  for (const match of html.matchAll(DL_PAIR_SPEC_REGEX)) {
+    if (specs.length >= 30) break;
+    pushPair(match[1] ?? '', match[2] ?? '');
+  }
+  for (const match of html.matchAll(LI_COLON_SPEC_REGEX)) {
+    if (specs.length >= 30) break;
+    const text = stripHtmlTags(match[1] ?? '');
+    const colonIdx = text.indexOf(':');
+    if (colonIdx > 1 && colonIdx < 45) {
+      pushPair(text.slice(0, colonIdx), text.slice(colonIdx + 1));
+    }
+  }
+
+  return specs;
+}
+
 export function computeContentHash(rawContent: string): string {
   return createHash('sha256').update(rawContent).digest('hex');
 }
@@ -191,7 +260,7 @@ function parseOpenGraphFallback(input: {
     priceMinor,
     availability,
     imageUrls: ogImage ? [ogImage] : [],
-    specs: [],
+    specs: extractHtmlSpecs(input.html),
     snapshot: {
       contentHash: computeContentHash(input.html),
       fetchedAt: input.fetchedAtIso ?? new Date().toISOString(),
@@ -293,14 +362,17 @@ export function parseJsonLdProductPage(input: {
       )
     : [];
 
-  const specs = (product.additionalProperty ?? [])
+  const jsonLdSpecs = (product.additionalProperty ?? [])
     .filter((prop) => prop.name && prop.value !== undefined)
     .slice(0, 50)
     .map((prop) => ({
-      key: (prop.name ?? '').trim().toLowerCase().replace(/\s+/g, '_'),
-      rawText: String(prop.value),
+      key: normalizeSpecKey(prop.name ?? ''),
+      rawText: String(prop.value).trim().slice(0, 240),
     }))
     .filter((s) => s.key.length > 0 && s.rawText.length > 0);
+
+  const specs =
+    jsonLdSpecs.length > 0 ? jsonLdSpecs : extractHtmlSpecs(input.html);
 
   const canonicalUrl = stripTrackingParams(input.url);
   const parsed = ParsedPageOfferSchema.safeParse({

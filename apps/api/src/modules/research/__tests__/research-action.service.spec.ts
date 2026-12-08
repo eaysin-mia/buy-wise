@@ -1,6 +1,7 @@
 import { Test } from '@nestjs/testing';
 import type { AuthSessionDto } from '@buywise/dtos/auth';
 import type { ProductDto, ProductVariantDto } from '@buywise/dtos/catalog';
+import type { PublicListingItemDto } from '@buywise/dtos/listings';
 import type { UserPreferenceDto } from '@buywise/dtos/me';
 import type {
   ActionProposalDto,
@@ -12,6 +13,7 @@ import { AiService } from '#modules/ai/application/ai.service.js';
 import { AlertsService } from '#modules/alerts/application/alerts.service.js';
 import { CatalogService } from '#modules/catalog/application/catalog.service.js';
 import { IngestUrlUseCase } from '#modules/matching/application/ingest-url.use-case.js';
+import { ListingsService } from '#modules/listings/application/listings.service.js';
 import { MeService } from '#modules/me/application/me.service.js';
 import { PricesService } from '#modules/prices/application/prices.service.js';
 import { ResearchActionService } from '../application/research-action.service.js';
@@ -151,6 +153,7 @@ async function createActionHarness(mocks: {
   searchActiveProducts?: CatalogService['searchActiveProducts'];
   findVariantById?: CatalogService['findVariantById'];
   findVariantPriceSummary?: PricesService['findVariantPriceSummary'];
+  getProductListings?: ListingsService['getProductListings'];
   getPreferences?: MeService['getPreferences'];
   upsertPreferences?: MeService['upsertPreferences'];
   saveProduct?: MeService['saveProduct'];
@@ -260,6 +263,14 @@ async function createActionHarness(mocks: {
             mocks.discoverAndCatalogProduct ?? vi.fn(async () => []),
         },
       },
+      {
+        provide: ListingsService,
+        useValue: {
+          getProductListings:
+            mocks.getProductListings ??
+            vi.fn(async () => ({ productId: PRODUCT_ID, items: [] })),
+        },
+      },
     ],
   }).compile();
 
@@ -348,6 +359,8 @@ describe('ResearchActionService', () => {
         currency: 'BDT',
         country: 'BD',
         channels: ['IN_APP', 'EMAIL'],
+        sellerIds: [],
+        sellerNames: [],
       },
       missingFields: [],
       clarifications: [],
@@ -726,6 +739,8 @@ describe('ResearchActionService', () => {
                 currency: 'BDT',
                 country: 'BD',
                 channels: ['IN_APP' as const, 'EMAIL' as const],
+                sellerIds: [],
+                sellerNames: [],
               },
               missingFields: [
                 'targetPriceMinor',
@@ -769,5 +784,232 @@ describe('ResearchActionService', () => {
     if (result?.action.type === 'CREATE_PRICE_ALERT') {
       expect(result.action.targetPriceMinor).toBe(2500000);
     }
+  });
+
+  it('asks for specific online platform or any verified store and forwards selected sellerIds to createAlert', async () => {
+    const sellerId1 = '65f1a2b3c4d5e6f7a8b9c111';
+    const sellerId2 = '65f1a2b3c4d5e6f7a8b9c222';
+    const makeListing = (
+      id: string,
+      sellerId: string,
+      sourceId: string,
+      canonicalUrl: string,
+    ): PublicListingItemDto => ({
+      id,
+      listingKey: `key-${id}`,
+      sourceId,
+      sellerId,
+      url: canonicalUrl,
+      canonicalUrl,
+      isAffiliate: false,
+      title: 'Nothing Phone (2a) 5G',
+      productId: PRODUCT_ID,
+      variantId: VARIANT_ID,
+      match: {
+        result: 'SAME_PRODUCT',
+        state: 'CONFIRMED',
+        method: 'TITLE_SIMILARITY',
+        confidence: 0.95,
+        reasons: ['exact match'],
+      },
+      condition: 'NEW',
+      country: 'BD',
+      currency: 'BDT',
+      current: {
+        priceMinor: 2849900,
+        availability: 'IN_STOCK',
+        lastChangedAt: NOW,
+      },
+      flags: [],
+      status: 'ACTIVE',
+      firstSeenAt: NOW,
+      lastCheckedAt: NOW,
+      lastSeenAt: NOW,
+      nextCheckAt: NOW,
+      failCount: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+      outPath: `/out/${id}`,
+    });
+
+    const getProductListings = vi.fn(async () => ({
+      productId: PRODUCT_ID,
+      items: [
+        makeListing(
+          '65f1a2b3c4d5e6f7a8b9c301',
+          sellerId1,
+          '65f1a2b3c4d5e6f7a8b9c401',
+          'https://www.startech.com.bd/nothing-phone-2a',
+        ),
+        makeListing(
+          '65f1a2b3c4d5e6f7a8b9c302',
+          sellerId2,
+          '65f1a2b3c4d5e6f7a8b9c402',
+          'https://www.ryans.com/nothing-phone-2a',
+        ),
+      ],
+    }));
+
+    const firstService = await createActionHarness({
+      extractFollowUpAction: vi.fn(async () => ({
+        data: {
+          actionType: 'CREATE_PRICE_ALERT' as const,
+          productQuery: 'Samsung Galaxy A55',
+          alertType: 'TARGET_PRICE' as const,
+          targetPriceMinor: 2500000,
+          channels: ['IN_APP' as const, 'EMAIL' as const],
+        },
+        modelInfo: { provider: 'test', model: 'test', promptVersion: 'v1' },
+      })),
+      getPreferences: vi.fn(async () => makePreference(true)),
+      getProductListings,
+    });
+
+    const firstProposal = await firstService.planFollowUpAction({
+      authSession: makeAuthSession(false),
+      session: makeSession(),
+      userMessage: 'Alert me when price drops below 25000',
+    });
+
+    expect(firstProposal?.status).toBe('NEEDS_INPUT');
+    expect(firstProposal?.missingFields).toContain('sellerScope');
+    expect(firstProposal?.clarifications[0]?.key).toBe('seller_scope');
+    expect(firstProposal?.clarifications[0]?.options).toEqual([
+      'Any verified store',
+      'startech.com.bd',
+      'ryans.com',
+    ]);
+
+    const createAlert = vi.fn<AlertsService['createAlert']>(async () => ({
+      id: '65f1a2b3c4d5e6f7a8b9c099',
+      userId: USER_ID,
+      productId: PRODUCT_ID,
+      variantId: VARIANT_ID,
+      country: 'BD',
+      currency: 'BDT',
+      type: 'TARGET_PRICE',
+      basis: 'ITEM_PRICE',
+      targetPriceMinor: 2500000,
+      sellerIds: [sellerId1],
+      conditions: ['NEW'],
+      mode: 'ONCE',
+      cooldownHours: 24,
+      channels: ['IN_APP', 'EMAIL'],
+      ruleKey: 'rk-seller-1',
+      status: 'ACTIVE',
+      triggerCount: 0,
+      createdAt: NOW,
+      updatedAt: NOW,
+    }));
+    const readyProposal: ActionProposalDto = {
+      actionId: 'act-seller-1',
+      status: 'READY_TO_CONFIRM',
+      action: {
+        type: 'CREATE_PRICE_ALERT',
+        productId: PRODUCT_ID,
+        variantId: VARIANT_ID,
+        productName: 'Samsung Galaxy A55',
+        productSlug: 'samsung-galaxy-a55',
+        alertType: 'TARGET_PRICE',
+        targetPriceMinor: 2500000,
+        currency: 'BDT',
+        country: 'BD',
+        channels: ['IN_APP', 'EMAIL'],
+        sellerIds: [sellerId1],
+        sellerNames: ['startech.com.bd'],
+      },
+      missingFields: [],
+      clarifications: [],
+      requiresAccount: true,
+      summary: 'Create price alert',
+    };
+    const claimActionForExecution = vi.fn(async () => ({
+      id: MESSAGE_ID,
+      sessionId: SESSION_ID,
+      userId: USER_ID,
+      role: 'ASSISTANT' as const,
+      content: 'Ready',
+      evidenceIds: [],
+      actionProposal: {
+        ...readyProposal,
+        status: 'EXECUTING' as const,
+      },
+      createdAt: NOW,
+    }));
+
+    const secondService = await createActionHarness({
+      extractFollowUpAction: vi.fn(async () => ({
+        data: { actionType: 'NONE' as const },
+        modelInfo: { provider: 'test', model: 'test', promptVersion: 'v1' },
+      })),
+      getPreferences: vi.fn(async () => makePreference(true)),
+      getProductListings,
+      findByIdAndOwner: vi.fn(async () => ({
+        id: MESSAGE_ID,
+        sessionId: SESSION_ID,
+        userId: USER_ID,
+        role: 'ASSISTANT' as const,
+        content: 'Ready',
+        evidenceIds: [],
+        actionProposal: readyProposal,
+        createdAt: NOW,
+      })),
+      listBySession: vi.fn(async () => ({
+        items: [
+          {
+            id: MESSAGE_ID,
+            sessionId: SESSION_ID,
+            userId: USER_ID,
+            role: 'ASSISTANT' as const,
+            content: 'Select store',
+            evidenceIds: [],
+            actionProposal: firstProposal,
+            createdAt: NOW,
+          },
+        ],
+        nextCursor: null,
+      })),
+      claimActionForExecution,
+      createAlert,
+      markActionExecuted: vi.fn(async () => ({
+        id: MESSAGE_ID,
+        sessionId: SESSION_ID,
+        userId: USER_ID,
+        role: 'ASSISTANT' as const,
+        content: 'Executed',
+        evidenceIds: [],
+        createdAt: NOW,
+      })),
+    });
+
+    const secondProposal = await secondService.planFollowUpAction({
+      authSession: makeAuthSession(false),
+      session: makeSession(),
+      userMessage: 'seller_scope: startech.com.bd',
+    });
+
+    expect(secondProposal?.status).toBe('READY_TO_CONFIRM');
+    if (secondProposal?.action.type === 'CREATE_PRICE_ALERT') {
+      expect(secondProposal.action.sellerIds).toEqual([sellerId1]);
+      expect(secondProposal.action.sellerNames).toEqual(['startech.com.bd']);
+    }
+
+    await secondService.confirmAction({
+      authSession: makeAuthSession(false),
+      sessionId: SESSION_ID,
+      dto: {
+        messageId: MESSAGE_ID,
+        actionId: 'act-seller-1',
+      },
+      idempotencyKey: 'idem-seller-1',
+    });
+
+    expect(createAlert).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        sellerIds: [sellerId1],
+      }),
+      'idem-seller-1',
+    );
   });
 });

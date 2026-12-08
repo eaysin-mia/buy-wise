@@ -137,4 +137,82 @@ describe('jsonld-product.parser', () => {
     expect(parsed?.currency).toBe('BDT');
     expect(parsed?.availability).toBe('IN_STOCK');
   });
+
+  it('extracts specs from HTML specification tables and dl lists when JSON-LD additionalProperty is absent', () => {
+    const html = `
+      <html>
+        <head>
+          <script type="application/ld+json">
+          {
+            "@type": "Product",
+            "name": "Nothing Phone (2a)",
+            "brand": { "@type": "Brand", "name": "Nothing" },
+            "offers": { "price": "28499", "priceCurrency": "BDT" }
+          }
+          </script>
+        </head>
+        <body>
+          <table>
+            <tr><th>Display</th><td>6.7" 120Hz AMOLED</td></tr>
+            <tr><td>Chipset</td><td>MediaTek Dimensity 7200 Pro</td></tr>
+          </table>
+          <dl>
+            <dt>Battery</dt><dd>5000 mAh, 45W</dd>
+          </dl>
+        </body>
+      </html>
+    `;
+    const parsed = parseJsonLdProductPage({
+      html,
+      url: 'https://shop.example.com/p/nothing-phone-2a',
+      sourceId: SOURCE_ID,
+      defaultCountry: 'BD',
+      defaultCurrency: 'BDT',
+      sellerNameFallback: 'Example Shop',
+    });
+
+    expect(parsed?.specs).toEqual([
+      { key: 'display', rawText: '6.7" 120Hz AMOLED' },
+      { key: 'chipset', rawText: 'MediaTek Dimensity 7200 Pro' },
+      { key: 'battery', rawText: '5000 mAh, 45W' },
+    ]);
+  });
+
+  it('extracts specs from <li>Key: Value</li> lists when tables and dl lists are absent', () => {
+    const html = `
+      <html>
+        <head>
+          <script type="application/ld+json">
+          {
+            "@type": "Product",
+            "name": "Nothing Phone (2a) 5G",
+            "brand": { "@type": "Brand", "name": "Nothing" },
+            "offers": { "price": "28499", "priceCurrency": "BDT" }
+          }
+          </script>
+        </head>
+        <body>
+          <ul>
+            <li>Display: 6.7-inch AMOLED 120Hz</li>
+            <li>Processor: Dimensity 7200 Pro</li>
+            <li>RAM: 8GB / 12GB</li>
+          </ul>
+        </body>
+      </html>
+    `;
+    const parsed = parseJsonLdProductPage({
+      html,
+      url: 'https://shop.example.com/p/nothing-phone-2a',
+      sourceId: SOURCE_ID,
+      defaultCountry: 'BD',
+      defaultCurrency: 'BDT',
+      sellerNameFallback: 'Example Shop',
+    });
+
+    expect(parsed?.specs).toEqual([
+      { key: 'display', rawText: '6.7-inch AMOLED 120Hz' },
+      { key: 'processor', rawText: 'Dimensity 7200 Pro' },
+      { key: 'ram', rawText: '8GB / 12GB' },
+    ]);
+  });
 });

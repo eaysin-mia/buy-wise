@@ -381,6 +381,8 @@ export const ProposedActionSchema = z.discriminatedUnion("type", [
     percentDrop: z.number().positive().max(95).optional(),
     currency: CurrencyCodeSchema.default("BDT"),
     country: CountryCodeSchema.default("BD"),
+    sellerIds: z.array(ObjectIdStringSchema).max(20).default([]),
+    sellerNames: z.array(z.string().trim().min(1).max(120)).max(20).default([]),
     channels: z
       .array(NotificationChannelSchema)
       .min(1)
@@ -476,6 +478,7 @@ export const ConfirmResearchActionSchema = z.object({
       percentDrop: z.number().positive().max(95).optional(),
       channels: z.array(NotificationChannelSchema).min(1).max(3).optional(),
       alertType: AlertTypeSchema.optional(),
+      sellerIds: z.array(ObjectIdStringSchema).max(20).optional(),
     })
     .optional(),
 })

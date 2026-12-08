@@ -843,6 +843,18 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       );
 
       await Promise.all(searchTasks);
+
+      for (const product of ctx.products) {
+        const specRes = await this.evidence.getProductSpecs(product.id, {});
+        ctx.specsByProductId.set(product.id, specRes.specs);
+
+        const evPage = await this.evidence.listProductEvidence(product.id, {
+          limit: 50,
+        });
+        for (const ev of evPage.items) {
+          ctx.evidenceById.set(ev.id, ev);
+        }
+      }
     }
 
     return {

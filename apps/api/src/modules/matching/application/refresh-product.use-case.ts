@@ -74,6 +74,8 @@ export class RefreshProductUseCase {
         dedupeKey: `product-refresh:${lease.product.id}`,
       });
 
+      void this.executeQueuedJob(job).catch(() => undefined);
+
       return {
         productId: lease.product.id,
         state: lease.product.refresh.state,
