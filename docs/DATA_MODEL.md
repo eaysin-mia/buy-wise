@@ -1325,10 +1325,10 @@ The fast-growing collections are `priceObservation`, `review`, `evidence` and `e
 
 ## 8. Sources
 
-- Better Auth MongoDB adapter: https://better-auth.com/docs/adapters/mongo
-- Better Auth database / core schema: https://better-auth.com/docs/concepts/database
-- Better Auth session management: https://better-auth.com/docs/concepts/session-management
-- Better Auth users & accounts: https://better-auth.com/docs/concepts/users-accounts
-- Better Auth admin plugin: https://better-auth.com/docs/plugins/admin
-- Better Auth anonymous plugin: https://better-auth.com/docs/plugins/anonymous
-- Better Auth rate limit: https://better-auth.com/docs/concepts/rate-limit
+- Better Auth MongoDB adapter: <https://better-auth.com/docs/adapters/mongo>
+- Better Auth database / core schema: <https://better-auth.com/docs/concepts/database>
+- Better Auth session management: <https://better-auth.com/docs/concepts/session-management>
+- Better Auth users & accounts: <https://better-auth.com/docs/concepts/users-accounts>
+- Better Auth admin plugin: <https://better-auth.com/docs/plugins/admin>
+- Better Auth anonymous plugin: <https://better-auth.com/docs/plugins/anonymous>
+- Better Auth rate limit: <https://better-auth.com/docs/concepts/rate-limit>

@@ -26,20 +26,19 @@ Modular monolith on a zero-cost stack. See also:
 
 ## 2. System Shape & End-to-End Request Flow
 
-```
-Browser (same-origin only: https://<vercel-project-host>/*)
-  │
-  ▼
+```markdown
+Browser (same-origin only: https://<vercel-project-host>/_)
+│
+▼
 Vercel Services (Hobby)
-  ├─ /v1/* and /api/* ────────────────► NestJS 12 (apps/api)
-  │                                      ├─ Better Auth + global middleware (/api/auth/* + x-request-id)
-  │                                      ├─ Modules at /v1/* (controller → application → domain + repositories)
-  │                                      ├─ /internal/jobs/* has no public API rewrite
-  │                                      ├─ Gemini · fallback LLM · Tavily · Resend / Brevo · Sentry
-  │                                      └─ MongoDB Atlas Free (M0)
-  ├─ all other paths ─────────────────► Next.js 16 (apps/web)
-  └─ web server functions ────────────► API_URL service binding to API (runtime only)
-
+├─ /v1/_ and /api/* ────────────────► NestJS 12 (apps/api)
+│ ├─ Better Auth + global middleware (/api/auth/* + x-request-id)
+│ ├─ Modules at /v1/* (controller → application → domain + repositories)
+│ ├─ /internal/jobs/* has no public API rewrite
+│ ├─ Gemini · fallback LLM · Tavily · Resend / Brevo · Sentry
+│ └─ MongoDB Atlas Free (M0)
+├─ all other paths ─────────────────► Next.js 16 (apps/web)
+└─ web server functions ────────────► API_URL service binding to API (runtime only)
 ```
 
 ### API Communication & Auth Flows
@@ -52,6 +51,7 @@ Vercel Services (Hobby)
 - **Guest research:** First research request triggers `authClient.signIn.anonymous()`, creating a real Better Auth user with `isAnonymous = true`.
 - **Client IP forwarding:** Set `advanced.ipAddress.ipAddressHeaders` / `trustedProxies` to the real proxy header (`x-real-ip` vs `x-forwarded-for` — verify on Vercel → Cloud Run deploy).
 - **Affiliate redirect exception (`/v1/out/:id`):** This endpoint returns a `302` to an external seller URL. Vercel routes `/v1/*` directly to the API service, so the browser follows the backend redirect without a Next.js rewrite.
+- **Vercel Node ESM:** The monorepo root package declares `"type": "module"` so Vercel's generated API function entrypoint (`main.js`) runs as ESM. Keep root CommonJS configuration files on the `.cjs` extension.
 
 ---
 
@@ -221,10 +221,10 @@ All cross-module edges flow strictly downward (acyclic DAG) and import exported 
 
 ## 6. Ingestion Pipeline & Security
 
-```
+```markdown
 Source Adapter → Snapshot (contentHash only, no raw HTML stored) → Zod Validate
-  → Normalize (units, currency minor units, option keys) → Dedupe (dedupeKey/contentHash)
-  → Match Product/Variant → Write Evidence → Analyze (LLM) → Update Derived Docs
+→ Normalize (units, currency minor units, option keys) → Dedupe (dedupeKey/contentHash)
+→ Match Product/Variant → Write Evidence → Analyze (LLM) → Update Derived Docs
 ```
 
 - **Source Adapter interface:** `search`, `getProduct`, `getListings`, `getReviews`, `getAvailability`, `getMetadata` (unimplemented capabilities omitted from `source.capabilities`).
