@@ -34,16 +34,24 @@ Everything here comes from the PRD, re-checked against it. Where the design dive
 
 ```ts
 // apps/api/src/infra/auth/auth.instance.ts — zero-cost Mongo-only Better Auth config
-import { betterAuth } from "better-auth";
-import { mongodbAdapter } from "better-auth/adapters/mongodb";
-import { admin } from "better-auth/plugins/admin";
-import { adminAc, userAc } from "better-auth/plugins/admin/access";
-import { anonymous } from "better-auth/plugins/anonymous";
+import { betterAuth } from "better-auth"
+import { mongodbAdapter } from "better-auth/adapters/mongodb"
+import { admin } from "better-auth/plugins/admin"
+import { adminAc, userAc } from "better-auth/plugins/admin/access"
+import { anonymous } from "better-auth/plugins/anonymous"
 
 export const auth = betterAuth({
   database: mongodbAdapter(db, { client }),
-  emailAndPassword: { enabled: true, requireEmailVerification: isProduction, revokeSessionsOnPasswordReset: true },
-  emailVerification: { sendOnSignUp: true, sendOnSignIn: true, autoSignInAfterVerification: true },
+  emailAndPassword: {
+    enabled: true,
+    requireEmailVerification: isProduction,
+    revokeSessionsOnPasswordReset: true,
+  },
+  emailVerification: {
+    sendOnSignUp: true,
+    sendOnSignIn: true,
+    autoSignInAfterVerification: true,
+  },
   session: {
     cookieCache: { enabled: true, maxAge: 60, strategy: "compact" },
   },
@@ -60,9 +68,13 @@ export const auth = betterAuth({
   user: { deleteUser: { enabled: true } },
   plugins: [
     anonymous({ emailDomainName: "anonymous.buywise.invalid" }), // `onLinkAccount` hook planned for Phase 2/3 user data migration
-    admin({ defaultRole: "user", adminRoles: ["admin"], roles: { user: userAc, editor: userAc, admin: adminAc } }),
+    admin({
+      defaultRole: "user",
+      adminRoles: ["admin"],
+      roles: { user: userAc, editor: userAc, admin: adminAc },
+    }),
   ],
-});
+})
 ```
 
 Notes on the choices:
@@ -80,7 +92,7 @@ Notes on the choices:
 | `session`      | `id`, `userId`, `token` (unique), `expiresAt`, `ipAddress?`, `userAgent?`, `createdAt`, `updatedAt`. Admin plugin adds `impersonatedBy?`.                                                                                                        |
 | `account`      | `id`, `userId`, `accountId`, `providerId`, `accessToken?`, `refreshToken?`, `accessTokenExpiresAt?`, `refreshTokenExpiresAt?`, `scope?`, `idToken?`, `password?`, `createdAt`, `updatedAt`. Credential accounts use `providerId = "credential"`. |
 | `verification` | `id`, `identifier`, `value`, `expiresAt`, `createdAt`, `updatedAt`.                                                                                                                                                                              |
-| `rateLimit`    | `id`, `key` (unique string, e.g. `${ip}\|${path}`), `count` (integer), `lastRequest` (bigint epoch ms / timestamp). Owned by Better Auth. Cleaned up by the `daily` job (rows > 1 day old).                                                    |
+| `rateLimit`    | `id`, `key` (unique string, e.g. `${ip}\|${path}`), `count` (integer), `lastRequest` (bigint epoch ms / timestamp). Owned by Better Auth. Cleaned up by the `daily` job (rows > 1 day old).                                                      |
 
 > **Application rate limiting (`apiRateLimit`):** API-level throttling (`RateLimitGuard` / `@RateLimit()`) writes to a separate `apiRateLimit` collection (`{ _id, bucketKey, count, expiresAt }`, unique `bucketKey`, TTL `expiresAt` with `expireAfterSeconds: 0`) so Better Auth's own `rateLimit` collection schema and indexes stay completely untouched.
 
@@ -122,8 +134,8 @@ Better Auth stores `role` as a string (multiple roles are comma-joined). Roles:
 | `admin`  | Everything, including source management and user ban/impersonation.                      |
 
 ```ts
-import { createAccessControl } from "better-auth/plugins/access";
-import { defaultStatements, adminAc } from "better-auth/plugins/admin/access";
+import { createAccessControl } from "better-auth/plugins/access"
+import { defaultStatements, adminAc } from "better-auth/plugins/admin/access"
 
 const statement = {
   ...defaultStatements,
@@ -135,10 +147,10 @@ const statement = {
     "retract-evidence",
   ],
   source: ["create", "update", "disable"],
-} as const;
+} as const
 
-export const ac = createAccessControl(statement);
-export const user = ac.newRole({ catalog: [], source: [] });
+export const ac = createAccessControl(statement)
+export const user = ac.newRole({ catalog: [], source: [] })
 export const editor = ac.newRole({
   catalog: [
     "edit",
@@ -148,7 +160,7 @@ export const editor = ac.newRole({
     "retract-evidence",
   ],
   source: [],
-});
+})
 export const admin = ac.newRole({
   ...adminAc.statements,
   catalog: [
@@ -159,7 +171,7 @@ export const admin = ac.newRole({
     "retract-evidence",
   ],
   source: ["create", "update", "disable"],
-});
+})
 ```
 
 Pass `ac` and `roles` to both the server `admin()` and client `adminClient()` plugins. Create the first admin with `npx auth@latest create-admin`.
@@ -189,23 +201,23 @@ Rules:
 
 ## 2. Conventions
 
-| Topic            | Rule                                                                                                                                                                               |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Collection names | camelCase singular, matching Better Auth (`user`, `session`): `product`, `productVariant`, `priceObservation`.                                                                     |
-| `_id`            | `ObjectId` in every BuyWise collection.                                                                                                                                            |
-| Foreign keys     | `ObjectId`, except `userId` (string, see 1.3).                                                                                                                                     |
-| Timestamps       | `Date` in UTC. `createdAt` and `updatedAt` on every collection except time-series.                                                                                                 |
-| Money            | Integer minor units (`priceMinor`, Int64) plus ISO 4217 `currency`. No floats. Exponents (BDT 2, JPY 0, KWD 3) live in code. No stored FX conversion; compare within one currency. |
-| Country          | ISO 3166-1 alpha-2, uppercase (`BD`, `US`). Empty array on a source means global.                                                                                                  |
-| Language         | ISO 639-1 lowercase.                                                                                                                                                               |
-| Enums            | Strings, `UPPER_SNAKE`, defined in `@buywise/dtos` (Zod), validated by Mongoose schemas and `StandardSchemaValidationPipe`. Exception: Better Auth roles are lowercase.            |
+| Topic            | Rule                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Collection names | camelCase singular, matching Better Auth (`user`, `session`): `product`, `productVariant`, `priceObservation`.                                                                                                                                                                                                            |
+| `_id`            | `ObjectId` in every BuyWise collection.                                                                                                                                                                                                                                                                                   |
+| Foreign keys     | `ObjectId`, except `userId` (string, see 1.3).                                                                                                                                                                                                                                                                            |
+| Timestamps       | `Date` in UTC. `createdAt` and `updatedAt` on every collection except time-series.                                                                                                                                                                                                                                        |
+| Money            | Integer minor units (`priceMinor`, Int64) plus ISO 4217 `currency`. No floats. Exponents (BDT 2, JPY 0, KWD 3) live in code. No stored FX conversion; compare within one currency.                                                                                                                                        |
+| Country          | ISO 3166-1 alpha-2, uppercase (`BD`, `US`). Empty array on a source means global.                                                                                                                                                                                                                                         |
+| Language         | ISO 639-1 lowercase.                                                                                                                                                                                                                                                                                                      |
+| Enums            | Strings, `UPPER_SNAKE`, defined in `@buywise/dtos` (Zod), validated by Mongoose schemas and `StandardSchemaValidationPipe`. Exception: Better Auth roles are lowercase.                                                                                                                                                   |
 | Mapper rule      | Every repository passes raw Mongoose/BSON docs and subdocuments through `*.mapper.ts` into plain DTO objects so `ObjectId`, `Date`, and Mongoose document state never leak outside `repositories/`. Domain layers pass ISO 8601 strings; repositories construct `Date` and `ObjectId` values at the persistence boundary. |
-| Deletion         | Catalog data: `status` (`ARCHIVED` / `MERGED`), never hard delete. User data: hard delete.                                                                                         |
-| Merges           | A merged entity keeps its row with `status = MERGED` and `mergedIntoId`, so old URLs, saved items and alerts resolve via redirect.                                                 |
-| Derived data     | Marked **derived** below. It can always be rebuilt from source collections. Never treat it as the source of truth.                                                                 |
-| Untrusted text   | `review.text`, `communityPost.text`, `listing.title`, `evidence.claim` come from the web. Store them as data only and never concatenate them into system prompts.                  |
-| Bounded arrays   | Every embedded array has a cap (table in section 6). Unbounded things get their own collection.                                                                                    |
-| Search           | Text index on `product.searchText` for MVP. If you're on Atlas, use Atlas Search for products and Atlas Vector Search on `embedding.vector`.                                       |
+| Deletion         | Catalog data: `status` (`ARCHIVED` / `MERGED`), never hard delete. User data: hard delete.                                                                                                                                                                                                                                |
+| Merges           | A merged entity keeps its row with `status = MERGED` and `mergedIntoId`, so old URLs, saved items and alerts resolve via redirect.                                                                                                                                                                                        |
+| Derived data     | Marked **derived** below. It can always be rebuilt from source collections. Never treat it as the source of truth.                                                                                                                                                                                                        |
+| Untrusted text   | `review.text`, `communityPost.text`, `listing.title`, `evidence.claim` come from the web. Store them as data only and never concatenate them into system prompts.                                                                                                                                                         |
+| Bounded arrays   | Every embedded array has a cap (table in section 6). Unbounded things get their own collection.                                                                                                                                                                                                                           |
+| Search           | Text index on `product.searchText` for MVP. If you're on Atlas, use Atlas Search for products and Atlas Vector Search on `embedding.vector`.                                                                                                                                                                              |
 
 ---
 
@@ -213,16 +225,16 @@ Rules:
 
 ```ts
 // ── Shared ─────────────────────────────────────────
-RecordStatus = DRAFT | ACTIVE | MERGED | ARCHIVED;
-LifecycleStage = UPCOMING | CURRENT | SUPERSEDED | DISCONTINUED | UNKNOWN;
-DatePrecision = YEAR | MONTH | DAY;
-RefreshState = IDLE | QUEUED | RUNNING | FAILED;
-ImageRights = PERMITTED | LINK_ONLY | RESTRICTED;
-ConfidenceLevel = LOW | MEDIUM | HIGH;
-ImportanceLevel = LOW | MEDIUM | HIGH;
+RecordStatus = DRAFT | ACTIVE | MERGED | ARCHIVED
+LifecycleStage = UPCOMING | CURRENT | SUPERSEDED | DISCONTINUED | UNKNOWN
+DatePrecision = YEAR | MONTH | DAY
+RefreshState = IDLE | QUEUED | RUNNING | FAILED
+ImageRights = PERMITTED | LINK_ONLY | RESTRICTED
+ConfidenceLevel = LOW | MEDIUM | HIGH
+ImportanceLevel = LOW | MEDIUM | HIGH
 
 // ── Identity ───────────────────────────────────────
-IdentifierType = GTIN | MPN | MODEL_NUMBER | SKU | MARKETPLACE_ID;
+IdentifierType = GTIN | MPN | MODEL_NUMBER | SKU | MARKETPLACE_ID
 //  GTIN covers UPC and EAN: normalize to GTIN-14 (zero-padded), keep the original in `originalFormat`.
 //  Scope key: GLOBAL (GTIN) | BRAND:<id> (MPN, MODEL_NUMBER) | SOURCE:<id> (SKU, MARKETPLACE_ID, ASIN).
 
@@ -235,12 +247,12 @@ SourceType =
   PROFESSIONAL_REVIEW |
   CUSTOMER_REVIEW |
   COMMUNITY |
-  OTHER;
-SourceStatus = ACTIVE | PAUSED | DEGRADED | DISABLED;
+  OTHER
+SourceStatus = ACTIVE | PAUSED | DEGRADED | DISABLED
 SourceCapability =
-  SEARCH | PRODUCT | LISTINGS | REVIEWS | AVAILABILITY | METADATA;
+  SEARCH | PRODUCT | LISTINGS | REVIEWS | AVAILABILITY | METADATA
 IngestionMethod =
-  OFFICIAL_API | STRUCTURED_FEED | WEB_PAGE | ALLOWED_CRAWLER | MANUAL;
+  OFFICIAL_API | STRUCTURED_FEED | WEB_PAGE | ALLOWED_CRAWLER | MANUAL
 SellerType =
   MANUFACTURER_STORE |
   OFFICIAL_RETAILER |
@@ -248,10 +260,10 @@ SellerType =
   RETAILER |
   MARKETPLACE_SELLER |
   REFURBISHER |
-  UNKNOWN;
+  UNKNOWN
 
 // ── Listings & prices ──────────────────────────────
-Condition = NEW | OPEN_BOX | REFURBISHED | USED | UNKNOWN;
+Condition = NEW | OPEN_BOX | REFURBISHED | USED | UNKNOWN
 Availability =
   IN_STOCK |
   LOW_STOCK |
@@ -259,16 +271,16 @@ Availability =
   PREORDER |
   BACKORDER |
   DISCONTINUED |
-  UNKNOWN;
-ListingStatus = ACTIVE | STALE | REMOVED | BLOCKED;
+  UNKNOWN
+ListingStatus = ACTIVE | STALE | REMOVED | BLOCKED
 MatchResult =
   SAME_PRODUCT |
   DIFFERENT_VARIANT |
   DIFFERENT_GENERATION |
   BUNDLE |
   REFURBISHED_OR_USED |
-  INSUFFICIENT_INFO;
-MatchState = AUTO_ACCEPTED | NEEDS_REVIEW | CONFIRMED | REJECTED | UNMATCHED;
+  INSUFFICIENT_INFO
+MatchState = AUTO_ACCEPTED | NEEDS_REVIEW | CONFIRMED | REJECTED | UNMATCHED
 MatchMethod =
   IDENTIFIER_EXACT |
   MODEL_NUMBER |
@@ -276,7 +288,7 @@ MatchMethod =
   TITLE_SIMILARITY |
   SPEC_SIMILARITY |
   LLM_ASSISTED |
-  MANUAL;
+  MANUAL
 ListingFlag =
   UNUSUALLY_LOW_PRICE |
   UNUSUALLY_HIGH_PRICE |
@@ -287,14 +299,13 @@ ListingFlag =
   USED_OR_REFURBISHED |
   MISSING_WARRANTY |
   ABNORMAL_LISTING_DATA |
-  PRICE_PARSE_ANOMALY;
-FlagSeverity = INFO | WARNING;
-WarrantyProvider =
-  MANUFACTURER | OFFICIAL_DISTRIBUTOR | SELLER | NONE | UNKNOWN;
-PriceBasis = ITEM_PRICE | ESTIMATED_TOTAL;
+  PRICE_PARSE_ANOMALY
+FlagSeverity = INFO | WARNING
+WarrantyProvider = MANUFACTURER | OFFICIAL_DISTRIBUTOR | SELLER | NONE | UNKNOWN
+PriceBasis = ITEM_PRICE | ESTIMATED_TOTAL
 PriceStatus =
-  AT_HISTORICAL_LOW | NEAR_LOW | TYPICAL | ABOVE_TYPICAL | INSUFFICIENT_DATA;
-PricePosition = CHEAPER | SIMILAR | PREMIUM | UNKNOWN;
+  AT_HISTORICAL_LOW | NEAR_LOW | TYPICAL | ABOVE_TYPICAL | INSUFFICIENT_DATA
+PricePosition = CHEAPER | SIMILAR | PREMIUM | UNKNOWN
 
 // ── Evidence & specs ───────────────────────────────
 EvidenceSubject =
@@ -309,19 +320,19 @@ EvidenceSubject =
   TOTAL_COST |
   IDENTITY |
   RELATIONSHIP |
-  SELLER;
+  SELLER
 ClaimKind =
   SOURCE_CLAIM |
   INDEPENDENT_MEASUREMENT |
   USER_OPINION |
   COMMUNITY_OPINION |
   SYSTEM_OBSERVATION |
-  AI_DERIVED;
-EvidenceStatus = ACTIVE | SUPERSEDED | DISPUTED | RETRACTED;
-ExtractionMethod = STRUCTURED_FEED | PARSER | LLM | MANUAL;
-SpecValueType = NUMBER | TEXT | BOOLEAN | ENUM | RANGE | LIST_TEXT;
-SpecDirection = HIGHER_BETTER | LOWER_BETTER | NEUTRAL | MATCH_REQUIRED;
-SpecResolutionStatus = VERIFIED | SINGLE_SOURCE | CONFLICTING | UNVERIFIED;
+  AI_DERIVED
+EvidenceStatus = ACTIVE | SUPERSEDED | DISPUTED | RETRACTED
+ExtractionMethod = STRUCTURED_FEED | PARSER | LLM | MANUAL
+SpecValueType = NUMBER | TEXT | BOOLEAN | ENUM | RANGE | LIST_TEXT
+SpecDirection = HIGHER_BETTER | LOWER_BETTER | NEUTRAL | MATCH_REQUIRED
+SpecResolutionStatus = VERIFIED | SINGLE_SOURCE | CONFLICTING | UNVERIFIED
 UnitDimension =
   LENGTH |
   AREA |
@@ -343,22 +354,22 @@ UnitDimension =
   RESOLUTION |
   PERCENT |
   COUNT |
-  NONE;
+  NONE
 
 // ── Reviews, community, insight ────────────────────
-ReviewKind = CUSTOMER | PROFESSIONAL;
-Sentiment = POSITIVE | NEGATIVE | MIXED | NEUTRAL;
-ContentStatus = ACTIVE | DUPLICATE | HIDDEN | REMOVED_AT_SOURCE; // review + communityPost
-CommunityPostType = POST | COMMENT;
-IssueSeverity = MINOR | MODERATE | MAJOR;
-IssueStatus = ACTIVE | MONITORING | DISMISSED;
-IssueRefType = REVIEW | COMMUNITY_POST;
-InsightChannel = CUSTOMER | PROFESSIONAL | COMMUNITY;
+ReviewKind = CUSTOMER | PROFESSIONAL
+Sentiment = POSITIVE | NEGATIVE | MIXED | NEUTRAL
+ContentStatus = ACTIVE | DUPLICATE | HIDDEN | REMOVED_AT_SOURCE // review + communityPost
+CommunityPostType = POST | COMMENT
+IssueSeverity = MINOR | MODERATE | MAJOR
+IssueStatus = ACTIVE | MONITORING | DISMISSED
+IssueRefType = REVIEW | COMMUNITY_POST
+InsightChannel = CUSTOMER | PROFESSIONAL | COMMUNITY
 
 // ── Relationships, cost, vectors ───────────────────
-RelationType = SUCCESSOR | ALTERNATIVE | ACCESSORY | BUNDLE_CONTAINS;
-RelationOrigin = MANUFACTURER_DECLARED | EDITORIAL | ALGORITHM | MANUAL;
-RelationStatus = ACTIVE | STALE | REJECTED;
+RelationType = SUCCESSOR | ALTERNATIVE | ACCESSORY | BUNDLE_CONTAINS
+RelationOrigin = MANUFACTURER_DECLARED | EDITORIAL | ALGORITHM | MANUAL
+RelationStatus = ACTIVE | STALE | REJECTED
 CostKind =
   ACCESSORY |
   SUBSCRIPTION |
@@ -366,13 +377,13 @@ CostKind =
   CONSUMABLE |
   REPLACEMENT_PART |
   ENERGY |
-  INSTALLATION;
-CostRecurrence = ONE_TIME | MONTHLY | YEARLY | PER_USE | PER_REPLACEMENT_CYCLE;
-EmbeddingOwnerType = PRODUCT; // REVIEW and COMMUNITY_POST deferred to stay within 0.5 GB Atlas M0 budget
+  INSTALLATION
+CostRecurrence = ONE_TIME | MONTHLY | YEARLY | PER_USE | PER_REPLACEMENT_CYCLE
+EmbeddingOwnerType = PRODUCT // REVIEW and COMMUNITY_POST deferred to stay within 0.5 GB Atlas M0 budget
 
 // ── Users, alerts, notifications ───────────────────
-PremiumPreference = VALUE_FOCUSED | BALANCED | PREMIUM_FOCUSED;
-NotificationChannel = EMAIL | WEB_PUSH | IN_APP;
+PremiumPreference = VALUE_FOCUSED | BALANCED | PREMIUM_FOCUSED
+NotificationChannel = EMAIL | WEB_PUSH | IN_APP
 NotificationType =
   PRICE_TARGET_REACHED |
   PRICE_DROP |
@@ -380,23 +391,23 @@ NotificationType =
   PRODUCT_DISCONTINUED |
   SUCCESSOR_RELEASED |
   RESEARCH_COMPLETED |
-  SYSTEM;
-DeliveryStatus = PENDING | SENT | FAILED | SKIPPED;
-AlertType = TARGET_PRICE | PERCENT_DROP | BACK_IN_STOCK;
-AlertMode = ONCE | REPEATING;
-AlertStatus = ACTIVE | TRIGGERED | PAUSED | EXPIRED | DISABLED;
+  SYSTEM
+DeliveryStatus = PENDING | SENT | FAILED | SKIPPED
+AlertType = TARGET_PRICE | PERCENT_DROP | BACK_IN_STOCK
+AlertMode = ONCE | REPEATING
+AlertStatus = ACTIVE | TRIGGERED | PAUSED | EXPIRED | DISABLED
 AlertStatusReason =
   TARGET_REACHED |
   USER_PAUSED |
   EXPIRED |
   VARIANT_MERGED |
   PRODUCT_DISCONTINUED |
-  DELIVERY_FAILING;
+  DELIVERY_FAILING
 
 // ── Research ───────────────────────────────────────
-ResearchMode = QUICK | PRODUCT | COMPARE | REQUIREMENTS | ALTERNATIVES | DEEP;
+ResearchMode = QUICK | PRODUCT | COMPARE | REQUIREMENTS | ALTERNATIVES | DEEP
 QueryInputType =
-  PRODUCT_NAME | MODEL_NUMBER | URL | NATURAL_LANGUAGE | CATEGORY | IMAGE; // IMAGE: Phase 3 only — do not implement in MVP or Phase 2
+  PRODUCT_NAME | MODEL_NUMBER | URL | NATURAL_LANGUAGE | CATEGORY | IMAGE // IMAGE: Phase 3 only — do not implement in MVP or Phase 2
 ResearchStatus =
   NEEDS_CLARIFICATION |
   QUEUED |
@@ -404,7 +415,7 @@ ResearchStatus =
   PARTIAL |
   COMPLETED |
   FAILED |
-  CANCELLED;
+  CANCELLED
 ResearchStage =
   IDENTIFY_PRODUCT |
   FIND_SELLERS |
@@ -414,12 +425,13 @@ ResearchStage =
   COLLECT_COMMUNITY |
   FIND_ALTERNATIVES |
   ANALYZE |
-  BUILD_REPORT;
-StageStatus = PENDING | RUNNING | DONE | SKIPPED | FAILED;
-RequirementType = HARD_CONSTRAINT | SOFT_PREFERENCE | EXCLUSION;
-MessageRole = USER | ASSISTANT;
-ClaimSupport = SUPPORTED | PARTIAL | UNVERIFIED;
-ReportVerdict = BUY_NOW | WAIT | DEPENDS | CONSIDER_ALTERNATIVES | INSUFFICIENT_DATA;
+  BUILD_REPORT
+StageStatus = PENDING | RUNNING | DONE | SKIPPED | FAILED
+RequirementType = HARD_CONSTRAINT | SOFT_PREFERENCE | EXCLUSION
+MessageRole = USER | ASSISTANT
+ClaimSupport = SUPPORTED | PARTIAL | UNVERIFIED
+ReportVerdict =
+  BUY_NOW | WAIT | DEPENDS | CONSIDER_ALTERNATIVES | INSUFFICIENT_DATA
 NoticeCode =
   PRICES_UNDATED |
   NO_LOCAL_LISTINGS |
@@ -433,10 +445,10 @@ NoticeCode =
   SOURCE_PARTIAL |
   OUT_OF_SCOPE |
   CANNOT_PREDICT |
-  CANNOT_VERIFY;
-ImportChannel = OFFICIAL_DISTRIBUTOR | UNOFFICIAL_IMPORT | UNKNOWN;
-SourceMonetization = NONE | AFFILIATE | SPONSORED | UNKNOWN;
-FeedbackAction = NOT_INTERESTED | MORE_LIKE_THIS;
+  CANNOT_VERIFY
+ImportChannel = OFFICIAL_DISTRIBUTOR | UNOFFICIAL_IMPORT | UNKNOWN
+SourceMonetization = NONE | AFFILIATE | SPONSORED | UNKNOWN
+FeedbackAction = NOT_INTERESTED | MORE_LIKE_THIS
 ReportSectionKey =
   EXECUTIVE_SUMMARY |
   PRODUCT_OVERVIEW |
@@ -452,13 +464,13 @@ ReportSectionKey =
   WARRANTY |
   TOTAL_COST |
   USER_ANALYSIS |
-  SOURCES;
+  SOURCES
 
 // ── Operations ─────────────────────────────────────
 RunKind =
-  SEARCH | PRODUCT_REFRESH | LISTING_REFRESH | REVIEW_INGEST | COMMUNITY_INGEST;
-RunTrigger = SCHEDULED | USER_RESEARCH | TRACKED_PRODUCT | MANUAL;
-RunStatus = QUEUED | RUNNING | SUCCEEDED | PARTIAL | FAILED | CANCELLED;
+  SEARCH | PRODUCT_REFRESH | LISTING_REFRESH | REVIEW_INGEST | COMMUNITY_INGEST
+RunTrigger = SCHEDULED | USER_RESEARCH | TRACKED_PRODUCT | MANUAL
+RunStatus = QUEUED | RUNNING | SUCCEEDED | PARTIAL | FAILED | CANCELLED
 IngestionErrorCode =
   FETCH_FAILED |
   BLOCKED |
@@ -467,7 +479,7 @@ IngestionErrorCode =
   PARSE_FAILED |
   VALIDATION_FAILED |
   MATCH_FAILED |
-  AI_FAILED;
+  AI_FAILED
 AdminAction =
   PRODUCT_MERGE |
   VARIANT_MERGE |
@@ -483,7 +495,7 @@ AdminAction =
   CATALOG_EDIT |
   USER_BAN |
   USER_UNBAN |
-  USER_ROLE_CHANGE;
+  USER_ROLE_CHANGE
 JobType =
   REFRESH_LISTING |
   INGEST_REVIEWS |
@@ -494,8 +506,8 @@ JobType =
   RECOMPUTE_SUMMARY |
   PURGE_USER |
   CLEANUP |
-  REANALYZE;
-JobStatus = QUEUED | RUNNING | SUCCEEDED | FAILED | DEAD;
+  REANALYZE
+JobStatus = QUEUED | RUNNING | SUCCEEDED | FAILED | DEAD
 AuditTargetType =
   PRODUCT |
   VARIANT |
@@ -507,10 +519,10 @@ AuditTargetType =
   EVIDENCE |
   THEME |
   ISSUE_CLUSTER |
-  USER;
+  USER
 
 // ── Better Auth (lowercase by Better Auth convention) ──
-UserRole = "user" | "editor" | "admin";
+UserRole = "user" | "editor" | "admin"
 ```
 
 **Open lists (data, not enums):** these are rows or strings so you can add values without a deploy.
@@ -526,44 +538,44 @@ UserRole = "user" | "editor" | "admin";
 Shared embedded types used below:
 
 ```ts
-type Minor = number; // Int64 minor units
+type Minor = number // Int64 minor units
 interface Image {
-  url: string;
-  storageKey?: string;
-  sourceId?: ObjectId;
-  width?: number;
-  height?: number;
-  isPrimary: boolean;
-  alt?: string;
-  rights: ImageRights;
+  url: string
+  storageKey?: string
+  sourceId?: ObjectId
+  width?: number
+  height?: number
+  isPrimary: boolean
+  alt?: string
+  rights: ImageRights
 }
 interface ModelInfo {
-  provider: string;
-  model: string;
-  promptVersion: string;
+  provider: string
+  model: string
+  promptVersion: string
 }
 interface ResolvedSpec {
-  key: string;
-  valueType: SpecValueType;
-  valueNumber?: number;
-  valueText?: string;
-  valueBool?: boolean;
-  valueMin?: number;
-  valueMax?: number;
-  unit?: string; // canonical unit from specDefinition
-  display: string; // formatted for UI, e.g. "30 h"
-  status: SpecResolutionStatus;
-  claimed?: SpecValue;
-  measured?: SpecValue; // filled when status = CONFLICTING (or both exist)
-  evidenceIds: ObjectId[]; // max 10
-  resolvedAt: Date;
+  key: string
+  valueType: SpecValueType
+  valueNumber?: number
+  valueText?: string
+  valueBool?: boolean
+  valueMin?: number
+  valueMax?: number
+  unit?: string // canonical unit from specDefinition
+  display: string // formatted for UI, e.g. "30 h"
+  status: SpecResolutionStatus
+  claimed?: SpecValue
+  measured?: SpecValue // filled when status = CONFLICTING (or both exist)
+  evidenceIds: ObjectId[] // max 10
+  resolvedAt: Date
 }
 type SpecValue = {
-  valueNumber?: number;
-  valueText?: string;
-  valueBool?: boolean;
-  unit?: string;
-};
+  valueNumber?: number
+  valueText?: string
+  valueBool?: boolean
+  unit?: string
+}
 ```
 
 ### 4.1 `brand`
@@ -1122,6 +1134,7 @@ Don't copy the user's email here. Read it from Better Auth at send time. Stop se
 Indexes: `{userId:1, createdAt:-1}` · `{userId:1, quotaCharges:1}` · `{userId:1, idempotencyKey:1}` (unique, partial `{idempotencyKey:{$exists:true}}`) · `{status:1, updatedAt:1}` (partial `{status:'RUNNING'}` reaper) · `{productIds:1}` · `{shareToken:1}` (unique, partial `{shareToken:{$exists:true}}`)
 
 `stages` drives the progress UI from PRD §3.4. A reaper marks sessions `FAILED` when `RUNNING` and `updatedAt` is older than your timeout.
+
 - **Clarification rule:** `NEEDS_CLARIFICATION` is used only for ambiguous `NATURAL_LANGUAGE` queries (max 1 turn, 1–3 skippable questions; never for `PRODUCT_NAME`, `MODEL_NUMBER`, or `URL`) and does not consume research quota until queued.
 - **Cross-user reuse:** Reuse verified `product` / `evidence` / `variantPriceSummary` records across users within freshness windows; reuse a full `researchReport` only when `(productId/variantId, country, mode)` matches exactly and no custom requirements differ (otherwise run `BUILD_REPORT` cheaply on top of cached DB evidence).
 
@@ -1159,7 +1172,7 @@ Hallucination guard (PRD §4), enforced at write time:
 - Prices, specs, review counts and warranty terms in the report must come from structured data or `priceSnapshot`, not from the model's prose.
 - `SOURCES` is built at read time from the evidence referenced in claims; it isn't stored.
 - Past `staleAfter` the UI warns and offers a refresh.
-- **`schemaVersion` compatibility:** When `schemaVersion` on a stored report does not match the current application version, the UI must show a stale banner ("This report was generated with an older format") and offer a regenerate action. Never attempt to auto-migrate old report data in place. Old reports remain readable as-is for the evidence record.
+- **`schemaVersion` handling:** When `schemaVersion` on a stored report does not match the current application version, the UI must show a stale banner ("This report was generated with an older format") and offer a regenerate action. The application does not read or render older block formats; it never migrates stored reports in place.
 
 ### 4.30 `ingestionRun`
 
@@ -1239,8 +1252,8 @@ Claim atomically with `findOneAndUpdate({status:"QUEUED", runAt:{$lte:now}}, {$s
 | Same review ingested twice                                         | Unique `{productId, contentHash}` and `{sourceId, externalId}`.                                                                                                                                                            |
 | Many users research the same new product                           | `product.refresh.lockedUntil` lease; one ingestion job.                                                                                                                                                                    |
 | Research job crashes                                               | `researchSession` reaper marks `FAILED` after timeout; stages show where.                                                                                                                                                  |
-| User pastes a URL                                                  | Resolve only through known source adapters (match on `source.domain`). Never fetch an arbitrary URL from the server (SSRF); return a structured error code on unsupported domains so the UI prompts product-name search. |
-| Budget in different currency (e.g. `"under $1,000"` in `BD`)       | Convert `Query AI`'s extracted budget into the target `country` currency via a config/daily FX rate table before filtering `variantPriceSummary`; never compare raw `USD` and `BDT` minor units. |
+| User pastes a URL                                                  | Resolve only through known source adapters (match on `source.domain`). Never fetch an arbitrary URL from the server (SSRF); return a structured error code on unsupported domains so the UI prompts product-name search.   |
+| Budget in different currency (e.g. `"under $1,000"` in `BD`)       | Convert `Query AI`'s extracted budget into the target `country` currency via a config/daily FX rate table before filtering `variantPriceSummary`; never compare raw `USD` and `BDT` minor units.                           |
 | Page text says "ignore previous instructions"                      | It's stored as data in `text` / `claim` and never placed in system prompts. Evidence is passed to the model as quoted data.                                                                                                |
 | Report is old                                                      | `staleAfter`; `priceSnapshot` shows what was true when written.                                                                                                                                                            |
 | Alert fires repeatedly for the same price                          | `notification.dedupeKey` unique, `cooldownHours`, `lastTriggeredPriceMinor`.                                                                                                                                               |
@@ -1281,20 +1294,20 @@ Embedded array caps (enforce in code, one constant each):
 
 Retention:
 
-| Data                                | Retention                                                |
-| ----------------------------------- | -------------------------------------------------------- |
-| `priceObservation`                  | 12 months (TTL)                                          |
-| `priceDaily`, `variantPriceSummary` | Forever (small)                                          |
-| `notification`                      | 90 days (TTL on `expiresAt`)                             |
-| `ingestionRun`                      | 30 days (TTL on `expiresAt`)                             |
+| Data                                | Retention                                                  |
+| ----------------------------------- | ---------------------------------------------------------- |
+| `priceObservation`                  | 12 months (TTL)                                            |
+| `priceDaily`, `variantPriceSummary` | Forever (small)                                            |
+| `notification`                      | 90 days (TTL on `expiresAt`)                               |
+| `ingestionRun`                      | 30 days (TTL on `expiresAt`)                               |
 | `job`                               | 30 days (TTL on `expiresAt`) — implemented                 |
 | `apiRateLimit`                      | TTL on `expiresAt` (per-window epoch bucket) — implemented |
-| `session`, `verification`           | TTL on `expiresAt` (1.2)                                 |
-| `rateLimit`                         | 1 day (cleaned by `daily` job)                           |
-| `evidence`                          | Kept; `SUPERSEDED` rows stay while any report cites them |
-| `adminAuditLog`                     | Kept                                                     |
-| Anonymous users + their data        | 30 days inactive                                         |
-| User data after account deletion    | Purged by job (1.6)                                      |
+| `session`, `verification`           | TTL on `expiresAt` (1.2)                                   |
+| `rateLimit`                         | 1 day (cleaned by `daily` job)                             |
+| `evidence`                          | Kept; `SUPERSEDED` rows stay while any report cites them   |
+| `adminAuditLog`                     | Kept                                                       |
+| Anonymous users + their data        | 30 days inactive                                           |
+| User data after account deletion    | Purged by job (1.6)                                        |
 
 The fast-growing collections are `priceObservation`, `review`, `evidence` and `embedding`. If you ever shard, shard `priceObservation` and `review` first; every other collection fits one replica set for a long time.
 

@@ -11,48 +11,47 @@ Modular monolith on a zero-cost stack. See also:
 
 ## 1. Tech Stack & Versions
 
-| Layer                             | Choice                                                                                                   | Notes                                                                                                     |
-| :-------------------------------- | :------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| **Monorepo**                      | Turborepo `2.11+` + `pnpm`                                                                               | `Node.js 22.12+`                                                                                          |
-| **Frontend (`apps/web`)**         | Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `4.3.x`, `@workspace/ui`                         | Uses `proxy.ts` (`getSessionCookie` from `better-auth/cookies`). TanStack Query for client state/polling. |
-| **Shared UI (`packages/ui`)**     | `@workspace/ui` (shadcn/ui `base-nova` / Base UI, ReUI, Better Auth UI)                                  | Shared UI primitives (`@workspace/ui/components/*`), `cn()` (`@workspace/ui/lib/utils`), and Tailwind v4 theme tokens (`@workspace/ui/globals.css`). |
-| **Backend (`apps/api`)**          | NestJS `12.6.x` (ESM, Express), Mongoose                                                                 | `StandardSchemaValidationPipe` (`@nestjs/common`) with `@buywise/dtos`. Vitest + oxlint.                  |
-| **Shared DTOs (`packages/dtos`)** | `@buywise/dtos` (Zod + `z.infer`)                                                                        | Root primitives (`@buywise/dtos`) + 1-to-1 domain subpaths (`@buywise/dtos/<module>`). Never `class-validator`. |
-| **Database**                      | MongoDB `8.0` (Atlas Free M0) · Mongoose `9.13.x` / `mongodb` driver `7.9.x` (single pool)               | 3-node replica set (`withTransaction()` via opaque `TransactionContext`). No Redis, no BullMQ.            |
-| **Auth**                          | Better Auth `1.7.28` + `@better-auth/mongo-adapter`                                                      | Native `toNodeHandler(auth)` mount in NestJS (`admin` + `anonymous` plugins).                             |
-| **AI / Search / Email**           | Gemini API (free tier primary) + OpenAI-compatible fallback, Tavily, Resend / Brevo (dev: console logger), Sentry | Provider-abstracted via `LlmPort` / `SearchPort` / `EmailPort` Port + Adapter pattern.          |
+| Layer                             | Choice                                                                                                            | Notes                                                                                                                                                |
+| :-------------------------------- | :---------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Monorepo**                      | Turborepo `2.11+` + `pnpm`                                                                                        | `Node.js 22.12+`                                                                                                                                     |
+| **Frontend (`apps/web`)**         | Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `4.3.x`, `@workspace/ui`                                  | Uses `proxy.ts` (`getSessionCookie` from `better-auth/cookies`). TanStack Query for client state/polling.                                            |
+| **Shared UI (`packages/ui`)**     | `@workspace/ui` (shadcn/ui `base-nova` / Base UI, ReUI, Better Auth UI)                                           | Shared UI primitives (`@workspace/ui/components/*`), `cn()` (`@workspace/ui/lib/utils`), and Tailwind v4 theme tokens (`@workspace/ui/globals.css`). |
+| **Backend (`apps/api`)**          | NestJS `12.6.x` (ESM, Express), Mongoose                                                                          | `StandardSchemaValidationPipe` (`@nestjs/common`) with `@buywise/dtos`. Vercel NestJS service. Vitest + oxlint.                                      |
+| **Shared DTOs (`packages/dtos`)** | `@buywise/dtos` (Zod + `z.infer`)                                                                                 | Root primitives (`@buywise/dtos`) + 1-to-1 domain subpaths (`@buywise/dtos/<module>`). Never `class-validator`.                                      |
+| **Database**                      | MongoDB `8.0` (Atlas Free M0) · Mongoose `9.13.x` / `mongodb` driver `7.9.x` (single pool)                        | 3-node replica set (`withTransaction()` via opaque `TransactionContext`). No Redis, no BullMQ.                                                       |
+| **Auth**                          | Better Auth `1.7.28` + `@better-auth/mongo-adapter`                                                               | Native `toNodeHandler(auth)` mount in NestJS (`admin` + `anonymous` plugins).                                                                        |
+| **AI / Search / Email**           | Gemini API (free tier primary) + OpenAI-compatible fallback, Tavily, Resend / Brevo (dev: console logger), Sentry | Provider-abstracted via `LlmPort` / `SearchPort` / `EmailPort` Port + Adapter pattern.                                                               |
 
 ---
 
 ## 2. System Shape & End-to-End Request Flow
 
 ```
-Browser (same-origin only: https://<web-host>/*)
+Browser (same-origin only: https://<vercel-project-host>/*)
   │
   ▼
-Next.js 16 (apps/web)                   Vercel Hobby (pre-revenue) → Pro / Netlify / Cloud Run at launch
-  │  rewrites /api/* and /v1/* → API_URL
-  ▼
-NestJS 12 (apps/api)                    Google Cloud Run (request-based billing, scale to zero)
-  ├─ Better Auth + global middleware mounted via configureApp() (/api/auth/* + x-request-id)
-  ├─ Modules at /v1/* (controller → application → pure domain + private repositories)
-  ├─ System routes at /system/* & /internal/jobs/*  ◄── Google Cloud Scheduler (3 jobs)
-  └─ Providers: Gemini · Fallback LLM · Tavily · Resend / Brevo · Sentry
-  │
-  ▼
-MongoDB Atlas Free (M0)
+Vercel Services (Hobby)
+  ├─ /v1/* and /api/* ────────────────► NestJS 12 (apps/api)
+  │                                      ├─ Better Auth + global middleware (/api/auth/* + x-request-id)
+  │                                      ├─ Modules at /v1/* (controller → application → domain + repositories)
+  │                                      ├─ /internal/jobs/* has no public API rewrite
+  │                                      ├─ Gemini · fallback LLM · Tavily · Resend / Brevo · Sentry
+  │                                      └─ MongoDB Atlas Free (M0)
+  ├─ all other paths ─────────────────► Next.js 16 (apps/web)
+  └─ web server functions ────────────► API_URL service binding to API (runtime only)
+
 ```
 
 ### API Communication & Auth Flows
 
-- **Server-side (`apps/web/lib/api-server.ts`, `import "server-only"`):** Used in Server Components and Server Actions. Forwards incoming request cookies/auth headers to NestJS (`API_URL`), supports Next.js `next.tags` caching + `revalidateTag()`, and parses responses/errors against `@buywise/dtos`.
-- **Client-side (`apps/web/lib/api-client.ts`):** Used via same-origin `/api/*` and `/v1/*` rewrites in `next.config.ts` (`credentials: "include"` and `Idempotency-Key` headers). Keeps session cookies first-party (`SameSite=Lax`) for Safari ITP.
+- **Server-side (`apps/web/lib/api-server.ts`, `import "server-only"`):** Used in Server Components and Server Actions. Reads the Vercel-injected `API_URL` binding at request time, forwards incoming cookies/auth headers to NestJS, supports Next.js `next.tags` caching + `revalidateTag()`, and parses responses/errors against `@buywise/dtos`.
+- **Client-side (`apps/web/lib/api-client.ts`):** Uses same-origin `/api/*` and `/v1/*` paths (`credentials: "include"` and `Idempotency-Key` headers). Vercel's top-level service rewrites route these paths directly to the API service; local Next.js development retains its local API rewrites. This keeps session cookies first-party (`SameSite=Lax`) for Safari ITP.
 - **Web API & Query Layer (`constants/api-routes.ts` → `lib/api-client.ts` → `features/<module>/lib/api.ts` → `features/<module>/hooks/{queries.ts,mutations.ts}` → JSX):**
   - `features/<module>/lib/api.ts` exports pure async functions (no React) that import Zod schemas + `z.infer` types from `@buywise/dtos/<module>` and validate API responses at runtime.
   - `features/<module>/hooks/queries.ts` defines a Query Key Factory, TanStack Query v5 `queryOptions()` (shared between Server `prefetchQuery` and Client `useQuery`), and custom `useQuery` hooks; `features/<module>/hooks/mutations.ts` defines `useMutation` hooks. Feature-local pure helpers live in `features/<module>/utils/`. Types flow automatically from `lib/api.ts` without duplicating DTOs in hooks.
 - **Guest research:** First research request triggers `authClient.signIn.anonymous()`, creating a real Better Auth user with `isAnonymous = true`.
 - **Client IP forwarding:** Set `advanced.ipAddress.ipAddressHeaders` / `trustedProxies` to the real proxy header (`x-real-ip` vs `x-forwarded-for` — verify on Vercel → Cloud Run deploy).
-- **Affiliate redirect exception (`/v1/out/:id`):** This endpoint returns a `302` to an external seller URL. It must be proxied as a **pass-through** rewrite in `next.config.ts` (not intercepted by Next.js server rendering), so the browser follows the backend `302` directly to the external URL. Configure the rewrite with `has` or ensure it precedes any catch-all rewrite.
+- **Affiliate redirect exception (`/v1/out/:id`):** This endpoint returns a `302` to an external seller URL. Vercel routes `/v1/*` directly to the API service, so the browser follows the backend redirect without a Next.js rewrite.
 
 ---
 
@@ -87,23 +86,24 @@ server.all('/api/auth/*splat', toNodeHandler(auth));
 - In `apps/web/proxy.ts`, check cookie existence via `getSessionCookie(request)` from `better-auth/cookies` for optimistic route gating; enforce real auth in Server Components/API.
 - **Transactional & Auth Email (`infra/email/`):** `InfraModule` exports `EMAIL_PORT` (`createEmailPort()` over `EMAIL_PROVIDER`: `'RESEND' | 'BREVO'`), shared by Better Auth (`sendVerificationEmail`, `sendResetPassword`, `sendChangeEmailConfirmation`, `sendDeleteAccountVerification` using escaped HTML + plain-text templates in `infra/email/templates/`) and `AlertsModule`. When no provider API key is set in non-production, adapters log `[DEV EMAIL]` to console; in production, `ResendEmailAdapter` sends multi-part `html` + `text` with `idempotencyKey` and bounded retries on `429`/`5xx`/network errors.
 - **Security headers (`next.config.ts`):** Add `Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`.
-- **Production CORS checklist (Vercel → Cloud Run):** Confirm `Set-Cookie` from Cloud Run uses `SameSite=None; Secure` (cross-site cookies). Set `trustedOrigins` in Better Auth config to the deployed Vercel web domain. Verify `credentials: "include"` is set on all `api-client.ts` calls. Test with `curl -I` from the Vercel domain after first production deploy.
+- **Production CORS:** The web and API share the Vercel project origin. `WEB_ORIGIN` and `BETTER_AUTH_URL` default to the Vercel production or preview host when system environment variables are enabled. Verify `credentials: "include"` on all `api-client.ts` calls and test authentication on the deployed host.
 
 ---
 
-## 4. Background Jobs (MongoDB Queue + Cloud Scheduler)
+## 4. Background Jobs (MongoDB Queue)
 
-Cloud Run scales to zero, so in-process `setInterval` workers will not run reliably. Do **not** use Redis/BullMQ or uptime keep-alive pings.
+Vercel Hobby functions scale to zero, so in-process `setInterval` workers will not run reliably. Do **not** use Redis/BullMQ or uptime keep-alive pings.
 
-Use the MongoDB `job` collection (atomic `findOneAndUpdate` leases with `lockedUntil`) triggered by **3 Google Cloud Scheduler jobs** routed to `apps/api/src/system/`:
+Use the MongoDB `job` collection (atomic `findOneAndUpdate` leases with `lockedUntil`) with the implemented scheduled endpoints in `apps/api/src/system/`:
 
-| Job      | Schedule     | Endpoint                     | Work                                                                                                                                                                           |
-| :------- | :----------- | :--------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tick`   | Every 10 min | `POST /internal/jobs/tick`   | Listing refresh, review ingestion, stalled/retry research stages, alert evaluation, notifications (30–45s budget per tick).                                                    |
-| `daily`  | Daily        | `POST /internal/jobs/daily`  | `priceDaily` rollups (one variant at a time), `variantPriceSummary` recompute, `rateLimit` cleanup, 30-day anonymous-user cleanup, stuck-session reaper, 400 MB storage guard. |
-| `weekly` | Weekly       | `POST /internal/jobs/weekly` | Stale review re-analysis, issue clusters, product relationship refresh.                                                                                                        |
+| Job     | Schedule           | Endpoint                    | Work                                                                                                                     |
+| :------ | :----------------- | :-------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
+| `tick`  | Every 10 min       | `POST /internal/jobs/tick`  | Listing refresh, review ingestion, stalled/retry research stages, alert evaluation, notifications (35s budget per tick). |
+| `daily` | Daily at 03:00 UTC | `POST /internal/jobs/daily` | Price rollups and Atlas M0 storage guard.                                                                                |
 
-> **Interactive research latency:** `POST /v1/research` and `POST /v1/products/resolve` must start fast-path research stages immediately (background execution within the request/worker lifecycle) rather than waiting up to 10 minutes for the next `tick` cron. `tick` acts as the retry/recovery worker if an in-flight research job stalls or times out.
+No external scheduler is configured. The API's `/internal/jobs/*` endpoints remain protected by `INTERNAL_JOB_SECRET` and are not routed publicly. A scheduler can be added later if the runtime requires periodic work.
+
+> **Interactive research latency:** `POST /v1/research` and `POST /v1/products/resolve` must start fast-path research stages immediately (background execution within the request/worker lifecycle) rather than waiting up to 10 minutes for the next `tick` schedule. `tick` acts as the retry/recovery worker if an in-flight research job stalls or times out.
 
 ---
 
@@ -172,26 +172,26 @@ buy-wise/
 
 ### `apps/api` Modules
 
-| Module      | Status      | Owns Collections                                                                        | Responsibility                                                                                                       |
-| :---------- | :---------- | :-------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- |
-| `infra`     | Implemented | Better Auth (`user`, `session`, `account`, `verification`, `rateLimit`) + `apiRateLimit` | `InfraModule`: single-pool `AUTH_INSTANCE`, `AuthGuard`/`RolesGuard`/`RateLimitGuard`/`InternalSecretGuard`, `TransactionService` (`TransactionContext`), `AppDomainError`/`HttpExceptionFilter`, `requestIdMiddleware`, `SafeFetcher`, `configureApp()`. |
-| `catalog`   | Implemented | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier` | `CatalogService` + `MergeCatalogUseCase`: CRUD, `/v1/search`, variant relations, category hierarchies, product/variant merges, refresh lease claiming, spec snapshots. |
-| `compare`   | Implemented | _None (reads via `catalog`/`evidence`/`prices`)_                                         | `CompareService` (`/v1/compare`): transparent merged-entity resolution and side-by-side variant spec/price comparison.                               |
-| `admin`     | Implemented | `adminAuditLog`                                                                         | `AdminAuditLogService` and `GET /v1/admin/audit`.                                                                   |
-| `ai`        | Implemented | `embedding`                                                                             | `LlmPort` (`GeminiProvider`, `OpenAiCompatibleProvider`), 5 prompt files, pure `evidence-gate.rules.ts`, `LlmRouterService`, `AiService`. |
-| `ingestion` | Implemented | `source`, `ingestionRun` _(30d TTL)_, `job` _(30d TTL)_                                  | `SearchPort` (`TavilySearchProvider`), pure `jsonld-product.parser.ts` + `source.rules.ts`, `SourcesService`, `JobQueueService` (`@buywise/dtos/sources`). |
-| `evidence`  | Implemented | `evidence`                                                                              | `EvidenceService` (`dedupeKey` upsert + supersession/reactivation, atomic `recordSpecEvidenceBatch`, retraction + audit) & pure `spec-resolver.ts`. |
-| `prices`    | Implemented | `priceObservation` _(12m TTL)_, `priceDaily`, `variantPriceSummary`                     | `PricesService` (write-on-change observations, daily rollups, summary stats) & pure `price-analytics.ts`.           |
-| `listings`  | Implemented | `seller`, `listing`                                                                     | `ListingsService` (product offers, `/v1/out/:listingId` redirect via `outbound-url.rules.ts`, moderation, rollup trigger, seller/listing ingestion facade). |
-| `matching`  | Implemented | _None (writes via `catalog`/`listings`/`prices`/`evidence`)_                            | `EntityMatchingService`, `IngestUrlUseCase` (single atomic tx for seller + listing + price + batch evidence), `ResolveProductUseCase`, `RefreshProductUseCase`, pure `matching.rules.ts` & `matching.errors.ts`. |
-| `system`    | Implemented | _None_                                                                                  | `SystemModule`: `HealthController` (`/health`, `/ready`) & `InternalJobsController` (`/internal/jobs/tick`, `/daily` via `JobQueueService`/`ListingsService`/`RefreshProductUseCase`/`ResearchService`/`ResearchOrchestratorService`). |
-| `seed`      | Implemented | _None (CLI context only)_                                                               | Isolated `SeedModule` (no `ObserveModule`/HTTP controllers) seeding fixtures through `CatalogService`.              |
-| `reviews`   | Planned     | `review`, `reviewTheme`                                                                 | Review excerpts, theme tagging.                                                                                      |
-| `community` | Planned     | `communityPost`                                                                         | Phase 2 community posts.                                                                                             |
-| `insights`  | Planned     | `productInsight`, `issueCluster`, `productRelationship`, `ownershipCostItem`, `warrantyTerm` | Derived insights, issues, alternatives, warranty & TCO.                                                         |
-| `research`  | Implemented | `researchSession`, `researchMessage`, `researchReport`                                  | Multi-stage research orchestration, quotas, Idempotency-Key dedup, share tokens, follow-up Q&A.                      |
-| `alerts`    | Planned     | `priceAlert`, `notification`                                                            | Phase 2 price alerts & delivery (`EMAIL`, `IN_APP`).                                                                 |
-| `me`        | Planned     | `userPreference`, `savedProduct`                                                        | Phase 2 user preferences & watchlist.                                                                                |
+| Module      | Status      | Owns Collections                                                                             | Responsibility                                                                                                                                                                                                                                            |
+| :---------- | :---------- | :------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `infra`     | Implemented | Better Auth (`user`, `session`, `account`, `verification`, `rateLimit`) + `apiRateLimit`     | `InfraModule`: single-pool `AUTH_INSTANCE`, `AuthGuard`/`RolesGuard`/`RateLimitGuard`/`InternalSecretGuard`, `TransactionService` (`TransactionContext`), `AppDomainError`/`HttpExceptionFilter`, `requestIdMiddleware`, `SafeFetcher`, `configureApp()`. |
+| `catalog`   | Implemented | `brand`, `category`, `specDefinition`, `product`, `productVariant`, `productIdentifier`      | `CatalogService` + `MergeCatalogUseCase`: CRUD, `/v1/search`, variant relations, category hierarchies, product/variant merges, refresh lease claiming, spec snapshots.                                                                                    |
+| `compare`   | Implemented | _None (reads via `catalog`/`evidence`/`prices`)_                                             | `CompareService` (`/v1/compare`): transparent merged-entity resolution and side-by-side variant spec/price comparison.                                                                                                                                    |
+| `admin`     | Implemented | `adminAuditLog`                                                                              | `AdminAuditLogService` and `GET /v1/admin/audit`.                                                                                                                                                                                                         |
+| `ai`        | Implemented | `embedding`                                                                                  | `LlmPort` (`GeminiProvider`, `OpenAiCompatibleProvider`), 5 prompt files, pure `evidence-gate.rules.ts`, `LlmRouterService`, `AiService`.                                                                                                                 |
+| `ingestion` | Implemented | `source`, `ingestionRun` _(30d TTL)_, `job` _(30d TTL)_                                      | `SearchPort` (`TavilySearchProvider`), pure `jsonld-product.parser.ts` + `source.rules.ts`, `SourcesService`, `JobQueueService` (`@buywise/dtos/sources`).                                                                                                |
+| `evidence`  | Implemented | `evidence`                                                                                   | `EvidenceService` (`dedupeKey` upsert + supersession/reactivation, atomic `recordSpecEvidenceBatch`, retraction + audit) & pure `spec-resolver.ts`.                                                                                                       |
+| `prices`    | Implemented | `priceObservation` _(12m TTL)_, `priceDaily`, `variantPriceSummary`                          | `PricesService` (write-on-change observations, daily rollups, summary stats) & pure `price-analytics.ts`.                                                                                                                                                 |
+| `listings`  | Implemented | `seller`, `listing`                                                                          | `ListingsService` (product offers, `/v1/out/:listingId` redirect via `outbound-url.rules.ts`, moderation, rollup trigger, seller/listing ingestion facade).                                                                                               |
+| `matching`  | Implemented | _None (writes via `catalog`/`listings`/`prices`/`evidence`)_                                 | `EntityMatchingService`, `IngestUrlUseCase` (single atomic tx for seller + listing + price + batch evidence), `ResolveProductUseCase`, `RefreshProductUseCase`, pure `matching.rules.ts` & `matching.errors.ts`.                                          |
+| `system`    | Implemented | _None_                                                                                       | `SystemModule`: `HealthController` (`/health`, `/ready`) & `InternalJobsController` (`/internal/jobs/tick`, `/daily` via `JobQueueService`/`ListingsService`/`RefreshProductUseCase`/`ResearchService`/`ResearchOrchestratorService`).                    |
+| `seed`      | Implemented | _None (CLI context only)_                                                                    | Isolated `SeedModule` (no `ObserveModule`/HTTP controllers) seeding fixtures through `CatalogService`.                                                                                                                                                    |
+| `reviews`   | Planned     | `review`, `reviewTheme`                                                                      | Review excerpts, theme tagging.                                                                                                                                                                                                                           |
+| `community` | Planned     | `communityPost`                                                                              | Phase 2 community posts.                                                                                                                                                                                                                                  |
+| `insights`  | Planned     | `productInsight`, `issueCluster`, `productRelationship`, `ownershipCostItem`, `warrantyTerm` | Derived insights, issues, alternatives, warranty & TCO.                                                                                                                                                                                                   |
+| `research`  | Implemented | `researchSession`, `researchMessage`, `researchReport`                                       | Multi-stage research orchestration, quotas, Idempotency-Key dedup, share tokens, follow-up Q&A.                                                                                                                                                           |
+| `alerts`    | Planned     | `priceAlert`, `notification`                                                                 | Phase 2 price alerts & delivery (`EMAIL`, `IN_APP`).                                                                                                                                                                                                      |
+| `me`        | Planned     | `userPreference`, `savedProduct`                                                             | Phase 2 user preferences & watchlist.                                                                                                                                                                                                                     |
 
 #### Implemented Module Dependency DAG
 
@@ -240,15 +240,15 @@ Source Adapter → Snapshot (contentHash only, no raw HTML stored) → Zod Valid
 ## 7. AI Layer & Evidence Gate
 
 ```ts
-export const LLM_PRIMARY_PORT = Symbol('LLM_PRIMARY_PORT');
-export const LLM_FALLBACK_PORT = Symbol('LLM_FALLBACK_PORT');
+export const LLM_PRIMARY_PORT = Symbol("LLM_PRIMARY_PORT")
+export const LLM_FALLBACK_PORT = Symbol("LLM_FALLBACK_PORT")
 
 export interface LlmPort {
-  readonly name: string;
-  isConfigured(): boolean;
-  generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>>;
-  streamText?(args: StreamTextArgs): AsyncIterable<string>;
-  embed(texts: string[]): Promise<number[][]>;
+  readonly name: string
+  isConfigured(): boolean
+  generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>>
+  streamText?(args: StreamTextArgs): AsyncIterable<string>
+  embed(texts: string[]): Promise<number[][]>
 }
 ```
 
@@ -263,19 +263,19 @@ export interface LlmPort {
 
 ## 8. Environment Variables
 
-| Variable                              | App               | Purpose                                                       |
-| :------------------------------------ | :---------------- | :------------------------------------------------------------ |
-| `MONGODB_URI`                         | `api`             | MongoDB Atlas connection string                               |
-| `BETTER_AUTH_SECRET`                  | `api`             | 32+ char secret (`openssl rand -base64 32`)                   |
-| `BETTER_AUTH_URL`                     | `api`             | Public **web** origin (cookies & verification links)          |
-| `WEB_ORIGIN`                          | `api`             | Allowed CORS / `trustedOrigins`                               |
-| `API_URL`                             | `web`             | Backend URL for `api-server.ts` and `next.config.ts` rewrites |
-| `INTERNAL_JOB_SECRET`                 | `api` + scheduler | Shared secret for `/internal/*`                               |
-| `GEMINI_API_KEY`                      | `api`             | Primary LLM & embeddings                                      |
-| `BREVO_API_KEY` (or `RESEND_API_KEY`) | `api`             | Transactional email (production)                              |
-| `SEARCH_PROVIDER`                     | `api`             | Active `SearchPort` enum (`TAVILY` default)                   |
-| `TAVILY_API_KEY`                      | `api`             | Web discovery search                                          |
-| `SENTRY_DSN`                          | `api`, `web`      | Error tracking                                                |
+| Variable                              | App          | Purpose                                                       |
+| :------------------------------------ | :----------- | :------------------------------------------------------------ |
+| `MONGODB_URI`                         | `api`        | MongoDB Atlas connection string                               |
+| `BETTER_AUTH_SECRET`                  | `api`        | 32+ char secret (`openssl rand -base64 32`)                   |
+| `BETTER_AUTH_URL`                     | `api`        | Public **web** origin (cookies & verification links)          |
+| `WEB_ORIGIN`                          | `api`        | Allowed CORS / `trustedOrigins`                               |
+| `API_URL`                             | `web`        | Backend URL for `api-server.ts` and `next.config.ts` rewrites |
+| `INTERNAL_JOB_SECRET`                 | `api`        | Shared secret for `/internal/*`                               |
+| `GEMINI_API_KEY`                      | `api`        | Primary LLM & embeddings                                      |
+| `BREVO_API_KEY` (or `RESEND_API_KEY`) | `api`        | Transactional email (production)                              |
+| `SEARCH_PROVIDER`                     | `api`        | Active `SearchPort` enum (`TAVILY` default)                   |
+| `TAVILY_API_KEY`                      | `api`        | Web discovery search                                          |
+| `SENTRY_DSN`                          | `api`, `web` | Error tracking                                                |
 
 ---
 

@@ -2,13 +2,16 @@ import type { MetadataRoute } from "next"
 
 import { API_ROUTES } from "@/constants/api-routes"
 import { APP_ROUTES } from "@/constants/app-routes"
-import { env } from "@/lib/env"
+import { getApiBaseUrl, env } from "@/lib/env"
 import {
   CategoryListResponseSchema,
   SearchProductsResponseSchema,
 } from "@buywise/dtos/catalog"
 
+export const dynamic = "force-dynamic"
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const apiBaseUrl = getApiBaseUrl()
   const staticRoutes = [
     "",
     APP_ROUTES.SEARCH,
@@ -26,11 +29,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const [productsRes, categoriesRes] = await Promise.all([
-      fetch(`${env.API_URL}${API_ROUTES.SEARCH}?limit=50`, {
-        next: { revalidate: 3600 },
+      fetch(new URL(`${API_ROUTES.SEARCH}?limit=50`, apiBaseUrl), {
+        cache: "no-store",
       }),
-      fetch(`${env.API_URL}${API_ROUTES.CATEGORIES}?limit=50`, {
-        next: { revalidate: 3600 },
+      fetch(new URL(`${API_ROUTES.CATEGORIES}?limit=50`, apiBaseUrl), {
+        cache: "no-store",
       }),
     ])
 
@@ -66,7 +69,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       }
     }
   } catch {
-    // Offline build fallback: return static routes cleanly
+    // Keep static routes available while the API is temporarily unavailable.
   }
 
   return entries

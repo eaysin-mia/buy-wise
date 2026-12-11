@@ -76,7 +76,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
   - [x] Enforce `support: UNVERIFIED` on unsourced assertions.
   - [x] Code-level injection of numbers (prices, specs, counts) — never from LLM prose.
 - [x] Implement `research` module with multi-stage session tracking and conversational follow-up.
-- [x] Implement `Idempotency-Key` dedup for `POST /v1/research` *(Phase 5 repeats for `POST /v1/me/alerts` & `POST /v1/me/saved`)*:
+- [x] Implement `Idempotency-Key` dedup for `POST /v1/research` _(Phase 5 repeats for `POST /v1/me/alerts` & `POST /v1/me/saved`)_:
   - [x] Store `idempotencyKey` on `researchSession` (compound `(userId, idempotencyKey)` unique partial index + 24h replay window; repeat pattern for `alerts`/`saved` in Phase 5).
   - [x] On duplicate key error (11000), return the original response.
 - [x] Implement `Idempotency-Key` dedup for `POST /v1/me/alerts` and `POST /v1/me/saved` (Phase 5).
@@ -136,9 +136,9 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 - [x] **DTOs & Schemas (`packages/dtos` + `apps/api`):**
   - [x] Add `QUICK` to `ResearchModeSchema`, `NoticeCodeSchema`, `FeedbackActionSchema`, and `ResearchFeedbackSchema`.
   - [x] Add `capturedAtKnown?: boolean` to `ListingCurrentPriceSchema` and Mongoose `listing` schema/mapper.
-  - [x] Add `feedback` array to `researchSession` and `blocks` + `notices` (`schemaVersion: 2`) to `ResearchReportSchema` / Mongoose `researchReport` schema (preserving `schemaVersion: 1` `sections` compatibility).
+  - [x] Add `feedback` array to `researchSession` and `blocks` + `notices` (`schemaVersion: 2`) to `ResearchReportSchema` / Mongoose `researchReport` schema.
 - [x] **AI Pipeline, Evidence Gate & Endpoints (`apps/api`):**
-  - [x] Upgrade `injectVerifiedNumbers` in `evidence-gate.rules.ts` to support typed value tokens (`{{money:...}}`, `{{count:...}}`, `{{spec:...}}`) alongside legacy `{{key}}` tokens.
+  - [x] Upgrade `injectVerifiedNumbers` in `evidence-gate.rules.ts` to support typed value tokens (`{{money:...}}`, `{{count:...}}`, `{{spec:...}}`) from verified database values.
   - [x] Emit deterministic `NoticeCode`s (`PRICES_UNDATED`, `NO_LOCAL_LISTINGS`, `HARD_CONSTRAINT_UNVERIFIED`, etc.) in `ResearchOrchestratorService`.
   - [x] Add language-matching instructions (`English`, `Bangla`, `Banglish`) to `query-parser` and `research-synthesizer` prompts.
   - [x] Support `QUICK` mode synchronous `200` fast-path on `POST /v1/research` when fresh cached data satisfies the query.

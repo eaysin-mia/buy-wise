@@ -1,6 +1,9 @@
 import type { NextConfig } from "next"
 
-const API_URL = process.env.API_URL || "http://localhost:3001"
+const localApiUrl =
+  process.env.VERCEL === "1"
+    ? undefined
+    : process.env.API_URL || "http://localhost:3001"
 
 const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
@@ -36,18 +39,22 @@ const nextConfig: NextConfig = {
     ],
   },
   async rewrites() {
+    if (!localApiUrl) {
+      return []
+    }
+
     return [
       {
         source: "/v1/out/:path*",
-        destination: `${API_URL}/v1/out/:path*`,
+        destination: `${localApiUrl}/v1/out/:path*`,
       },
       {
         source: "/v1/:path*",
-        destination: `${API_URL}/v1/:path*`,
+        destination: `${localApiUrl}/v1/:path*`,
       },
       {
         source: "/api/:path*",
-        destination: `${API_URL}/api/:path*`,
+        destination: `${localApiUrl}/api/:path*`,
       },
     ]
   },

@@ -14,6 +14,10 @@ function makeConfig(
   const parsed = validateEnv({
     NODE_ENV: 'test',
     BETTER_AUTH_SECRET: 'test-secret-at-least-32-characters-long',
+    BETTER_AUTH_URL: 'https://buywise.example.com',
+    WEB_ORIGIN: 'https://buywise.example.com',
+    INTERNAL_JOB_SECRET: 'test-internal-secret-at-least-32-characters-long',
+    MONGODB_URI: 'mongodb+srv://user:pass@cluster.example.mongodb.net/buywise',
     EMAIL_PROVIDER: 'RESEND',
     EMAIL_FROM: 'BuyWise <noreply@mail.buywise.test>',
     ...overrides,

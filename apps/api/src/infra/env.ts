@@ -2,6 +2,29 @@ import type { ConfigService } from '@nestjs/config';
 import { SearchProviderSchema } from '@buywise/dtos';
 import { z } from 'zod';
 
+function isLocalMongoUri(uri: string): boolean {
+  try {
+    const hostname = new URL(uri).hostname.toLowerCase();
+    return (
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '[::1]' ||
+      hostname === '::1'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isLocalHttpOrigin(origin: string): boolean {
+  try {
+    const hostname = new URL(origin).hostname.toLowerCase();
+    return hostname === 'localhost' || hostname === '127.0.0.1';
+  } catch {
+    return true;
+  }
+}
+
 export const apiEnvSchema = z
   .object({
     NODE_ENV: z
@@ -52,6 +75,36 @@ export const apiEnvSchema = z
           'BETTER_AUTH_SECRET must be at least 32 characters in production',
       });
     }
+    if (
+      data.NODE_ENV === 'production' &&
+      (!data.INTERNAL_JOB_SECRET || data.INTERNAL_JOB_SECRET.length < 32)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['INTERNAL_JOB_SECRET'],
+        message:
+          'INTERNAL_JOB_SECRET must be at least 32 characters in production',
+      });
+    }
+    if (data.NODE_ENV === 'production' && isLocalMongoUri(data.MONGODB_URI)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MONGODB_URI'],
+        message: 'MONGODB_URI must point to a remote database in production',
+      });
+    }
+    if (
+      data.NODE_ENV === 'production' &&
+      (isLocalHttpOrigin(data.BETTER_AUTH_URL) ||
+        isLocalHttpOrigin(data.WEB_ORIGIN))
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['BETTER_AUTH_URL', 'WEB_ORIGIN'],
+        message:
+          'BETTER_AUTH_URL and WEB_ORIGIN must use public HTTPS origins in production',
+      });
+    }
   })
   .transform((data) => ({
     ...data,
@@ -62,7 +115,32 @@ export const apiEnvSchema = z
 export type ApiEnv = z.infer<typeof apiEnvSchema>;
 
 export function validateEnv(config: Record<string, unknown>): ApiEnv {
-  return apiEnvSchema.parse(config);
+  const deploymentHost =
+    config.VERCEL_ENV === 'preview'
+      ? config.VERCEL_URL
+      : (config.VERCEL_PROJECT_PRODUCTION_URL ?? config.VERCEL_URL);
+  const deploymentOrigin =
+    typeof deploymentHost === 'string'
+      ? `https://${deploymentHost}`
+      : undefined;
+  const env = apiEnvSchema.parse({
+    ...config,
+    BETTER_AUTH_URL: config.BETTER_AUTH_URL ?? deploymentOrigin,
+    WEB_ORIGIN: config.WEB_ORIGIN ?? deploymentOrigin,
+  });
+
+  if (
+    env.NODE_ENV === 'production' &&
+    config.VERCEL === '1' &&
+    (env.BETTER_AUTH_URL.includes('localhost') ||
+      env.WEB_ORIGIN.includes('localhost'))
+  ) {
+    throw new Error(
+      'Configure BETTER_AUTH_URL and WEB_ORIGIN, or enable Vercel system environment variables.',
+    );
+  }
+
+  return env;
 }
 
 export function loadProcessEnv(): ApiEnv {

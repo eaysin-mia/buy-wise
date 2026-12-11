@@ -15,22 +15,22 @@ Validated at startup by `apiEnvSchema` in [`apps/api/src/infra/env.ts`](../apps/
 | Variable      | Type / Default                                                      | Prod Required | Description & Where to Obtain                                                                                                                                                        |
 | :------------ | :------------------------------------------------------------------ | :------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `NODE_ENV`    | `'development' \| 'test' \| 'production'` (default `'development'`) | **Yes**       | Set to `production` in deployed environments. Enables production cookie security, JSON logging, and enforces `BETTER_AUTH_SECRET` length.                                            |
-| `PORT`        | Positive integer (default `3001`)                                   | No            | HTTP listen port. Cloud Run injects `PORT` automatically.                                                                                                                            |
+| `PORT`        | Positive integer (default `3001`)                                   | No            | HTTP listen port. Vercel injects `PORT` for the NestJS function.                                                                                                                     |
 | `MONGODB_URI` | String (default `'mongodb://localhost:27017/buywise'`)              | **Yes**       | **MongoDB Atlas** ([cloud.mongodb.com](https://cloud.mongodb.com)) M0 3-node replica set URI (`mongodb+srv://...`). Replica set is required for Better Auth and `withTransaction()`. |
 
 ### Authentication & CORS (Better Auth)
 
-| Variable             | Type / Default                                | Prod Required | Description & Where to Obtain                                                                                       |
-| :------------------- | :-------------------------------------------- | :------------ | :------------------------------------------------------------------------------------------------------------------ |
-| `BETTER_AUTH_SECRET` | String, **min 32 chars in production**        | **Yes**       | Signs Better Auth sessions/tokens. Generate locally with `openssl rand -base64 32`.                                 |
-| `BETTER_AUTH_URL`    | Valid URL (default `'http://localhost:3000'`) | **Yes**       | Public **web** origin URL (e.g. `https://buywise.example.com`) used for cookies and email verification/reset links. |
-| `WEB_ORIGIN`         | String (default `'http://localhost:3000'`)    | **Yes**       | Allowed CORS origin and Better Auth `trustedOrigins`. Match your public web domain.                                 |
+| Variable             | Type / Default                                | Prod Required | Description & Where to Obtain                                                                                                                               |
+| :------------------- | :-------------------------------------------- | :------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET` | String, **min 32 chars in production**        | **Yes**       | Signs Better Auth sessions/tokens. Generate locally with `openssl rand -base64 32`.                                                                         |
+| `BETTER_AUTH_URL`    | Valid URL (default `'http://localhost:3000'`) | **Yes**       | Public web origin used for cookies and email verification/reset links. On Vercel, defaults to the deployment host; set explicitly if using a custom domain. |
+| `WEB_ORIGIN`         | String (default `'http://localhost:3000'`)    | **Yes**       | Allowed CORS origin and Better Auth `trustedOrigins`. On Vercel, defaults to the deployment host; set explicitly if using a custom domain.                  |
 
 ### Internal Scheduler Jobs
 
-| Variable              | Type / Default  | Prod Required | Description & Where to Obtain                                                                                                                                  |
-| :-------------------- | :-------------- | :------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INTERNAL_JOB_SECRET` | Optional string | **Yes**       | Shared secret required in the `x-internal-secret` header for `POST /internal/jobs/tick` and `POST /internal/jobs/daily`. Generate with `openssl rand -hex 32`. |
+| Variable              | Type / Default                            | Prod Required | Description & Where to Obtain                                                                                          |
+| :-------------------- | :---------------------------------------- | :------------ | :--------------------------------------------------------------------------------------------------------------------- |
+| `INTERNAL_JOB_SECRET` | Optional; min 32 characters in production | **Yes**       | Protects API `POST /internal/jobs/tick` and `POST /internal/jobs/daily`; generate locally with `openssl rand -hex 32`. |
 
 ### AI / LLM Providers
 
@@ -54,16 +54,16 @@ Validated at startup by `apiEnvSchema` in [`apps/api/src/infra/env.ts`](../apps/
 
 ### Transactional Email & Push Notifications
 
-| Variable            | Type / Default                               | Prod Required                      | Description & Where to Obtain                                                                                                                                                                                                 |
-| :------------------ | :------------------------------------------- | :--------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `EMAIL_PROVIDER`    | `'RESEND' \| 'BREVO'` (default `'RESEND'`)   | **Yes**                            | Selects the active `EmailPort` implementation in `InfraModule` for auth and alert emails.                                                                                                                                     |
-| `EMAIL_FROM`        | String (default `'BuyWise <noreply@buywise.local>'`) | **Yes**                    | Sender address (`Name <email@domain>`). For Resend production, use a verified dedicated subdomain (e.g. `BuyWise <noreply@mail.yourdomain.com>`) with **SPF, DKIM, and DMARC** configured. Before domain verification, Resend allows `BuyWise <onboarding@resend.dev>` for testing to your own account email or Resend test addresses. |
-| `RESEND_API_KEY`    | Optional string                              | **Yes** (if `EMAIL_PROVIDER=RESEND`) | **Resend** ([resend.com/api-keys](https://resend.com/api-keys)). Create a restricted `sending_access` API key for production runtime. In non-production, emails log to console when omitted.                                |
-| `BREVO_API_KEY`     | Optional string                              | **Yes** (if `EMAIL_PROVIDER=BREVO`)  | **Brevo** ([app.brevo.com](https://app.brevo.com) → SMTP & API → API Keys). In non-production, emails log to console when omitted.                                                                                            |
-| `PUSH_PROVIDER`     | `'VAPID'` (default `'VAPID'`) | No                        | Web Push adapter selector (Phase 3).                                                                                                                                                             |
-| `VAPID_PUBLIC_KEY`  | Optional string               | No (Phase 3)              | Generate with `npx web-push generate-vapid-keys`.                                                                                                                                                |
-| `VAPID_PRIVATE_KEY` | Optional string               | No (Phase 3)              | Generate with `npx web-push generate-vapid-keys`.                                                                                                                                                |
-| `VAPID_SUBJECT`     | Optional string               | No (Phase 3)              | Contact `mailto:` or `https:` URI (e.g. `mailto:alerts@yourdomain.com`).                                                                                                                         |
+| Variable            | Type / Default                                       | Prod Required                        | Description & Where to Obtain                                                                                                                                                                                                                                                                                                          |
+| :------------------ | :--------------------------------------------------- | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EMAIL_PROVIDER`    | `'RESEND' \| 'BREVO'` (default `'RESEND'`)           | **Yes**                              | Selects the active `EmailPort` implementation in `InfraModule` for auth and alert emails.                                                                                                                                                                                                                                              |
+| `EMAIL_FROM`        | String (default `'BuyWise <noreply@buywise.local>'`) | **Yes**                              | Sender address (`Name <email@domain>`). For Resend production, use a verified dedicated subdomain (e.g. `BuyWise <noreply@mail.yourdomain.com>`) with **SPF, DKIM, and DMARC** configured. Before domain verification, Resend allows `BuyWise <onboarding@resend.dev>` for testing to your own account email or Resend test addresses. |
+| `RESEND_API_KEY`    | Optional string                                      | **Yes** (if `EMAIL_PROVIDER=RESEND`) | **Resend** ([resend.com/api-keys](https://resend.com/api-keys)). Create a restricted `sending_access` API key for production runtime. In non-production, emails log to console when omitted.                                                                                                                                           |
+| `BREVO_API_KEY`     | Optional string                                      | **Yes** (if `EMAIL_PROVIDER=BREVO`)  | **Brevo** ([app.brevo.com](https://app.brevo.com) → SMTP & API → API Keys). In non-production, emails log to console when omitted.                                                                                                                                                                                                     |
+| `PUSH_PROVIDER`     | `'VAPID'` (default `'VAPID'`)                        | No                                   | Web Push adapter selector (Phase 3).                                                                                                                                                                                                                                                                                                   |
+| `VAPID_PUBLIC_KEY`  | Optional string                                      | No (Phase 3)                         | Generate with `npx web-push generate-vapid-keys`.                                                                                                                                                                                                                                                                                      |
+| `VAPID_PRIVATE_KEY` | Optional string                                      | No (Phase 3)                         | Generate with `npx web-push generate-vapid-keys`.                                                                                                                                                                                                                                                                                      |
+| `VAPID_SUBJECT`     | Optional string                                      | No (Phase 3)                         | Contact `mailto:` or `https:` URI (e.g. `mailto:alerts@yourdomain.com`).                                                                                                                                                                                                                                                               |
 
 ### Observability (Optional)
 
@@ -79,31 +79,36 @@ Validated at startup by `apiEnvSchema` in [`apps/api/src/infra/env.ts`](../apps/
 
 Validated by `serverEnvSchema` in [`apps/web/lib/env.ts`](../apps/web/lib/env.ts).
 
-| Variable               | Type / Default                                                      | Prod Required | Description & Where to Obtain                                                                                                                         |
-| :--------------------- | :------------------------------------------------------------------ | :------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NODE_ENV`             | `'development' \| 'test' \| 'production'` (default `'development'`) | **Yes**       | Set automatically by Vercel / Node hosting in production.                                                                                             |
-| `API_URL`              | Valid URL (default `'http://localhost:3001'`)                       | **Yes**       | Deployed `apps/api` base URL (e.g. `https://api-xyz.run.app`). Used by `api-server.ts` and `next.config.ts` same-origin rewrites (`/api/*`, `/v1/*`). |
-| `NEXT_PUBLIC_SITE_URL` | Valid URL (default `'http://localhost:3000'`)                       | **Yes**       | Public web origin URL (e.g. `https://buywise.example.com`). Used for canonical URLs, share links, and `sitemap.xml`.                                  |
-| `SENTRY_DSN`           | Optional string                                                     | Optional      | Sentry DSN for Next.js error tracking.                                                                                                                |
+| Variable               | Type / Default                                                      | Prod Required | Description & Where to Obtain                                                                                                                                                                        |
+| :--------------------- | :------------------------------------------------------------------ | :------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NODE_ENV`             | `'development' \| 'test' \| 'production'` (default `'development'`) | **Yes**       | Set automatically by Vercel / Node hosting in production.                                                                                                                                            |
+| `API_URL`              | Vercel service binding; local default `http://localhost:3001`       | **Yes**       | Vercel injects the API service base URL into web server functions through the `web → api` binding. Do not create this variable manually in Vercel. Local development uses the value in `.env.local`. |
+| `NEXT_PUBLIC_SITE_URL` | Valid URL; Vercel host fallback                                     | **Yes**       | Public site origin used for canonical URLs, share links, and `sitemap.xml`. Vercel system environment variables supply the deployment host if this is unset; set explicitly for a custom domain.     |
+| `SENTRY_DSN`           | Optional string                                                     | Optional      | Sentry DSN for Next.js error tracking.                                                                                                                                                               |
 
 ---
 
-## 3. Production Deployment & Scheduler Checklist
+## 3. Vercel Services Deployment & Scheduler Checklist
 
-1. **Pre-deploy verification:**
+1. **Configure the Vercel project:**
+   - Use the repository root (`./`) as the project root so Vercel reads `vercel.json`.
+   - `vercel.json` defines the `api` NestJS and `web` Next.js services. Public routing sends `/v1/*` and `/api/*` to the API, then sends other paths to the web service. `/internal/*` is not routed to the API.
+   - The web service calls the API using the `API_URL` service binding at runtime. Do not set `API_URL` as a Vercel environment variable or use it from build-time config.
+   - Enable Vercel system environment variables. Production and preview hostnames are used to configure Better Auth and site metadata unless explicit URLs are set.
+   - Vercel Services is currently Beta and available on all plans.
+2. **Configure secrets directly in Vercel; never commit them:**
+   - API service: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `INTERNAL_JOB_SECRET`, provider credentials required by the selected LLM/search/email providers.
+   - Web service: the `API_URL` binding is injected automatically; no scheduler secret is required.
+   - Vercel Hobby function usage is capped by included monthly limits. Current documentation lists 1,000,000 function invocations, 4 CPU-hours, 360 GB-hours of provisioned memory, and 10 GB of Fast Origin Transfer. Usage over Hobby limits can pause functionality until the applicable reset; it is not billed as Pro on-demand usage.
+   - Vercel Services includes the first 1,000,000 service-binding requests on Hobby. Function and transfer usage still count against the plan's included limits.
+3. **MongoDB Atlas (M0):**
+   - Configure the database user and network access so the Vercel API can connect.
+   - Keep `maxPoolSize: 5` (Atlas M0 connection/memory limits).
+   - Better Auth creates its own indexes on boot; Mongoose creates application indexes.
+4. **Scheduler status:**
+   - No external scheduler is configured. No GitHub Actions workflow or public web relay is used.
+   - The API's protected `/internal/jobs/*` endpoints remain available for a future authenticated scheduler or manual operational trigger.
+5. **Pre-deploy verification:**
    ```bash
    pnpm build && pnpm typecheck && pnpm lint && pnpm test
    ```
-2. **MongoDB Atlas (M0):**
-   - Configure database user and network access for the `apps/api` host.
-   - Keep `maxPoolSize: 5` (Atlas M0 connection/memory limits).
-   - Better Auth creates its own indexes on boot; Mongoose creates application indexes.
-3. **Deploy `apps/api` (e.g., Google Cloud Run):**
-   - Set all required `apps/api` variables above.
-   - Ensure request timeout allows SSE streaming on `POST /v1/research/:id/messages/stream`.
-4. **Deploy `apps/web` (e.g., Vercel / Cloud Run):**
-   - Set `API_URL` and `NEXT_PUBLIC_SITE_URL`.
-   - Verify `/api/*`, `/v1/*`, and `/v1/out/:id` pass-through `302` rewrites preserve first-party cookies (`SameSite=Lax`).
-5. **Configure Scheduled Jobs (e.g., Google Cloud Scheduler):**
-   - `POST <API_URL>/internal/jobs/tick` every **10 minutes** with header `x-internal-secret: <INTERNAL_JOB_SECRET>` (reclaims expired jobs, reaps stale sessions, processes queued research/alert/refresh jobs).
-   - `POST <API_URL>/internal/jobs/daily` **once daily** with header `x-internal-secret: <INTERNAL_JOB_SECRET>` (runs daily price rollup and enforces the 400 MB Atlas M0 storage ceiling).

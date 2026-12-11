@@ -4,7 +4,7 @@ import { headers } from "next/headers"
 import type { ZodType } from "zod"
 
 import { parseApiErrorResponse } from "@/lib/api-errors"
-import { env } from "@/lib/env"
+import { getApiBaseUrl } from "@/lib/env"
 
 export type ApiServerOptions<T> = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
@@ -34,7 +34,7 @@ export async function apiServer<T>(
     requestHeaders.set("Content-Type", "application/json")
   }
 
-  const response = await fetch(`${env.API_URL}${path}`, {
+  const response = await fetch(new URL(path, getApiBaseUrl()), {
     method: options.method ?? "GET",
     headers: requestHeaders,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,

@@ -130,6 +130,9 @@ export function createAuthInstance(
     },
     advanced: {
       useSecureCookies: isProduction,
+      database: {
+        joins: true,
+      },
       ipAddress: {
         ipAddressHeaders: ['x-forwarded-for', 'x-real-ip'],
         ipv6Subnet: 64,

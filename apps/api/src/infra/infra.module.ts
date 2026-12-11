@@ -9,6 +9,7 @@ import { AuthAccountLinkRegistry } from './auth/auth-link-registry.js';
 import { InternalSecretGuard } from './auth/internal-secret.guard.js';
 import { RolesGuard } from './auth/roles.guard.js';
 import { TransactionService } from './database/transaction.service.js';
+import { DatabaseHealthService } from './database/database-health.service.js';
 import { BrevoEmailAdapter } from './email/brevo-email.adapter.js';
 import { createEmailPort } from './email/email.factory.js';
 import { EMAIL_PORT, type EmailPort } from './email/email.port.js';
@@ -31,6 +32,7 @@ import { SafeFetcher } from './safe-fetcher.service.js';
   ],
   providers: [
     TransactionService,
+    DatabaseHealthService,
     ResendEmailAdapter,
     BrevoEmailAdapter,
     {
@@ -86,6 +88,7 @@ import { SafeFetcher } from './safe-fetcher.service.js';
   ],
   exports: [
     TransactionService,
+    DatabaseHealthService,
     EMAIL_PORT,
     AUTH_INSTANCE,
     AuthAccountLinkRegistry,

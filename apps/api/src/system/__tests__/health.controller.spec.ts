@@ -1,7 +1,8 @@
 import { ServiceUnavailableException } from '@nestjs/common';
-import { getConnectionToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { describe, expect, it, vi } from 'vitest';
+import { DatabaseHealthService } from '#infra/database/database-health.service.js';
+import { getConnectionToken } from '@nestjs/mongoose';
 import { HealthController } from '../health.controller.js';
 
 describe('HealthController', () => {
@@ -10,6 +11,7 @@ describe('HealthController', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [HealthController],
       providers: [
+        DatabaseHealthService,
         {
           provide: getConnectionToken(),
           useValue: {
@@ -32,6 +34,7 @@ describe('HealthController', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [HealthController],
       providers: [
+        DatabaseHealthService,
         {
           provide: getConnectionToken(),
           useValue: {
@@ -60,6 +63,7 @@ describe('HealthController', () => {
     const moduleRef = await Test.createTestingModule({
       controllers: [HealthController],
       providers: [
+        DatabaseHealthService,
         {
           provide: getConnectionToken(),
           useValue: {

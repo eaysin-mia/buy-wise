@@ -9,7 +9,7 @@ import { API_ROUTES } from "@/constants/api-routes"
 import { APP_ROUTES } from "@/constants/app-routes"
 import { isAdminRole } from "@/features/auth/rbac"
 import { ForbiddenError, UnauthorizedError } from "@/lib/api-errors"
-import { env } from "@/lib/env"
+import { getApiBaseUrl } from "@/lib/env"
 
 export const DEFAULT_AUTH_REDIRECT = APP_ROUTES.ACCOUNT
 
@@ -37,15 +37,20 @@ export function getSafeRedirectTo(
  */
 export const getCurrentSession = cache(
   async (): Promise<AuthSessionDto | null> => {
+    const apiBaseUrl = getApiBaseUrl()
+
     try {
       const incomingHeaders = await headers()
       const cookie = incomingHeaders.get("cookie")
       if (!cookie) return null
 
-      const response = await fetch(`${env.API_URL}${API_ROUTES.AUTH_SESSION}`, {
-        headers: { cookie },
-        cache: "no-store",
-      })
+      const response = await fetch(
+        new URL(API_ROUTES.AUTH_SESSION, apiBaseUrl),
+        {
+          headers: { cookie },
+          cache: "no-store",
+        }
+      )
 
       if (!response.ok) return null
       const raw: unknown = await response.json()
