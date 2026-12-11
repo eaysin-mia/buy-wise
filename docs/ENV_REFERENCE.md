@@ -94,8 +94,10 @@ Validated by `serverEnvSchema` in [`apps/web/lib/env.ts`](../apps/web/lib/env.ts
    - Use the repository root (`./`) as the project root so Vercel reads `vercel.json`.
    - `vercel.json` defines the `api` NestJS and `web` Next.js services. Public routing sends `/v1/*` and `/api/*` to the API, then sends other paths to the web service. `/internal/*` is not routed to the API.
    - The web service calls the API using the `API_URL` service binding at runtime. Do not set `API_URL` as a Vercel environment variable or use it from build-time config.
+   - Use Node.js `24.x` in the root package and Vercel project settings so builds and functions use the same major version.
    - Enable Vercel system environment variables. Production and preview hostnames are used to configure Better Auth and site metadata unless explicit URLs are set.
    - Vercel Services is currently Beta and available on all plans.
+   - Turborepo may warn that Vercel project variables are not declared in `turbo.json`. Keep build-time inputs explicit; do not pass runtime-only API credentials or service bindings into build tasks just to suppress this warning. Next.js `NEXT_PUBLIC_*` inputs are covered by Turbo framework inference.
 2. **Configure secrets directly in Vercel; never commit them:**
    - API service: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `INTERNAL_JOB_SECRET`, provider credentials required by the selected LLM/search/email providers.
    - Web service: the `API_URL` binding is injected automatically; no scheduler secret is required.
@@ -109,6 +111,8 @@ Validated by `serverEnvSchema` in [`apps/web/lib/env.ts`](../apps/web/lib/env.ts
    - No external scheduler is configured. No GitHub Actions workflow or public web relay is used.
    - The API's protected `/internal/jobs/*` endpoints remain available for a future authenticated scheduler or manual operational trigger.
 5. **Pre-deploy verification:**
+
    ```bash
+
    pnpm build && pnpm typecheck && pnpm lint && pnpm test
    ```

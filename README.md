@@ -8,7 +8,7 @@
 
 ### Prerequisites
 
-- **Node.js** `22.12+`
+- **Node.js** `24.x`
 - **pnpm** `9+`
 - **MongoDB `8.0`** replica set (e.g., MongoDB Atlas Free M0 — required for Better Auth and `withTransaction()`; **no Redis or BullMQ**)
 - **Gemini API Key** (Google AI Studio free tier; optional OpenAI-compatible fallback such as Groq or OpenRouter)

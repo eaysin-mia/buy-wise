@@ -19,7 +19,7 @@ Do not load all documentation at once. Consult dedicated files only when working
 
 ## 2. Tech Stack & Versions
 
-- **Monorepo:** Turborepo `2.11+` with `pnpm` workspaces · Node.js `22.12+`
+- **Monorepo:** Turborepo `2.11+` with `pnpm` workspaces · Node.js `24.x`
 - **Frontend (`apps/web`):** Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `v4.3.x`, `@workspace/ui` (`packages/ui`, shadcn/ui `base-nova` / Base UI)
 - **Backend (`apps/api`):** NestJS `12.6.x` (ESM, Express), Mongoose `9.13.x` (`mongodb` `7.9.x`, `QueryFilter<XDocument>` & `Model<XDocument>`), Vitest, oxlint
 - **Database:** MongoDB `8.0` (Atlas Free M0 replica set). No Redis, no BullMQ. Standard collection for `priceObservation` (TTL index, Atlas M0 safe).

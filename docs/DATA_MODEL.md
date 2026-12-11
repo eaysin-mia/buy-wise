@@ -1,6 +1,6 @@
 # BuyWise — MongoDB Database Design (v1)
 
-Target: MongoDB 8.0 (Atlas Free M0 or replica set, `mongodb` driver 7.9.x) · Better Auth 1.7.x (`1.7.28`) with `@better-auth/mongo-adapter` · Node.js 22.12+ / TypeScript / NestJS 12.6.x.
+Target: MongoDB 8.0 (Atlas Free M0 or replica set, `mongodb` driver 7.9.x) · Better Auth 1.7.x (`1.7.28`) with `@better-auth/mongo-adapter` · Node.js 24.x / TypeScript / NestJS 12.6.x.
 
 Everything here comes from the PRD, re-checked against it. Where the design diverges from the original plan, section 0 says what and why.
 

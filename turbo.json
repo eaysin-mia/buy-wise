@@ -1,7 +1,6 @@
 {
   "$schema": "https://v2-11-14.turborepo.dev/schema.json",
   "ui": "tui",
-  "globalPassThroughEnv": ["MONGODB_URI"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
