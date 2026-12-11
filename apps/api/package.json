@@ -39,7 +39,7 @@
   "dependencies": {
     "@buywise/dtos": "workspace:*",
     "@nestjs/common": "^12.0.1",
-    "@nestjs/config": "^4.0.2",
+    "@nestjs/config": "^12.1.1",
     "@nestjs/core": "^12.0.1",
     "@nestjs/mongoose": "^12.0.2",
     "@nestjs/observe": "^0.3.29",

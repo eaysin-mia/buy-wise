@@ -2,8 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
     "api": {
-      "root": "apps/api",
+      "root": ".",
       "framework": "nestjs",
+      "entrypoint": "apps/api/vercel-entry.mjs",
       "buildCommand": "pnpm exec turbo run build --filter=api..."
     },
     "web": {
