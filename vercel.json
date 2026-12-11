@@ -4,7 +4,8 @@
     "api": {
       "root": ".",
       "framework": "nestjs",
-      "entrypoint": "apps/api/vercel-entry.mjs",
+      "entrypoint": "apps/api/src/main.ts",
+      "devCommand": "pnpm --filter api dev",
       "buildCommand": "pnpm exec turbo run build --filter=api..."
     },
     "web": {

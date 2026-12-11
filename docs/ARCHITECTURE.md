@@ -51,7 +51,7 @@ Vercel Services (Hobby)
 - **Guest research:** First research request triggers `authClient.signIn.anonymous()`, creating a real Better Auth user with `isAnonymous = true`.
 - **Client IP forwarding:** Set `advanced.ipAddress.ipAddressHeaders` / `trustedProxies` to the real proxy header (`x-real-ip` vs `x-forwarded-for` — verify on Vercel → Cloud Run deploy).
 - **Affiliate redirect exception (`/v1/out/:id`):** This endpoint returns a `302` to an external seller URL. Vercel routes `/v1/*` directly to the API service, so the browser follows the backend redirect without a Next.js rewrite.
-- **Vercel Node ESM:** The API service uses the monorepo root and an ESM entrypoint at `apps/api/vercel-entry.mjs`, which imports the Nest CLI build at `apps/api/dist/main.js`. Keeping the handler inside the API package preserves its dependency resolution while Nest retains the standard `src/main.ts` bootstrap and `node dist/main` production command. Keep `@nestjs/config` on its Nest 12 release line; the CommonJS 4.x line is incompatible with Nest 12's ESM-only packages.
+- **Vercel Node ESM:** The API service uses the monorepo root with `apps/api/src/main.ts` as its entrypoint, keeping Vercel's NestJS adapter on the standard `bootstrap()` / `app.listen()` path while preserving the API's dependency location. Call `bootstrap()` without top-level `await` so Vercel can capture the HTTP server's `listen()` during module initialization. The root package is ESM so Vercel's service builder emits the TypeScript entrypoint as ESM; root CommonJS config files use `.cjs`. Keep `@nestjs/config` on its Nest 12 release line; the CommonJS 4.x line is incompatible with Nest 12's ESM-only packages.
 
 ---
 
