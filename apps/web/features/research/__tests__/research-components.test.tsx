@@ -13,8 +13,14 @@ import {
   isResearchActiveStatus,
   savePendingResearchDraft,
 } from "@/features/research/utils/research.utils"
+import { getResearchPollIntervalMs } from "@/features/research/hooks/queries"
 
 describe("research utils & composer input detection", () => {
+  it("backs off active-session polling predictably", () => {
+    expect(getResearchPollIntervalMs(0)).toBe(2_000)
+    expect(getResearchPollIntervalMs(30_000)).toBe(5_000)
+    expect(getResearchPollIntervalMs(120_000)).toBe(10_000)
+  })
   it("detects URL, PRODUCT_NAME, and NATURAL_LANGUAGE inputs deterministically", () => {
     expect(detectQueryInputType("https://example.com/product/pixel-9")).toBe(
       "URL"

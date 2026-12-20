@@ -9,6 +9,7 @@ export type SearchOptions = {
   searchDepth?: SearchDepth;
   chunksPerSource?: number;
   country?: string;
+  timeoutMs?: number;
 };
 
 export type ExtractOptions = {

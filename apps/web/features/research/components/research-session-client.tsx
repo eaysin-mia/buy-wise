@@ -42,6 +42,7 @@ import {
   useCancelResearchAction,
   useClarifyResearch,
   useConfirmResearchAction,
+  useDelayedResearchToast,
   useRegenerateResearch,
   useResearchFollowUpStream,
   useShareResearch,
@@ -104,6 +105,10 @@ export function ResearchSessionClient({
   const feedbackMutation = useSubmitResearchFeedback(sessionId)
   const confirmActionMutation = useConfirmResearchAction(sessionId)
   const cancelActionMutation = useCancelResearchAction(sessionId)
+  useDelayedResearchToast(
+    sessionQuery.isLoading || startMutation.isPending,
+    "Loading research… Progress will appear when it is ready."
+  )
 
   const isGuestFollowUpBlocked =
     Boolean(clientSession?.user.isAnonymous) &&

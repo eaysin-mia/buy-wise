@@ -4,14 +4,17 @@ import {
   HttpStatus,
   Logger,
   Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import type {
   DailyPriceRollupResultDto,
   InternalTickResultDto,
 } from '@buywise/dtos/sources';
 import { Public } from '#infra/auth/auth.decorators.js';
 import { InternalSecretGuard } from '#infra/auth/internal-secret.guard.js';
+import { getRequestId } from '#infra/http/request-id.middleware.js';
 import { SkipRateLimit } from '#infra/rate-limit/rate-limit.decorators.js';
 import { AdminStorageService } from '#modules/admin/application/admin-storage.service.js';
 import { AlertsService } from '#modules/alerts/application/alerts.service.js';
@@ -42,7 +45,8 @@ export class InternalJobsController {
 
   @Post('tick')
   @HttpCode(HttpStatus.OK)
-  async runTick(): Promise<InternalTickResultDto> {
+  async runTick(@Req() request?: Request): Promise<InternalTickResultDto> {
+    const requestId = request ? getRequestId(request) : undefined;
     const startMs = Date.now();
     const reclaimed = await this.jobs.reclaimExpired(startMs);
     const reapedSessions =
@@ -65,7 +69,7 @@ export class InternalJobsController {
         } else if (job.type === 'REFRESH_LISTING') {
           await this.refreshProductUseCase.executeQueuedJob(job);
         } else if (job.type === 'RESEARCH_STAGE') {
-          await this.researchOrchestrator.executeQueuedJob(job);
+          await this.researchOrchestrator.executeQueuedJob(job, requestId);
         } else if (job.type === 'EVALUATE_ALERTS') {
           await this.alertsService.executeQueuedJob(job);
         }

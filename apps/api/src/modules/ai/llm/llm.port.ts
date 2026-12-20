@@ -10,6 +10,7 @@ export type GenerateArgs<T> = {
   input: unknown;
   promptVersion: string;
   temperature?: number;
+  timeoutMs?: number;
 };
 
 export type GenerateResult<T> = {
@@ -23,6 +24,7 @@ export type StreamTextArgs = {
   promptVersion: string;
   temperature?: number;
   signal?: AbortSignal;
+  timeoutMs?: number;
 };
 
 export interface LlmPort {

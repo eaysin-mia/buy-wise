@@ -36,10 +36,20 @@ export class LlmRouterService {
   }
 
   async generate<T>(args: GenerateArgs<T>): Promise<GenerateResult<T>> {
+    const deadlineMs =
+      args.timeoutMs !== undefined ? Date.now() + args.timeoutMs : undefined;
+    const boundedArgs =
+      deadlineMs === undefined
+        ? args
+        : { ...args, timeoutMs: Math.max(1, deadlineMs - Date.now()) };
     if (this.primary.isConfigured()) {
       const startedAt = Date.now();
       try {
-        return await this.withRetry(() => this.primary.generate(args));
+        return await this.withRetry(
+          () => this.primary.generate(boundedArgs),
+          deadlineMs,
+          this.primary.name,
+        );
       } catch (error) {
         if (!this.shouldFallback(error) || !this.fallback.isConfigured()) {
           throw error;
@@ -63,7 +73,19 @@ export class LlmRouterService {
     }
 
     if (this.fallback.isConfigured()) {
-      return this.withRetry(() => this.fallback.generate(args));
+      return this.withRetry(
+        () =>
+          this.fallback.generate(
+            deadlineMs === undefined
+              ? args
+              : {
+                  ...args,
+                  timeoutMs: Math.max(1, deadlineMs - Date.now()),
+                },
+          ),
+        deadlineMs,
+        this.fallback.name,
+      );
     }
 
     throw new AiProviderUnavailableError('No LLM provider is configured');
@@ -133,13 +155,45 @@ export class LlmRouterService {
     }
   }
 
-  private async withRetry<T>(fn: () => Promise<T>): Promise<T> {
+  private async withRetry<T>(
+    fn: () => Promise<T>,
+    deadlineMs?: number,
+    providerName?: string,
+  ): Promise<T> {
     let lastError: unknown;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      if (deadlineMs !== undefined && deadlineMs - Date.now() < 1_000) {
+        throw new AiProviderError(
+          'AI provider attempt skipped because research execution budget is insufficient',
+          { retryable: false },
+        );
+      }
       try {
-        return await fn();
+        const startedAt = Date.now();
+        const result = await fn();
+        this.logger.log(
+          {
+            event: 'llm_provider_attempt_completed',
+            provider: providerName,
+            attempt,
+            outcome: 'SUCCESS',
+            durationMs: Date.now() - startedAt,
+          },
+          'LLM provider attempt completed',
+        );
+        return result;
       } catch (error) {
         lastError = error;
+        this.logger.warn(
+          {
+            event: 'llm_provider_attempt_completed',
+            provider: providerName,
+            attempt,
+            outcome: 'FAILED',
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+          },
+          'LLM provider attempt failed',
+        );
         const retryable = this.isRetryable(error);
         if (!retryable || attempt === this.maxRetries) {
           throw error;
@@ -147,6 +201,9 @@ export class LlmRouterService {
         const retryAfterMs =
           error instanceof AiRateLimitError ? error.retryAfterMs : undefined;
         const delayMs = retryAfterMs ?? this.baseDelayMs * Math.pow(2, attempt);
+        if (deadlineMs !== undefined && delayMs >= deadlineMs - Date.now()) {
+          throw error;
+        }
         await this.sleep(delayMs);
       }
     }

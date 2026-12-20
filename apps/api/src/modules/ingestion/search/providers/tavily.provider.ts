@@ -71,6 +71,7 @@ export class TavilySearchProvider implements SearchPort {
         method: 'POST',
         allowedHosts: TAVILY_ALLOWED_HOSTS,
         respectsRobotsTxt: false,
+        timeoutMs: opts.timeoutMs,
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,

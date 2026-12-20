@@ -36,6 +36,24 @@
       }
     },
     {
+      "source": "/health",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/ready",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/internal/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "web"

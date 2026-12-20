@@ -12,6 +12,10 @@ import { MatchingModule } from '#modules/matching/matching.module.js';
 import { MeModule } from '#modules/me/me.module.js';
 import { PricesModule } from '#modules/prices/prices.module.js';
 import { ResearchActionService } from './application/research-action.service.js';
+import {
+  RESEARCH_BACKGROUND_PORT,
+  type ResearchBackgroundPort,
+} from './application/research-background.port.js';
 import { ResearchOrchestratorService } from './application/research-orchestrator.service.js';
 import { ResearchService } from './application/research.service.js';
 import { ResearchMessageRepository } from './repositories/research-message/research-message.repository.js';
@@ -30,6 +34,7 @@ import {
   ResearchSessionSchema,
 } from './repositories/research-session/research-session.schema.js';
 import { ResearchController } from './research.controller.js';
+import { ResearchBackgroundAdapter } from './application/research-background.adapter.js';
 
 @Module({
   imports: [
@@ -51,6 +56,10 @@ import { ResearchController } from './research.controller.js';
   ],
   controllers: [ResearchController],
   providers: [
+    {
+      provide: RESEARCH_BACKGROUND_PORT,
+      useFactory: (): ResearchBackgroundPort => new ResearchBackgroundAdapter(),
+    },
     ResearchSessionRepository,
     ResearchMessageRepository,
     ResearchReportRepository,

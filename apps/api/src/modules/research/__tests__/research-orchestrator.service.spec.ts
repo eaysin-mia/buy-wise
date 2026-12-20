@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { Logger } from '@nestjs/common';
 import type { ProductDto } from '@buywise/dtos/catalog';
 import type { ResearchSessionDto } from '@buywise/dtos/research';
 import type { JobDto } from '@buywise/dtos/sources';
@@ -17,6 +18,10 @@ import { RefreshProductUseCase } from '#modules/matching/application/refresh-pro
 import { ResolveProductUseCase } from '#modules/matching/application/resolve-product.use-case.js';
 import { PricesService } from '#modules/prices/application/prices.service.js';
 import { ResearchOrchestratorService } from '../application/research-orchestrator.service.js';
+import {
+  RESEARCH_BACKGROUND_PORT,
+  type ResearchBackgroundPort,
+} from '../application/research-background.port.js';
 import { createInitialStages } from '../domain/research.rules.js';
 import { ResearchReportRepository } from '../repositories/research-report/research-report.repository.js';
 import { ResearchSessionRepository } from '../repositories/research-session/research-session.repository.js';
@@ -88,6 +93,7 @@ describe('ResearchOrchestratorService', () => {
     refreshProduct?: Partial<RefreshProductUseCase>;
     searchPort?: Partial<SearchPort>;
     sourcesService?: Partial<SourcesService>;
+    background?: Partial<ResearchBackgroundPort>;
   }) {
     const moduleRef = await Test.createTestingModule({
       providers: [
@@ -116,6 +122,13 @@ describe('ResearchOrchestratorService', () => {
           provide: SourcesService,
           useValue: mocks.sourcesService ?? {},
         },
+        {
+          provide: RESEARCH_BACKGROUND_PORT,
+          useValue: mocks.background ?? {
+            track: vi.fn(),
+            getDeadlineMs: () => undefined,
+          },
+        },
       ],
     }).compile();
 
@@ -140,7 +153,72 @@ describe('ResearchOrchestratorService', () => {
     expect(markRunning).not.toHaveBeenCalled();
   });
 
+  it('tracks the fast-path promise and skips work before a near deadline', async () => {
+    const job = makeJob();
+    const track = vi.fn();
+    const markFailed = vi.fn(async () => makeSession({ status: 'FAILED' }));
+    const session = makeSession();
+
+    const trackedOrchestrator = await createOrchestrator({
+      jobs: {
+        enqueue: vi.fn(async () => job),
+        claimById: vi.fn(async () => job),
+        complete: vi.fn(async () => job),
+      },
+      sessions: {
+        findById: vi.fn(async () => session),
+        markRunning: vi.fn(async () => makeSession({ status: 'RUNNING' })),
+        markFailed,
+      },
+      background: {
+        track,
+        getDeadlineMs: () => 5_000,
+      },
+    });
+
+    await trackedOrchestrator.enqueueAndTrigger(session.id, 'request-1');
+    await vi.waitFor(() => expect(track).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(markFailed).toHaveBeenCalledTimes(1));
+  });
+
+  it('does not log search queries or provider error messages', async () => {
+    const loggerSpy = vi
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+    const searchQuery = 'private-search-query';
+    const providerDetail = 'private-provider-response';
+    const orchestrator = await createOrchestrator({
+      searchPort: {
+        isConfigured: () => true,
+        search: vi.fn().mockRejectedValue(new Error(providerDetail)),
+      },
+      sourcesService: {},
+    });
+
+    try {
+      await orchestrator.discoverFollowUpEvidence(searchQuery);
+
+      expect(loggerSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'live_web_discovery_failed',
+          errorName: 'Error',
+        }),
+        'Live web discovery failed; continuing with available evidence',
+      );
+      const serializedLogs = loggerSpy.mock.calls
+        .map(([message]) => JSON.stringify(message))
+        .join('\n');
+      expect(serializedLogs).not.toContain(searchQuery);
+      expect(serializedLogs).not.toContain(providerDetail);
+    } finally {
+      loggerSpy.mockRestore();
+    }
+  });
+
   it('executes stages, injects verified DB data, and finalizes COMPLETED report cleanly', async () => {
+    const loggerSpy = vi
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
     const session = makeSession();
     const runningSession = { ...session, status: 'RUNNING' as const };
     const product: ProductDto = {
@@ -228,9 +306,20 @@ describe('ResearchOrchestratorService', () => {
       },
     });
 
-    await orchestrator.runPipeline(session.id);
+    await orchestrator.runPipeline(session.id, 'research-request-stage');
 
     expect(upsertBySessionId).toHaveBeenCalledTimes(1);
+    expect(loggerSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'research_stage_completed',
+        requestId: 'research-request-stage',
+        sessionId: session.id,
+        stage: 'IDENTIFY_PRODUCT',
+        outcome: 'DONE',
+        durationMs: expect.any(Number),
+      }),
+      'Research stage completed',
+    );
     expect(finalizeSuccess).toHaveBeenCalledWith(
       expect.objectContaining({
         sessionId: session.id,
@@ -238,6 +327,7 @@ describe('ResearchOrchestratorService', () => {
         reportId: '65f1a2b3c4d5e6f7a8b9c088',
       }),
     );
+    loggerSpy.mockRestore();
   });
 
   it('aborts cleanly without finalizing when session is cancelled mid-pipeline', async () => {

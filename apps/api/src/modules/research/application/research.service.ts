@@ -93,6 +93,7 @@ export class ResearchService {
     idempotencyKey: string,
     dto: CreateResearchDto,
     nowMs = Date.now(),
+    requestId?: string,
   ): Promise<CreateResearchResponseDto> {
     const actor = this.requireActor(authSession);
     const existing = await this.sessions.findActiveIdempotencyMatch(
@@ -157,7 +158,7 @@ export class ResearchService {
     );
 
     if (!replayed && session.status === 'QUEUED') {
-      await this.orchestrator.enqueueAndTrigger(session.id);
+      await this.triggerResearch(session.id, requestId);
     }
 
     return this.toCreateResponse(session);
@@ -168,6 +169,7 @@ export class ResearchService {
     sessionId: string,
     dto: SubmitClarificationDto,
     nowMs = Date.now(),
+    requestId?: string,
   ): Promise<CreateResearchResponseDto> {
     const actor = this.requireActor(authSession);
     const owned = await this.getOwnedSession(actor.userId, sessionId);
@@ -199,7 +201,7 @@ export class ResearchService {
       );
     }
 
-    await this.orchestrator.enqueueAndTrigger(updated.id);
+    await this.triggerResearch(updated.id, requestId);
     return { id: updated.id, status: updated.status };
   }
 
@@ -256,6 +258,7 @@ export class ResearchService {
     authSession: AuthSessionDto | null,
     sessionId: string,
     nowMs = Date.now(),
+    requestId?: string,
   ): Promise<CreateResearchResponseDto> {
     const actor = this.requireActor(authSession);
     if (actor.isAnonymous) {
@@ -287,7 +290,7 @@ export class ResearchService {
       );
     }
 
-    await this.orchestrator.enqueueAndTrigger(updated.id);
+    await this.triggerResearch(updated.id, requestId);
     return { id: updated.id, status: updated.status };
   }
 
@@ -666,6 +669,17 @@ export class ResearchService {
       userId: authSession.user.id,
       isAnonymous: Boolean(authSession.user.isAnonymous),
     };
+  }
+
+  private async triggerResearch(
+    sessionId: string,
+    requestId?: string,
+  ): Promise<void> {
+    if (requestId) {
+      await this.orchestrator.enqueueAndTrigger(sessionId, requestId);
+      return;
+    }
+    await this.orchestrator.enqueueAndTrigger(sessionId);
   }
 
   private async collectFollowUpContext(

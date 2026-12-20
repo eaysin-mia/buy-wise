@@ -143,6 +143,7 @@ export class OpenRouterProvider implements LlmPort {
         }),
       },
       'OpenRouter',
+      args.timeoutMs,
     );
 
     if (!response.ok) {
@@ -196,6 +197,7 @@ export class OpenRouterProvider implements LlmPort {
         }),
       },
       'OpenRouter',
+      params.args.timeoutMs,
     );
   }
 

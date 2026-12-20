@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Logger,
   Param,
   Patch,
   Post,
@@ -48,11 +49,14 @@ import {
 } from '@buywise/dtos/research';
 import { Public, Session } from '#infra/auth/auth.decorators.js';
 import { IdempotencyKey } from '#infra/http/idempotency-key.decorator.js';
+import { getRequestId } from '#infra/http/request-id.middleware.js';
 import { ResearchActionService } from './application/research-action.service.js';
 import { ResearchService } from './application/research.service.js';
 
 @Controller('v1/research')
 export class ResearchController {
+  private readonly logger = new Logger(ResearchController.name);
+
   constructor(
     private readonly researchService: ResearchService,
     private readonly researchActionService: ResearchActionService,
@@ -72,15 +76,38 @@ export class ResearchController {
     @IdempotencyKey({ schema: IdempotencyKeyHeaderSchema })
     idempotencyKey: string,
     @Body({ schema: CreateResearchSchema }) body: CreateResearchDto,
+    @Req() request: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<CreateResearchResponseDto> {
-    const result = await this.researchService.createResearch(
-      session,
-      idempotencyKey,
-      body,
-    );
-    res.status(result.report ? HttpStatus.OK : HttpStatus.ACCEPTED);
-    return result;
+    const requestId = getRequestId(request);
+    const startedAt = performance.now();
+    let outcome = 'FAILED';
+    let sessionId: string | undefined;
+
+    try {
+      const result = await this.researchService.createResearch(
+        session,
+        idempotencyKey,
+        body,
+        Date.now(),
+        requestId,
+      );
+      sessionId = result.id;
+      outcome = result.status ?? 'COMPLETED';
+      res.status(result.report ? HttpStatus.OK : HttpStatus.ACCEPTED);
+      return result;
+    } finally {
+      this.logger.log(
+        {
+          event: 'research_request_completed',
+          requestId,
+          ...(sessionId ? { sessionId } : {}),
+          outcome,
+          durationMs: Math.round(performance.now() - startedAt),
+        },
+        'Research request completed',
+      );
+    }
   }
 
   @Get()
@@ -106,8 +133,15 @@ export class ResearchController {
     @Session() session: AuthSessionDto | null,
     @Param('id', { schema: ObjectIdStringSchema }) id: string,
     @Body({ schema: SubmitClarificationSchema }) body: SubmitClarificationDto,
+    @Req() request: Request,
   ): Promise<CreateResearchResponseDto> {
-    return this.researchService.clarifyResearch(session, id, body);
+    return this.researchService.clarifyResearch(
+      session,
+      id,
+      body,
+      Date.now(),
+      getRequestId(request),
+    );
   }
 
   @Post(':id/feedback')
@@ -143,8 +177,14 @@ export class ResearchController {
   regenerateReport(
     @Session() session: AuthSessionDto | null,
     @Param('id', { schema: ObjectIdStringSchema }) id: string,
+    @Req() request: Request,
   ): Promise<CreateResearchResponseDto> {
-    return this.researchService.regenerateReport(session, id);
+    return this.researchService.regenerateReport(
+      session,
+      id,
+      Date.now(),
+      getRequestId(request),
+    );
   }
 
   @Get(':id/messages')

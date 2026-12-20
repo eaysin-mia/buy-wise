@@ -9,6 +9,7 @@ import type {
   UpdateResearchDto,
 } from "@buywise/dtos/research"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
+import { toast } from "@workspace/ui/components/sonner"
 
 import { researchKeys } from "@/features/research/hooks/queries"
 import {
@@ -41,6 +42,28 @@ export function useStartResearch() {
       await queryClient.invalidateQueries({ queryKey: researchKeys.all })
     },
   })
+}
+
+export function useDelayedResearchToast(
+  isPending: boolean,
+  message = "Starting research… Progress will appear shortly."
+) {
+  useEffect(() => {
+    if (!isPending) {
+      toast.dismiss("research-delay")
+      return
+    }
+    const timer = window.setTimeout(() => {
+      toast.loading(message, {
+        id: "research-delay",
+        duration: Infinity,
+      })
+    }, 2000)
+    return () => {
+      window.clearTimeout(timer)
+      toast.dismiss("research-delay")
+    }
+  }, [isPending, message])
 }
 
 export function useClarifyResearch(sessionId: string) {

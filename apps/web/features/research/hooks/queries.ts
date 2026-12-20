@@ -12,6 +12,12 @@ import { isResearchActiveStatus } from "@/features/research/utils/research.utils
 
 const RESEARCH_POLL_INTERVAL_MS = 2000
 
+export function getResearchPollIntervalMs(elapsedMs: number): number {
+  if (elapsedMs >= 120_000) return 10_000
+  if (elapsedMs >= 30_000) return 5_000
+  return RESEARCH_POLL_INTERVAL_MS
+}
+
 export const researchKeys = {
   all: ["research"] as const,
   history: (query?: Partial<CursorPaginationQueryDto>) =>
@@ -39,11 +45,12 @@ export const researchSessionQueryOptions = (sessionId: string) =>
     queryKey: researchKeys.session(sessionId),
     queryFn: () => getResearchSession(sessionId),
     enabled: Boolean(sessionId),
+    refetchOnWindowFocus: true,
     refetchInterval: (query) => {
       const status = query.state.data?.status
-      return status && isResearchActiveStatus(status)
-        ? RESEARCH_POLL_INTERVAL_MS
-        : false
+      if (!status || !isResearchActiveStatus(status)) return false
+      const elapsedMs = Date.now() - query.state.dataUpdatedAt
+      return getResearchPollIntervalMs(elapsedMs)
     },
   })
 

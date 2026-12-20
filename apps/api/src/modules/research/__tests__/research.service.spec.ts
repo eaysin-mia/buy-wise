@@ -202,11 +202,16 @@ describe('ResearchService', () => {
         country: 'BD',
         currency: 'BDT',
       },
+      undefined,
+      'research-request-001',
     );
 
     expect(created.status).toBe('QUEUED');
     expect(parseQuery).not.toHaveBeenCalled();
-    expect(enqueueAndTrigger).toHaveBeenCalledWith(queuedSession.id);
+    expect(enqueueAndTrigger).toHaveBeenCalledWith(
+      queuedSession.id,
+      'research-request-001',
+    );
 
     await expect(
       service.createResearch(makeAuthSession('user-1', true), 'idem-second', {

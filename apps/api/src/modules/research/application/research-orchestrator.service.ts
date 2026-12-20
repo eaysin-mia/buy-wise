@@ -59,6 +59,10 @@ import {
 } from '../domain/research.rules.js';
 import { ResearchReportRepository } from '../repositories/research-report/research-report.repository.js';
 import { ResearchSessionRepository } from '../repositories/research-session/research-session.repository.js';
+import {
+  RESEARCH_BACKGROUND_PORT,
+  type ResearchBackgroundPort,
+} from './research-background.port.js';
 
 const FAST_PATH_LEASE_MS = 60_000;
 const NOISY_DISCOVERY_DOMAINS = [
@@ -87,6 +91,8 @@ interface AiStageResult<T> {
 
 interface ResearchPipelineContext {
   readonly sessionId: string;
+  readonly requestId?: string;
+  readonly deadlineAtMs?: number;
   readonly session: ResearchSessionDto;
   readonly currency: string;
   readonly stages: ResearchStageStateDto[];
@@ -121,6 +127,9 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     @Optional()
     @Inject(SEARCH_PORT)
     private readonly searchPort?: SearchPort,
+    @Optional()
+    @Inject(RESEARCH_BACKGROUND_PORT)
+    private readonly background?: ResearchBackgroundPort,
     @Optional() private readonly sourcesService?: SourcesService,
     @Optional() private readonly ingestUrlUseCase?: IngestUrlUseCase,
     @Optional() private readonly safeFetcher?: SafeFetcher,
@@ -131,7 +140,10 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     await Promise.allSettled(this.inFlight);
   }
 
-  async enqueueAndTrigger(sessionId: string): Promise<JobDto> {
+  async enqueueAndTrigger(
+    sessionId: string,
+    requestId?: string,
+  ): Promise<JobDto> {
     const job = await this.jobs.enqueue({
       type: 'RESEARCH_STAGE',
       payload: { researchSessionId: sessionId },
@@ -139,16 +151,17 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     });
 
     if (!this.shuttingDown) {
-      const task = this.launchFastPath(sessionId, job.id).finally(() => {
-        this.inFlight.delete(task);
-      });
+      const task = this.launchFastPath(sessionId, job.id, requestId).finally(
+        () => this.inFlight.delete(task),
+      );
       this.inFlight.add(task);
+      this.background?.track(task);
     }
 
     return job;
   }
 
-  async executeQueuedJob(job: JobDto): Promise<void> {
+  async executeQueuedJob(job: JobDto, requestId?: string): Promise<void> {
     const sessionId = job.payload.researchSessionId;
     if (!sessionId) {
       this.logger.warn(
@@ -157,10 +170,10 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       );
       return;
     }
-    await this.runPipeline(sessionId);
+    await this.runPipeline(sessionId, requestId);
   }
 
-  async runPipeline(sessionId: string): Promise<void> {
+  async runPipeline(sessionId: string, requestId?: string): Promise<void> {
     const session = await this.sessions.findById(sessionId);
     if (!session || session.status === 'CANCELLED') {
       return;
@@ -342,8 +355,13 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       activeSession.intent.budget?.currency ??
       (activeSession.intent.country === 'BD' ? 'BDT' : 'USD');
 
+    const remainingDeadlineMs = this.background?.getDeadlineMs();
     const ctx: ResearchPipelineContext = {
       sessionId,
+      ...(requestId ? { requestId } : {}),
+      ...(remainingDeadlineMs !== undefined
+        ? { deadlineAtMs: Date.now() + remainingDeadlineMs }
+        : {}),
       session: activeSession,
       currency,
       stages: activeSession.stages.map((s) => ({ ...s })),
@@ -490,6 +508,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
   private async launchFastPath(
     sessionId: string,
     jobId: string,
+    requestId?: string,
   ): Promise<void> {
     const claimed = await this.jobs.claimById({
       jobId,
@@ -501,7 +520,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     }
 
     try {
-      await this.runPipeline(sessionId);
+      await this.runPipeline(sessionId, requestId);
       await this.jobs.complete(claimed.id);
     } catch (err) {
       const errorMessage = err instanceof Error ? err.message : String(err);
@@ -536,6 +555,45 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
       return false;
     }
 
+    const startedAtMs = Date.now();
+    if (
+      ctx.deadlineAtMs !== undefined &&
+      ctx.deadlineAtMs - Date.now() < 10_000
+    ) {
+      const stage = ctx.stages.find((s) => s.key === key);
+      if (stage) {
+        stage.status = 'FAILED';
+        stage.finishedAt = new Date().toISOString();
+        stage.error = {
+          code:
+            key === 'ANALYZE' || key === 'BUILD_REPORT'
+              ? 'AI_FAILED'
+              : 'FETCH_FAILED',
+          message: 'Research execution budget is insufficient',
+        };
+      }
+      await this.sessions.markFailed({
+        sessionId: ctx.sessionId,
+        stages: ctx.stages,
+        code:
+          key === 'ANALYZE' || key === 'BUILD_REPORT'
+            ? 'AI_FAILED'
+            : 'FETCH_FAILED',
+        message: 'Research execution budget is insufficient',
+        completedAt: new Date(),
+      });
+      this.logger.warn(
+        {
+          event: 'research_execution_budget_exhausted',
+          ...(ctx.requestId ? { requestId: ctx.requestId } : {}),
+          sessionId: ctx.sessionId,
+          stage: key,
+          remainingMs: Math.max(0, ctx.deadlineAtMs - Date.now()),
+        },
+        'Research execution budget is insufficient',
+      );
+      return false;
+    }
     const stage = ctx.stages.find((s) => s.key === key);
     if (stage) {
       stage.status = 'RUNNING';
@@ -561,6 +619,17 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         stages: ctx.stages,
         productIds: ctx.products.map((p) => p.id),
       });
+      this.logger.log(
+        {
+          event: 'research_stage_completed',
+          ...(ctx.requestId ? { requestId: ctx.requestId } : {}),
+          sessionId: ctx.sessionId,
+          stage: key,
+          outcome: result.skipped ? 'SKIPPED' : 'DONE',
+          durationMs: Math.round(Date.now() - startedAtMs),
+        },
+        'Research stage completed',
+      );
       return true;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -582,6 +651,18 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
           message,
           completedAt: new Date(),
         });
+        this.logger.warn(
+          {
+            event: 'research_stage_completed',
+            ...(ctx.requestId ? { requestId: ctx.requestId } : {}),
+            sessionId: ctx.sessionId,
+            stage: key,
+            outcome: 'FAILED',
+            durationMs: Math.round(Date.now() - startedAtMs),
+            errorName: err instanceof Error ? err.name : 'UnknownError',
+          },
+          'Research stage failed',
+        );
         throw err;
       }
       await this.sessions.updateProgress({
@@ -589,6 +670,18 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         stages: ctx.stages,
         productIds: ctx.products.map((p) => p.id),
       });
+      this.logger.warn(
+        {
+          event: 'research_stage_completed',
+          ...(ctx.requestId ? { requestId: ctx.requestId } : {}),
+          sessionId: ctx.sessionId,
+          stage: key,
+          outcome: 'FAILED',
+          durationMs: Math.round(Date.now() - startedAtMs),
+          errorName: err instanceof Error ? err.name : 'UnknownError',
+        },
+        'Research stage failed',
+      );
       return true;
     }
   }
@@ -1011,6 +1104,7 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
         searchDepth: options.searchDepth ?? 'advanced',
         chunksPerSource: 3,
         country: options.country,
+        timeoutMs: 15_000,
       });
       const nowIso = new Date().toISOString();
       const preferredCurrency = options.currency ?? 'BDT';
@@ -1177,8 +1271,8 @@ export class ResearchOrchestratorService implements OnModuleDestroy {
     } catch (err) {
       this.logger.warn(
         {
-          query: options.query,
-          error: err instanceof Error ? err.message : String(err),
+          event: 'live_web_discovery_failed',
+          errorName: err instanceof Error ? err.name : 'UnknownError',
         },
         'Live web discovery failed; continuing with available evidence',
       );

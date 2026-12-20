@@ -23,7 +23,7 @@ import type {
   StreamTextArgs,
 } from '../llm.port.js';
 
-const GEMINI_GENERATE_MODEL = 'gemini-2.5-flash';
+const GEMINI_GENERATE_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_EMBED_MODEL = 'text-embedding-004';
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
@@ -97,6 +97,7 @@ export class GeminiProvider implements LlmPort {
           }),
         },
         'Gemini',
+        args.timeoutMs,
       );
 
     let response = await postGenerate(true);
@@ -157,6 +158,7 @@ export class GeminiProvider implements LlmPort {
         }),
       },
       'Gemini',
+      args.timeoutMs,
     );
 
     if (!response.ok) {

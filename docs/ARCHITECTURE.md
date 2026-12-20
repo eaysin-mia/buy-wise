@@ -93,6 +93,7 @@ server.all('/api/auth/*splat', toNodeHandler(auth));
 ## 4. Background Jobs (MongoDB Queue)
 
 Vercel Hobby functions scale to zero, so in-process `setInterval` workers will not run reliably. Do **not** use Redis/BullMQ or uptime keep-alive pings.
+The Hobby Node.js function limit is 300 seconds. Research fast-path execution is therefore bounded by the runtime deadline and must persist state before it can be terminated. MongoDB job records provide durable retry state, but they do not execute themselves; without a tick invocation or persistent worker, automatic recovery is not guaranteed.
 
 Use the MongoDB `job` collection (atomic `findOneAndUpdate` leases with `lockedUntil`) with the implemented scheduled endpoints in `apps/api/src/system/`:
 
@@ -104,6 +105,10 @@ Use the MongoDB `job` collection (atomic `findOneAndUpdate` leases with `lockedU
 No external scheduler is configured. The API's `/internal/jobs/*` endpoints remain protected by `INTERNAL_JOB_SECRET` and are not routed publicly. A scheduler can be added later if the runtime requires periodic work.
 
 > **Interactive research latency:** `POST /v1/research` and `POST /v1/products/resolve` must start fast-path research stages immediately (background execution within the request/worker lifecycle) rather than waiting up to 10 minutes for the next `tick` schedule. `tick` acts as the retry/recovery worker if an in-flight research job stalls or times out.
+
+**Research latency attribution:** Request acceptance and each research stage emit privacy-safe structured timing events correlated with `x-request-id` and `sessionId`. Search and LLM provider attempts also emit provider, outcome, and elapsed milliseconds. Raw research text, prompts, credentials, and vendor response bodies must not enter logs.
+
+**Provider execution budgets:** LLM calls accept a bounded timeout and stop retries/fallback attempts when less than one second remains for a safe attempt. Tavily search requests receive a bounded fetch timeout. Provider implementations remain vendor-abstracted; no provider details or retry state may leak into domain/application code.
 
 ---
 
@@ -257,7 +262,7 @@ export interface LlmPort {
 - **Boundary Parsing & Error Handling:** All providers validate raw text through `parseAndValidateLlmJson`, which calls `stripMarkdownFences()` before `JSON.parse` + Zod validation. On `429` responses, providers parse `Retry-After` into `AiRateLimitError.retryAfterMs`, which `LlmRouterService.withRetry()` uses instead of blind exponential backoff.
 - **Evidence Gate & Typed Block Contract (enforced in code):** Synthesizer receives structured records + `evidenceId`s only and outputs typed response **blocks** (`clarify`, `verdict`, `summary`, `price`, `sellers`, `specs`, `conflict`, `issues`, `alternatives`, `fit`, `notice`, `sources`, `followups`), with section ordering adapted to `mode` (`QUICK`, `COMPARE`, `REQUIREMENTS`). Any claim lacking a valid `evidenceId` is saved as `support: UNVERIFIED` (`ClaimSupport`: `SUPPORTED | PARTIAL | UNVERIFIED`), `evidenceIds` per message are capped at `20`, and numbers (prices, counts, specs) are injected in code via typed tokens (`{{money:...}}`, `{{count:...}}`, `{{spec:...}}`) from DB records—never copied from LLM prose. Code deterministically emits `NoticeCode` alerts (e.g., `PRICES_UNDATED`, `NO_LOCAL_LISTINGS`, `HARD_CONSTRAINT_UNVERIFIED`, `META_HELP`, `OUT_OF_SCOPE`), rendered in `<NoticeBar>`, and prompts match the user's input language (`English`, `Bangla`, `Banglish`) while keeping schema keys/enums in English.
 - **Resilience & Telemetry:** Exponential backoff (or `Retry-After`) on 429s, fallback to OpenAI-compatible provider (Groq / OpenRouter / Cloudflare Workers AI) with `ModelInfo` provenance recorded and structured `warn` telemetry (`{ provider, reason, latencyMs, fallbackUsed: true }`) emitted on every primary bypass. `LlmRouterService.streamText()` propagates `AbortSignal` and falls back to the secondary provider only before the first chunk is yielded. **Embeddings never cross-fallback:** `LlmRouterService.embed()` throws `EmbeddingUnavailableError` if the primary embedding provider fails or is unconfigured so callers degrade to MongoDB text search (`product.searchText`) rather than mixing incompatible vector spaces. Per-user daily research quotas (20/day registered, 5/hr guest), `Idempotency-Key` 24h dedup, and stuck-session reaper. Never send PII in LLM prompts.
-- **Progress Polling & Follow-up Streaming:** `GET /v1/research/:id` is polled every **2 seconds** by `<ResearchProgress>` until `status` reaches `COMPLETED`, `FAILED`, or `CANCELLED`. Follow-up chat uses `POST /v1/research/:id/messages/stream` (Express SSE with `ResearchStreamEventSchema` `delta` / `done` / `error` frames) via `streamResearchFollowUp()` and `ResearchChat`.
+- **Progress Polling & Follow-up Streaming:** `<ResearchProgress>` polls `GET /v1/research/:id` every **2 seconds** for the first 30 seconds, every **5 seconds** until 2 minutes, and every **10 seconds** after that while the session is active. Polling stops at terminal status and refetches when the page regains visibility. A neutral delay toast appears after two seconds while submission or session loading remains pending, without assuming a cold start or hiding named-stage progress. Follow-up chat uses `POST /v1/research/:id/messages/stream` (Express SSE with `ResearchStreamEventSchema` `delta` / `done` / `error` frames) via `streamResearchFollowUp()` and `ResearchChat`.
 
 ---
 

@@ -82,6 +82,7 @@ describe('TavilySearchProvider', () => {
     const results = await provider.search('soundcore liberty 4', {
       limit: 3,
       country: 'BD',
+      timeoutMs: 15_000,
     });
 
     expect(fetchMock).toHaveBeenCalledWith(
@@ -90,6 +91,7 @@ describe('TavilySearchProvider', () => {
         method: 'POST',
         allowedHosts: ['api.tavily.com'],
         respectsRobotsTxt: false,
+        timeoutMs: 15_000,
       }),
     );
     const callBody = JSON.parse(

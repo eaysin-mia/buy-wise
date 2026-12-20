@@ -1,4 +1,5 @@
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -140,6 +141,61 @@ describe('ResearchController (HTTP pipeline)', () => {
 
     expect(quotaRes.status).toBe(429);
     expect(quotaRes.body.error?.code).toBe('AI_QUOTA_EXCEEDED');
+  });
+
+  it('logs only safe request correlation and timing metadata for research creation', async () => {
+    const loggerSpy = vi
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+    const rawInput = 'private-research-query';
+    const authorization = 'Bearer private-test-credential';
+    mockService.createResearch.mockResolvedValueOnce({
+      id: '65f1a2b3c4d5e6f7a8b9c001',
+      status: 'QUEUED',
+    });
+
+    try {
+      const res = await request(app.getHttpServer())
+        .post('/v1/research')
+        .set('x-test-user-id', 'user-1')
+        .set('x-request-id', 'research-request-001')
+        .set('Authorization', authorization)
+        .set('Idempotency-Key', 'idem-privacy-test')
+        .send({
+          rawInput,
+          inputType: 'PRODUCT_NAME',
+          mode: 'PRODUCT',
+        });
+
+      expect(res.status).toBe(202);
+      expect(mockService.createResearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          user: expect.objectContaining({ id: 'user-1' }),
+        }),
+        'idem-privacy-test',
+        expect.objectContaining({ rawInput }),
+        expect.any(Number),
+        'research-request-001',
+      );
+      expect(loggerSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'research_request_completed',
+          requestId: 'research-request-001',
+          sessionId: '65f1a2b3c4d5e6f7a8b9c001',
+          outcome: 'QUEUED',
+          durationMs: expect.any(Number),
+        }),
+        'Research request completed',
+      );
+
+      const serializedLogs = loggerSpy.mock.calls
+        .map(([message]) => JSON.stringify(message))
+        .join('\n');
+      expect(serializedLogs).not.toContain(rawInput);
+      expect(serializedLogs).not.toContain(authorization);
+    } finally {
+      loggerSpy.mockRestore();
+    }
   });
 
   it('matches public GET /v1/research/share/:token before GET :id and returns expected action/delete status codes', async () => {

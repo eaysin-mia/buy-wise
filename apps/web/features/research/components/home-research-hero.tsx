@@ -28,7 +28,10 @@ import {
   ResearchComposer,
 } from "@/features/research/components/research-composer"
 import { ResearchSuggestions } from "@/features/research/components/research-suggestions"
-import { useStartResearch } from "@/features/research/hooks/mutations"
+import {
+  useDelayedResearchToast,
+  useStartResearch,
+} from "@/features/research/hooks/mutations"
 import {
   createResearchIdempotencyKey,
   savePendingResearchDraft,
@@ -85,6 +88,7 @@ export function HomeResearchHero() {
   const [lastPayload, setLastPayload] = useState<StartResearchPayload | null>(
     null
   )
+  useDelayedResearchToast(startMutation.isPending)
 
   useEffect(() => {
     router.prefetch(APP_ROUTES.RESEARCH)

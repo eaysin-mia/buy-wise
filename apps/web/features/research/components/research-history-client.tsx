@@ -23,7 +23,10 @@ import {
   ResearchComposer,
 } from "@/features/research/components/research-composer"
 import { ResearchSuggestions } from "@/features/research/components/research-suggestions"
-import { useStartResearch } from "@/features/research/hooks/mutations"
+import {
+  useDelayedResearchToast,
+  useStartResearch,
+} from "@/features/research/hooks/mutations"
 import {
   createResearchIdempotencyKey,
   savePendingResearchDraft,
@@ -42,6 +45,7 @@ export function ResearchHistoryClient({
   const { data: clientSession } = useSession(authClient)
   const startMutation = useStartResearch()
   const [lastDraft, setLastDraft] = useState<string | null>(null)
+  useDelayedResearchToast(startMutation.isPending)
 
   const isGuestLimitReached =
     Boolean(clientSession?.user.isAnonymous) &&

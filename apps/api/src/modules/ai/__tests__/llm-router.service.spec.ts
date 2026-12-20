@@ -160,6 +160,7 @@ describe('Provider Retry-After & Error Normalization', () => {
       promptVersion: 'v1',
     });
     expect(result.data).toEqual({ ok: true });
+    expect(result.modelInfo.model).toBe('gemini-3.5-flash-lite');
 
     const firstCallInit = fetchMock.mock.calls[0]?.[1] as RequestInit;
     expect(firstCallInit.signal).toBeInstanceOf(AbortSignal);
@@ -346,7 +347,7 @@ describe('LlmRouterService', () => {
         data: { ok: true },
         modelInfo: {
           provider: 'gemini',
-          model: 'gemini-2.5-flash',
+          model: 'gemini-3.5-flash-lite',
           promptVersion: 'test.v1',
         },
       });
@@ -365,6 +366,30 @@ describe('LlmRouterService', () => {
     expect(result.data).toEqual({ ok: true });
     expect(noopSleep).toHaveBeenCalledTimes(1);
     expect(noopSleep).toHaveBeenCalledWith(5000);
+  });
+
+  it('skips provider calls when the remaining execution budget is insufficient', async () => {
+    const primaryGenerate = vi.fn();
+    const fallbackGenerate = vi.fn();
+    const primary = createMockPort('gemini', { generate: primaryGenerate });
+    const fallback = createMockPort('openai-compatible-fallback', {
+      generate: fallbackGenerate,
+    });
+    const router = new LlmRouterService(primary, fallback);
+
+    await expect(
+      router.generate({
+        schema,
+        system: 'test',
+        input: { query: 'phone' },
+        promptVersion: 'test.v1',
+        timeoutMs: 500,
+      }),
+    ).rejects.toMatchObject({
+      retryable: false,
+    } satisfies Partial<AiProviderError>);
+    expect(primaryGenerate).not.toHaveBeenCalled();
+    expect(fallbackGenerate).not.toHaveBeenCalled();
   });
 
   it('throws EmbeddingUnavailableError without calling fallback when primary embed fails', async () => {

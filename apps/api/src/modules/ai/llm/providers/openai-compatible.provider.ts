@@ -78,6 +78,7 @@ export class OpenAiCompatibleProvider implements LlmPort {
         }),
       },
       'Fallback LLM',
+      args.timeoutMs,
     );
 
     if (!response.ok) {
@@ -152,6 +153,7 @@ export class OpenAiCompatibleProvider implements LlmPort {
         }),
       },
       'Fallback LLM',
+      args.timeoutMs,
     );
 
     if (!response.ok) {
