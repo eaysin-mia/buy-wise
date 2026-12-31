@@ -41,7 +41,31 @@ Delivers the interactive BuyWise Next.js App Router pages for product discovery,
 #### Scenario: Live research session transitions from polling progress to report and chat
 
 - **WHEN** a user opens `/research/[id]` for a `QUEUED` or `RUNNING` session
-- **THEN** `ResearchProgress` polls every 2 seconds until `COMPLETED` or `PARTIAL`, then renders `ReportView` and `ResearchChat`
+- **THEN** `ResearchProgress` polls promptly with an adaptive interval that backs off during prolonged work, refreshes promptly when the page becomes visible again, stops polling at a terminal status, and then renders `ReportView` and `ResearchChat` for completed sessions
+
+### Requirement: Delayed research requests receive honest, recoverable feedback
+
+The research UI SHALL show a dismissible delay toast when a submission or research-session/report load remains pending beyond two seconds, without claiming an unverified cause; it SHALL retain the existing stage progress and expose actionable errors if the request fails.
+
+#### Scenario: Research submission has not yet been accepted
+
+- **WHEN** submitting new research remains pending beyond two seconds
+- **THEN** the UI displays a neutral message that research is starting and progress will appear after acceptance, without claiming that the server is waking from a cold start
+
+#### Scenario: Existing research link is still loading
+
+- **WHEN** loading a research session or report remains pending beyond two seconds
+- **THEN** the UI displays a neutral loading-delay toast and keeps its loading state until data arrives or an error is shown
+
+#### Scenario: Accepted research is progressing
+
+- **WHEN** the API has accepted the request and the session is `QUEUED` or `RUNNING`
+- **THEN** the UI uses the existing named-stage progress view instead of repeating the delayed-submission toast
+
+#### Scenario: Research request fails
+
+- **WHEN** a submission, session load, or report load fails
+- **THEN** the UI dismisses the delay toast and presents an actionable error state without discarding the user's submitted research text
 
 ### Requirement: Dynamic sitemap and robots rules index public catalog and exclude private routes
 
@@ -126,6 +150,24 @@ Delivers the interactive BuyWise Next.js App Router pages for product discovery,
 - **THEN** the UI saves the unsent draft in `sessionStorage`, presents sign-in/sign-up actions linking to `/auth/sign-in?redirectTo=...` and `/auth/sign-up?redirectTo=...`, and restores the draft in `ResearchComposer` after authentication
 
 #### Scenario: Auth pages inform anonymous guests that their previous research will be saved
-
 - **WHEN** an anonymous guest opens `/auth/sign-in` or `/auth/sign-up`
 - **THEN** the page displays a clear notice that their previous research session will be saved to their account and redirects to `redirectTo` (or `/research` by default) upon completion
+
+### Requirement: Interactive conversational action and preference cards in ResearchChat
+
+`ResearchChat` SHALL render a `ResearchActionCard` below any assistant message carrying an `actionProposal`, displaying an inline `@workspace/ui/components/questionnaire` slot/preference prompt for `NEEDS_INPUT`, an editable human-in-the-loop confirmation card (with `GuestUpgradePrompt` for guests on account-only actions) for `READY_TO_CONFIRM`, and a receipt badge with deep links for `EXECUTED` or `CANCELLED`.
+
+#### Scenario: NEEDS_INPUT proposal renders inline slot and preference questionnaire
+
+- **WHEN** an assistant message arrives with `actionProposal.status === "NEEDS_INPUT"`
+- **THEN** `ResearchActionCard` renders the clarification questions and quick-pick options, and submitting answers posts a follow-up turn to resolve the pending action
+
+#### Scenario: READY_TO_CONFIRM proposal requires explicit user confirmation before execution
+
+- **WHEN** an assistant message arrives with `actionProposal.status === "READY_TO_CONFIRM"` for a signed-in registered user
+- **THEN** `ResearchActionCard` displays the preference changes (if any) and action parameters with **Confirm & Run** and **Cancel** buttons, calling `POST /v1/research/:id/actions/confirm` or `/cancel` only on click
+
+#### Scenario: Anonymous guest sees GuestUpgradePrompt for account-only READY_TO_CONFIRM actions
+
+- **WHEN** an anonymous guest views a `READY_TO_CONFIRM` card where `requiresAccount === true`
+- **THEN** `ResearchActionCard` displays `GuestUpgradePrompt` linking to sign-in/sign-up with `redirectTo` back to `/research/[id]` instead of calling the confirm endpoint

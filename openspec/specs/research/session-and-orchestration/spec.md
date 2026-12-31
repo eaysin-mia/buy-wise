@@ -79,7 +79,7 @@ The API SHALL expose owner-scoped `GET /v1/research/:id/report`, `POST /v1/resea
 
 ### Requirement: Multi-stage research execution with fast-path start and freshness reuse
 
-Queued sessions SHALL progress asynchronously through ordered `ResearchStage` stages via atomic worker lease claiming (`RESEARCH_STAGE`) with fast-path execution and freshness DB reuse (`6h` prices/stock, `7d` reviews, `30d` specs), honoring cancellation before finalizing an evidence-gated `researchReport`.
+Queued sessions SHALL progress asynchronously through ordered `ResearchStage` stages via atomic worker lease claiming (`RESEARCH_STAGE`) with fast-path execution and freshness DB reuse (`6h` prices/stock, `7d` reviews, `30d` specs), honoring cancellation before finalizing an evidence-gated `researchReport`. The fast path SHALL be registered with the runtime's background lifecycle and SHALL stop before its execution deadline with persisted job and session state.
 
 #### Scenario: Completed pipeline writes evidence-gated report and updates session status
 
@@ -95,6 +95,30 @@ Queued sessions SHALL progress asynchronously through ordered `ResearchStage` st
 
 - **WHEN** a `researchSession` remains in `RUNNING` state without updates past the configured stale session timeout
 - **THEN** the session reaper transitions it to `FAILED` with diagnostic failure metadata
+
+#### Scenario: Accepted research remains registered after the HTTP response
+
+- **WHEN** `POST /v1/research` returns `202 Accepted` while its fast path is still running
+- **THEN** the runtime continues tracking that work until it completes or reaches its execution deadline, rather than relying on an untracked background promise
+
+#### Scenario: Research approaches its execution deadline
+
+- **WHEN** the remaining execution budget is insufficient to safely continue the current research work
+- **THEN** the system records a non-success outcome and persists recoverable job/session state before the runtime deadline
+
+### Requirement: Research request and stage latency is attributable without recording query contents
+
+The system SHALL emit structured timing data that correlates research request acceptance and stage outcomes by request and session identifiers without recording raw user input, credentials, or personal data.
+
+#### Scenario: Research request timing is emitted
+
+- **WHEN** the API accepts or rejects a research creation request
+- **THEN** its timing event identifies the request, outcome, and elapsed time without including the submitted query text
+
+#### Scenario: Research stage timing is available
+
+- **WHEN** a research stage starts, completes, skips, or fails
+- **THEN** its stage key, outcome, elapsed time, request correlation, and research session identifier are available for diagnosis without exposing prompts or credentials
 
 ### Requirement: Grounded conversational follow-up Q&A on stored session evidence
 
@@ -176,6 +200,54 @@ Better Auth's `anonymous` plugin SHALL invoke `AuthAccountLinkRegistry` in `onLi
 
 - **WHEN** an anonymous guest completes 1 research session and then registers or signs in via Better Auth
 - **THEN** `onLinkAccount` transfers their `researchSession`, `researchReport`, and `researchMessage` records to the new user account within a transaction
+
+### Requirement: Preference-aware slot filling in research follow-up messages
+
+When a follow-up message requests an action, the research service SHALL resolve catalog entities (`productId`, `variantId`) from verified session or catalog records, inspect the user's `userPreference` (when registered), and attach an `actionProposal` on the persisted assistant `researchMessage` in `NEEDS_INPUT` status (with `clarifications` and `missingFields`) when required parameters or preferences are missing or disabled, or `READY_TO_CONFIRM` status when complete.
+
+#### Scenario: Missing target price or disabled notification channel triggers NEEDS_INPUT
+
+- **WHEN** a registered user with `notifications.email = false` asks `"Notify me by email when Galaxy A55 drops in price"` without specifying a target price or percent drop
+- **THEN** the assistant reply includes `actionProposal.status = "NEEDS_INPUT"`, `missingFields` listing the alert threshold and email notification preference, and `clarifications` asking for both
+
+#### Scenario: Complete parameters with satisfied preferences produce READY_TO_CONFIRM
+
+- **WHEN** a registered user with `notifications.inApp = true` asks `"Set an in-app alert for Galaxy A55 below 38000 BDT"` and the product resolves to a verified `variantId`
+- **THEN** the assistant reply includes `actionProposal.status = "READY_TO_CONFIRM"` with the resolved `variantId`, `targetPriceMinor: 3800000`, `channels: ["IN_APP"]`, and `requiresAccount: true`
+
+#### Scenario: Missing baseline price for PERCENT_DROP asks for TARGET_PRICE instead
+
+- **WHEN** a user requests a percentage-drop alert for a product variant that has no active `currentLowest` baseline price
+- **THEN** the assistant reply returns `actionProposal.status = "NEEDS_INPUT"` asking for a `TARGET_PRICE` threshold rather than proposing an invalid `PERCENT_DROP` alert
+
+#### Scenario: Ambiguous product reference triggers a single-select clarification
+
+- **WHEN** a user requests an action without naming a unique product and multiple session or catalog products match
+- **THEN** the assistant reply returns `actionProposal.status = "NEEDS_INPUT"` with a `SINGLE_SELECT` clarification listing the candidate products instead of guessing
+
+### Requirement: Human-in-the-loop action confirmation with preference-first execution
+
+`POST /v1/research/:id/actions/confirm` (`@Session()`, owner-only, rate-limited, requiring `Idempotency-Key`) SHALL atomically transition `actionProposal.status` (`READY_TO_CONFIRM` to `EXECUTING` to `EXECUTED`), enforce registered `ACCOUNT` auth for user-state actions, re-validate overrides and `SafeFetcher` URLs server-side, persist any `preferencePatch` first, and execute the deterministic backend service.
+
+#### Scenario: Preference update is saved before executing the requested action
+
+- **WHEN** a registered user confirms an `actionProposal` that includes both `preferencePatch: { notifications: { email: true, inApp: true, webPush: false } }` and `CREATE_PRICE_ALERT`
+- **THEN** the API persists the updated `userPreference` first, creates the `priceAlert`, marks `actionProposal.status = "EXECUTED"`, and returns `200 OK`
+
+#### Scenario: Concurrent or duplicate confirmation never executes twice
+
+- **WHEN** two concurrent `POST /v1/research/:id/actions/confirm` requests arrive with different `Idempotency-Key` headers for the same `actionId`
+- **THEN** only the first request transitions `READY_TO_CONFIRM` to `EXECUTING` and runs the action, while the second returns `409 Conflict` (and matching `Idempotency-Key` retries within 24h replay the `EXECUTED` response)
+
+#### Scenario: Anonymous guest confirming an account-only action is rejected with 403
+
+- **WHEN** an anonymous guest calls `POST /v1/research/:id/actions/confirm` for `CREATE_PRICE_ALERT`, `SAVE_PRODUCT`, or `SET_USER_PREFERENCE`
+- **THEN** the API responds with `403 Forbidden` without mutating preferences, alerts, or saved products
+
+#### Scenario: Cancelling a pending action marks it CANCELLED without side effects
+
+- **WHEN** the session owner calls `POST /v1/research/:id/actions/cancel` with `{ messageId, actionId }`
+- **THEN** the API transitions `actionProposal.status` to `"CANCELLED"` without executing any write service and returns `200 OK`
 
 ### Requirement: Background query parsing refunds quota for clarification, meta-help, and out-of-scope outcomes
 

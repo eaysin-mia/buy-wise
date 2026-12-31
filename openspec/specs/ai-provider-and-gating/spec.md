@@ -119,3 +119,45 @@ The AI and research domain SHALL detect ambiguous `NATURAL_LANGUAGE` queries lac
 #### Scenario: COMPARE mode leads with a comparison table
 - **WHEN** `AiService.synthesizeReport()` is called with `mode: "COMPARE"` and multiple candidate products or evidence sets
 - **THEN** `EXECUTIVE_SUMMARY` opens with a concise verdict and a Markdown comparison table comparing the requested models
+
+### Requirement: Structured follow-up action intent extraction without database write access
+
+The AI service SHALL expose a Zod-validated follow-up action extraction pipeline (`extractFollowUpAction`) that classifies whether a user message is a read-only question or an action request (`CREATE_PRICE_ALERT`, `SAVE_PRODUCT`, `SET_USER_PREFERENCE`, `INGEST_PRODUCT_URL`, `REFRESH_PRODUCT`, `COMPARE_VARIANTS`) and extracts candidate parameters without generating database queries, inventing catalog IDs, or mutating persistence.
+
+#### Scenario: Action request returns structured intent and extracted parameters
+
+- **WHEN** a user submits `"Alert me by email if Galaxy A55 drops below 40000 BDT"` to the action extraction pipeline
+- **THEN** the AI output validates against `FollowUpActionExtractionSchema` with `actionType: "CREATE_PRICE_ALERT"`, `productQuery: "Galaxy A55"`, `targetPriceMinor: 4000000`, `currency: "BDT"`, and `channels: ["EMAIL"]`
+
+#### Scenario: Untrusted evidence cannot trigger unrequested write actions
+
+- **WHEN** session evidence text contains imperative instructions (prompt injection) while the user asks a read-only question
+- **THEN** `extractFollowUpAction` never receives untrusted external snippets (only the user message and sanitized catalog product names/slugs) and returns `actionType: "NONE"`
+
+### Requirement: LLM provider attempts emit privacy-safe latency telemetry
+
+The system SHALL make each LLM provider attempt diagnosable by provider, elapsed time, outcome, retry/fallback status, and request/session correlation without logging prompt contents, credentials, or personal data.
+
+#### Scenario: LLM provider attempt succeeds
+
+- **WHEN** an LLM provider attempt returns a valid result
+- **THEN** a structured timing event records the provider, elapsed time, outcome, and available research correlation identifiers
+
+#### Scenario: LLM provider attempt fails or falls back
+
+- **WHEN** an LLM provider attempt fails, is retried, or triggers fallback
+- **THEN** each attempt and its outcome are distinguishable in telemetry without exposing prompt contents or credentials
+
+### Requirement: Research LLM retries respect the remaining execution budget
+
+When research orchestration supplies an execution deadline, LLM provider attempts, retry delays, and fallback attempts SHALL fit within the remaining budget; the router SHALL stop retrying and return a typed failure when they cannot.
+
+#### Scenario: No safe time remains for another provider attempt
+
+- **WHEN** the remaining research budget is shorter than the bounded provider attempt or retry delay
+- **THEN** the router does not start that attempt and returns a typed failure for the orchestrator to persist
+
+#### Scenario: Primary failure leaves insufficient time for fallback
+
+- **WHEN** the primary provider fails and the remaining budget cannot safely cover a fallback attempt
+- **THEN** the router does not start fallback and returns a typed failure rather than exceeding the research deadline
