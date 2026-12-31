@@ -99,12 +99,17 @@ Use the MongoDB `job` collection (atomic `findOneAndUpdate` leases with `lockedU
 
 | Job     | Schedule           | Endpoint                    | Work                                                                                                                     |
 | :------ | :----------------- | :-------------------------- | :----------------------------------------------------------------------------------------------------------------------- |
-| `tick`  | Every 10 min       | `POST /internal/jobs/tick`  | Listing refresh, review ingestion, stalled/retry research stages, alert evaluation, notifications (35s budget per tick). |
+| `tick`  | Every 15 min       | `POST /internal/jobs/tick`  | Listing refresh, review ingestion, stalled/retry research stages, alert evaluation, notifications (35s budget per tick). |
 | `daily` | Daily at 03:00 UTC | `POST /internal/jobs/daily` | Price rollups and Atlas M0 storage guard.                                                                                |
 
-No external scheduler is configured. The API's `/internal/jobs/*` endpoints remain protected by `INTERNAL_JOB_SECRET` and are not routed publicly. A scheduler can be added later if the runtime requires periodic work.
+Static Vercel path schedules trigger the existing protected `/internal/jobs/*`
+endpoints. `buywise-tick` runs every 15 minutes and `buywise-daily` runs at
+03:00 UTC. Set `INTERNAL_JOB_SECRET` and `CRON_SECRET` to the same secret
+value; direct callers use `x-internal-secret`, while Vercel path schedules use
+the matching Bearer credential. The routes remain protected and execute no work
+when authentication is missing or invalid.
 
-> **Interactive research latency:** `POST /v1/research` and `POST /v1/products/resolve` must start fast-path research stages immediately (background execution within the request/worker lifecycle) rather than waiting up to 10 minutes for the next `tick` schedule. `tick` acts as the retry/recovery worker if an in-flight research job stalls or times out.
+> **Interactive research latency:** `POST /v1/research` and `POST /v1/products/resolve` must start fast-path research stages immediately (background execution within the request/worker lifecycle) rather than waiting up to 15 minutes for the next `tick` schedule. `tick` acts as the retry/recovery worker if an in-flight research job stalls or times out.
 
 **Research latency attribution:** Request acceptance and each research stage emit privacy-safe structured timing events correlated with `x-request-id` and `sessionId`. Search and LLM provider attempts also emit provider, outcome, and elapsed milliseconds. Raw research text, prompts, credentials, and vendor response bodies must not enter logs.
 

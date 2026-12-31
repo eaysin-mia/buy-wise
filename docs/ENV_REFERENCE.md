@@ -31,6 +31,7 @@ Validated at startup by `apiEnvSchema` in [`apps/api/src/infra/env.ts`](../apps/
 | Variable              | Type / Default                            | Prod Required | Description & Where to Obtain                                                                                          |
 | :-------------------- | :---------------------------------------- | :------------ | :--------------------------------------------------------------------------------------------------------------------- |
 | `INTERNAL_JOB_SECRET` | Optional; min 32 characters in production | **Yes**       | Protects API `POST /internal/jobs/tick` and `POST /internal/jobs/daily`; generate locally with `openssl rand -hex 32`. |
+| `CRON_SECRET`         | Optional; min 32 characters in production | **Yes**       | Vercel path schedule credential. Set it to the same value as `INTERNAL_JOB_SECRET`; do not log or expose this value. |
 
 ### AI / LLM Providers
 
@@ -99,7 +100,8 @@ Validated by `serverEnvSchema` in [`apps/web/lib/env.ts`](../apps/web/lib/env.ts
    - Vercel Services is currently Beta and available on all plans.
    - Turborepo may warn that Vercel project variables are not declared in `turbo.json`. Keep build-time inputs explicit; do not pass runtime-only API credentials or service bindings into build tasks just to suppress this warning. Next.js `NEXT_PUBLIC_*` inputs are covered by Turbo framework inference.
 2. **Configure secrets directly in Vercel; never commit them:**
-   - API service: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `INTERNAL_JOB_SECRET`, provider credentials required by the selected LLM/search/email providers.
+   - API service: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `INTERNAL_JOB_SECRET`, `CRON_SECRET`, and provider credentials required by the selected LLM/search/email providers.
+   - Set `CRON_SECRET` and `INTERNAL_JOB_SECRET` to the same value.
    - Web service: the `API_URL` binding is injected automatically; no scheduler secret is required.
    - Vercel Hobby function usage is capped by included monthly limits. Current documentation lists 1,000,000 function invocations, 4 CPU-hours, 360 GB-hours of provisioned memory, and 10 GB of Fast Origin Transfer. Usage over Hobby limits can pause functionality until the applicable reset; it is not billed as Pro on-demand usage.
    - Vercel Services includes the first 1,000,000 service-binding requests on Hobby. Function and transfer usage still count against the plan's included limits.
@@ -108,8 +110,15 @@ Validated by `serverEnvSchema` in [`apps/web/lib/env.ts`](../apps/web/lib/env.ts
    - Keep `maxPoolSize: 5` (Atlas M0 connection/memory limits).
    - Better Auth creates its own indexes on boot; Mongoose creates application indexes.
 4. **Scheduler status:**
-   - No external scheduler is configured. No GitHub Actions workflow or public web relay is used.
-   - The API's protected `/internal/jobs/*` endpoints remain available for a future authenticated scheduler or manual operational trigger.
+   - `vercel.json` defines `buywise-tick` every 15 minutes and `buywise-daily` once daily at 03:00 UTC.
+   - Both schedules target their existing `POST /internal/jobs/*` API routes and require valid internal authentication.
+   - **Local:** run `vercel dev`, then in another terminal invoke `vercel schedules invoke buywise-tick --local` or `vercel schedules invoke buywise-daily --local`. Vercel Services schedules may require manual route verification if local service schedule support reports `DEV_SCHEDULE_SERVICE_FUNCTION_UNSUPPORTED`.
+   - **Preview:** static schedules are inactive in Preview by default. Enable only the needed schedule for safe testing with `vercel schedules enable <name> --git-branch <branch> --for 2h`.
+   - **Production:** static schedules become active when the deployment becomes production. Monitor them in the Vercel dashboard under Observability → Schedules.
+   - **Manual one-time:** use `vercel schedules invoke buywise-tick` or `vercel schedules invoke buywise-daily` for the production schedule. Direct API testing requires `x-internal-secret` or a matching Bearer credential.
+   - **Pause/rerun:** disable or enable a schedule by name in the dashboard or CLI. Renaming is not an operational pause; it creates a new schedule and resets its state/history.
+   - **Retry:** schedule targets do not add schedule-level retries. MongoDB queue jobs retain their existing exponential-backoff and dead-letter lease behavior.
+   - **Monitoring:** inspect execution history, duration, outcome, and structured API logs. Logs include only privacy-safe counts, timing, outcome, and request ID; never include credentials or raw work/provider content.
 5. **Pre-deploy verification:**
 
    ```bash

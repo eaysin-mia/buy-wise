@@ -124,6 +124,7 @@ This roadmap defines the step-by-step milestones to build BuyWise. Mark tasks `[
 - [x] Privacy audit: confirm PII is never sent to LLM; confirm no reviewer names or profile IDs are stored.
 - [x] Atlas M0 storage guard: `daily` job halts ingestion at 400 MB; `GET /v1/admin/storage` verified.
 - [x] Verify `x-internal-secret` guard on all `/internal/jobs/*` routes.
+- [x] Configure static Vercel schedules for protected `tick` and `daily` internal job routes with privacy-safe run observability and 15-minute/03:00 UTC cadence.
 - [x] Verify CORS config with `WEB_ORIGIN` for Vercel → Cloud Run deploy.
 - [x] Security headers audit: CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` in `next.config.ts`.
 - [x] Production build verification: `pnpm build` across all packages with zero errors.

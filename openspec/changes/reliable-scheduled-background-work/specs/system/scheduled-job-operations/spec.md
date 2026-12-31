@@ -14,7 +14,7 @@ job routes.
 #### Scenario: Tick schedule is configured
 - **WHEN** Vercel loads the production deployment configuration
 - **THEN** the `buywise-tick` schedule is defined for
-  `*/10 * * * *` UTC and targets `POST /internal/jobs/tick`
+  `*/15 * * * *` UTC and targets `POST /internal/jobs/tick`
 
 #### Scenario: Daily schedule is configured
 - **WHEN** Vercel loads the production deployment configuration

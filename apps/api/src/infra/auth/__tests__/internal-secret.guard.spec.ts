@@ -69,4 +69,20 @@ describe('InternalSecretGuard', () => {
       ),
     ).toBe(true);
   });
+
+  it('returns true when Authorization Bearer matches', () => {
+    const guard = createGuard('super-secret-value');
+    expect(
+      guard.canActivate(
+        createContext({ authorization: 'Bearer super-secret-value' }),
+      ),
+    ).toBe(true);
+  });
+
+  it('rejects an invalid Authorization Bearer credential', () => {
+    const guard = createGuard('super-secret-value');
+    expect(() =>
+      guard.canActivate(createContext({ authorization: 'Bearer wrong' })),
+    ).toThrow(ForbiddenException);
+  });
 });

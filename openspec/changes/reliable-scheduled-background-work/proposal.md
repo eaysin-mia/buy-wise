@@ -10,7 +10,7 @@ external invocation and can stall without a reliable trigger.
 ## What Changes
 
 - Configure named static Vercel schedules for `POST /internal/jobs/tick` every
-  10 minutes and `POST /internal/jobs/daily` once daily at 03:00 UTC.
+  15 minutes and `POST /internal/jobs/daily` once daily at 03:00 UTC.
 - Preserve the existing MongoDB queue, job leases, backoff, and internal secret
   guard; do not replace them with Redis, BullMQ, timers, or a new queue service.
 - Keep route authentication compatible with both manual `x-internal-secret`
@@ -33,7 +33,7 @@ external invocation and can stall without a reliable trigger.
 ### Modified Capabilities
 
 - `system/job-queue-and-health`: The existing tick job gains a first-class
-  10-minute Vercel trigger and scheduled-run metrics while retaining its
+  15-minute Vercel trigger and scheduled-run metrics while retaining its
   internal-secret and 35-second work budget requirements.
 - `commerce/pricing-and-history`: The existing daily internal rollup gains a
   first-class 03:00 UTC Vercel trigger while retaining storage-ceiling skip

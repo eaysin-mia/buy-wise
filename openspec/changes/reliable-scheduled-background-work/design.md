@@ -15,7 +15,7 @@ a queue consumer.
 ## Goals / Non-Goals
 
 **Goals:**
-- Trigger `tick` every 10 minutes and `daily` at 03:00 UTC.
+- Trigger `tick` every 15 minutes and `daily` at 03:00 UTC.
 - Preserve existing internal authentication and MongoDB job behavior.
 - Add privacy-safe scheduled-run metrics and test coverage.
 - Document local, Preview, production, manual, pause, rerun, and retry use.
@@ -39,7 +39,7 @@ syntax:
 {
   "schedules": {
     "buywise-tick": {
-      "schedule": "*/10 * * * *",
+      "schedule": "*/15 * * * *",
       "timezone": "UTC",
       "path": "/internal/jobs/tick",
       "requestMethod": "POST"
@@ -112,11 +112,9 @@ for operational diagnosis but is not part of scheduled log attributes.
 
 ## Risks / Trade-offs
 
-- **Hobby cadence limit** → Vercel currently requires at least 15-minute
-  intervals on Hobby, while the requested tick is 10 minutes. Production
-  therefore requires a Vercel plan that supports the 10-minute cadence. If the
-  active project remains on Hobby, the exact implementation should not be
-  deployed as a 10-minute schedule.
+- **Hobby cadence limit** → Vercel requires at least 15-minute intervals on
+  Hobby. The tick cadence is therefore configured as `*/15 * * * *` so the
+  exact schedule is compatible with the project's free plan.
 - **Path target public reachability** → The route remains on the public
   deployment surface but is protected by internal authentication. No route
   rewrite from the web service is needed beyond the existing API service

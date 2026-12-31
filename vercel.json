@@ -59,5 +59,19 @@
         "service": "web"
       }
     }
-  ]
+  ],
+  "schedules": {
+    "buywise-tick": {
+      "schedule": "*/15 * * * *",
+      "timezone": "UTC",
+      "path": "/internal/jobs/tick",
+      "requestMethod": "POST"
+    },
+    "buywise-daily": {
+      "schedule": "0 3 * * *",
+      "timezone": "UTC",
+      "path": "/internal/jobs/daily",
+      "requestMethod": "POST"
+    }
+  }
 }

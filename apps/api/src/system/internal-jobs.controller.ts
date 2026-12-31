@@ -48,11 +48,17 @@ export class InternalJobsController {
   async runTick(@Req() request?: Request): Promise<InternalTickResultDto> {
     const requestId = request ? getRequestId(request) : undefined;
     const startMs = Date.now();
+    this.logger.log({
+      event: 'scheduled_job_started',
+      job: 'tick',
+      requestId,
+    });
     const reclaimed = await this.jobs.reclaimExpired(startMs);
     const reapedSessions =
       await this.researchService.reapStaleSessions(startMs);
     let processed = 0;
     let failed = 0;
+    let skipped = 0;
 
     while (Date.now() - startMs < TICK_BUDGET_MS) {
       const job = await this.jobs.claimNextDue({
@@ -72,6 +78,8 @@ export class InternalJobsController {
           await this.researchOrchestrator.executeQueuedJob(job, requestId);
         } else if (job.type === 'EVALUATE_ALERTS') {
           await this.alertsService.executeQueuedJob(job);
+        } else {
+          skipped += 1;
         }
         await this.jobs.complete(job.id);
         processed += 1;
@@ -86,19 +94,96 @@ export class InternalJobsController {
       }
     }
 
-    return { reclaimed, reapedSessions, processed, failed };
+    const durationMs = Date.now() - startMs;
+    const outcome: InternalTickResultDto['outcome'] =
+      processed === 0 && failed === 0
+        ? 'NO_WORK'
+        : processed > 0 && failed > 0
+          ? 'PARTIAL'
+          : failed > 0
+            ? 'FAILURE'
+            : 'SUCCESS';
+    const result = {
+      reclaimed,
+      reapedSessions,
+      processed,
+      failed,
+      durationMs,
+      outcome,
+      retryCount: failed,
+      skipped,
+      ...(requestId ? { requestId } : {}),
+    };
+    this.logger.log({
+      event: 'scheduled_job_finished',
+      job: 'tick',
+      requestId,
+      durationMs,
+      outcome,
+      reclaimed,
+      reapedSessions,
+      processed,
+      failed,
+      retryCount: failed,
+      skipped,
+    });
+    return result;
   }
 
   @Post('daily')
   @HttpCode(HttpStatus.OK)
-  async runDaily(): Promise<DailyPriceRollupResultDto> {
+  async runDaily(@Req() request?: Request): Promise<DailyPriceRollupResultDto> {
+    const requestId = request ? getRequestId(request) : undefined;
+    const startMs = Date.now();
+    this.logger.log({
+      event: 'scheduled_job_started',
+      job: 'daily',
+      requestId,
+    });
     const storage = await this.adminStorage.getStorageStats();
     if (storage.limitReached) {
+      const durationMs = Date.now() - startMs;
       this.logger.warn(
-        `Atlas M0 storage ceiling reached (${storage.totalBytes}/${storage.limitBytes} bytes); skipping daily rollup/ingestion`,
+        {
+          event: 'scheduled_job_finished',
+          job: 'daily',
+          requestId,
+          durationMs,
+          outcome: 'SKIPPED',
+          variantsProcessed: 0,
+          retryCount: 0,
+          skipped: 1,
+        },
+        'Atlas M0 storage ceiling reached; skipping daily rollup',
       );
-      return { variantsProcessed: 0 };
+      return {
+        variantsProcessed: 0,
+        durationMs,
+        outcome: 'SKIPPED',
+        retryCount: 0,
+        skipped: 1,
+        ...(requestId ? { requestId } : {}),
+      };
     }
-    return this.listingsService.runDailyPriceRollup();
+    const rollup = await this.listingsService.runDailyPriceRollup();
+    const durationMs = Date.now() - startMs;
+    this.logger.log({
+      event: 'scheduled_job_finished',
+      job: 'daily',
+      requestId,
+      durationMs,
+      outcome: 'SUCCESS',
+      variantsProcessed: rollup.variantsProcessed,
+      retryCount: 0,
+      skipped: 0,
+    });
+    return {
+      ...rollup,
+      durationMs,
+      outcome: 'SUCCESS',
+      retryCount: 0,
+      skipped: 0,
+      ...(requestId ? { requestId } : {}),
+    };
   }
 }

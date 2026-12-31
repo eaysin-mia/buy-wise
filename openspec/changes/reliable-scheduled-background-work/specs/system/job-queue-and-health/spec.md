@@ -8,7 +8,7 @@ The system SHALL expose `POST /internal/jobs/tick` guarded by
 Bearer credential backed by `INTERNAL_JOB_SECRET`) to claim and execute due
 `job` rows (including `ROLLUP_PRICES`, `REFRESH_LISTING`, `RESEARCH_STAGE`,
 and alert work) and reap stale `RUNNING` research sessions within a 35-second
-per-tick budget. Production SHALL trigger this route every 10 minutes through
+per-tick budget. Production SHALL trigger this route every 15 minutes through
 a static UTC Vercel schedule. Each run SHALL emit privacy-safe start, finish,
 duration, work, retry, skip, outcome, and request-ID telemetry.
 
@@ -18,7 +18,7 @@ duration, work, retry, skip, outcome, and request-ID telemetry.
 - **THEN** the API returns `401` or `403` and claims zero jobs
 
 #### Scenario: Valid tick request processes due jobs within budget
-- **WHEN** the 10-minute Vercel schedule or an authenticated manual caller
+- **WHEN** the 15-minute Vercel schedule or an authenticated manual caller
   invokes `POST /internal/jobs/tick`
 - **THEN** the handler claims and executes due jobs until the queue empties or
   the tick time budget is reached and returns processed and failure counts

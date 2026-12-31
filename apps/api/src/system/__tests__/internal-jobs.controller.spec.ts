@@ -53,7 +53,15 @@ describe('InternalJobsController', () => {
 
     const controller = moduleRef.get(InternalJobsController);
     const res = await controller.runDaily();
-    expect(res).toEqual({ variantsProcessed: 4 });
+    expect(res).toEqual(
+      expect.objectContaining({
+        variantsProcessed: 4,
+        outcome: 'SUCCESS',
+        retryCount: 0,
+        skipped: 0,
+        durationMs: expect.any(Number),
+      }),
+    );
     expect(runDailyPriceRollup).toHaveBeenCalledTimes(1);
   });
 
@@ -99,7 +107,15 @@ describe('InternalJobsController', () => {
 
     const controller = moduleRef.get(InternalJobsController);
     const res = await controller.runDaily();
-    expect(res).toEqual({ variantsProcessed: 0 });
+    expect(res).toEqual(
+      expect.objectContaining({
+        variantsProcessed: 0,
+        outcome: 'SKIPPED',
+        retryCount: 0,
+        skipped: 1,
+        durationMs: expect.any(Number),
+      }),
+    );
     expect(runDailyPriceRollup).not.toHaveBeenCalled();
   });
 
@@ -172,15 +188,162 @@ describe('InternalJobsController', () => {
 
     const controller = moduleRef.get(InternalJobsController);
     const res = await controller.runTick();
-    expect(res).toEqual({
-      reclaimed: 1,
-      reapedSessions: 2,
-      processed: 2,
-      failed: 0,
-    });
+    expect(res).toEqual(
+      expect.objectContaining({
+        reclaimed: 1,
+        reapedSessions: 2,
+        processed: 2,
+        failed: 0,
+        outcome: 'SUCCESS',
+        retryCount: 0,
+        skipped: 0,
+        durationMs: expect.any(Number),
+      }),
+    );
     expect(reapStaleSessions).toHaveBeenCalledTimes(1);
     expect(executeResearchJob).toHaveBeenCalledTimes(1);
     expect(complete).toHaveBeenCalledWith('65f1a2b3c4d5e6f7a8b9c010');
     expect(complete).toHaveBeenCalledWith('65f1a2b3c4d5e6f7a8b9c011');
+  });
+
+  it('returns NO_WORK when the tick queue has no due jobs', async () => {
+    const moduleRef = await Test.createTestingModule({
+      controllers: [InternalJobsController],
+      providers: [
+        {
+          provide: ListingsService,
+          useValue: { runDailyPriceRollup: vi.fn() },
+        },
+        {
+          provide: RefreshProductUseCase,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        {
+          provide: ResearchService,
+          useValue: {
+            reapStaleSessions: vi.fn(async () => 0),
+          },
+        },
+        {
+          provide: ResearchOrchestratorService,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        { provide: AlertsService, useValue: { executeQueuedJob: vi.fn() } },
+        {
+          provide: AdminStorageService,
+          useValue: {
+            getStorageStats: vi.fn(async () => ({ limitReached: false })),
+          },
+        },
+        {
+          provide: JobQueueService,
+          useValue: {
+            reclaimExpired: vi.fn(async () => 0),
+            claimNextDue: vi.fn(async () => null),
+            complete: vi.fn(),
+            failWithBackoff: vi.fn(),
+          },
+        },
+        { provide: ConfigService, useValue: new ConfigService({}) },
+      ],
+    }).compile();
+
+    const controller = moduleRef.get(InternalJobsController);
+    const res = await controller.runTick();
+    expect(res).toEqual(
+      expect.objectContaining({
+        reclaimed: 0,
+        reapedSessions: 0,
+        processed: 0,
+        failed: 0,
+        outcome: 'NO_WORK',
+        retryCount: 0,
+        skipped: 0,
+      }),
+    );
+  });
+
+  it('returns PARTIAL when one tick job succeeds and another fails', async () => {
+    const claimNextDue = vi
+      .fn()
+      .mockResolvedValueOnce({
+        id: '65f1a2b3c4d5e6f7a8b9c012',
+        type: 'ROLLUP_PRICES',
+        payload: {},
+        attempts: 1,
+        maxAttempts: 5,
+      })
+      .mockResolvedValueOnce({
+        id: '65f1a2b3c4d5e6f7a8b9c013',
+        type: 'REFRESH_LISTING',
+        payload: { listingId: '65f1a2b3c4d5e6f7a8b9c014' },
+        attempts: 1,
+        maxAttempts: 5,
+      })
+      .mockResolvedValueOnce(null);
+    const failWithBackoff = vi.fn(async () => null);
+
+    const moduleRef = await Test.createTestingModule({
+      controllers: [InternalJobsController],
+      providers: [
+        {
+          provide: ListingsService,
+          useValue: {
+            runDailyPriceRollup: vi.fn(async () => ({ variantsProcessed: 1 })),
+          },
+        },
+        {
+          provide: RefreshProductUseCase,
+          useValue: {
+            executeQueuedJob: vi.fn(async () => {
+              throw new Error('refresh failed');
+            }),
+          },
+        },
+        {
+          provide: ResearchService,
+          useValue: { reapStaleSessions: vi.fn(async () => 0) },
+        },
+        {
+          provide: ResearchOrchestratorService,
+          useValue: { executeQueuedJob: vi.fn() },
+        },
+        { provide: AlertsService, useValue: { executeQueuedJob: vi.fn() } },
+        {
+          provide: AdminStorageService,
+          useValue: {
+            getStorageStats: vi.fn(async () => ({ limitReached: false })),
+          },
+        },
+        {
+          provide: JobQueueService,
+          useValue: {
+            reclaimExpired: vi.fn(async () => 0),
+            claimNextDue,
+            complete: vi.fn(async () => null),
+            failWithBackoff,
+          },
+        },
+        { provide: ConfigService, useValue: new ConfigService({}) },
+      ],
+    }).compile();
+
+    const controller = moduleRef.get(InternalJobsController);
+    const res = await controller.runTick();
+    expect(res).toEqual(
+      expect.objectContaining({
+        processed: 1,
+        failed: 1,
+        outcome: 'PARTIAL',
+        retryCount: 1,
+      }),
+    );
+    expect(failWithBackoff).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobId: '65f1a2b3c4d5e6f7a8b9c013',
+        attempts: 1,
+        maxAttempts: 5,
+      }),
+    );
   });
 });

@@ -22,7 +22,14 @@ export class InternalSecretGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<Request>();
     const header = request.headers['x-internal-secret'];
-    const provided = Array.isArray(header) ? header[0] : header;
+    const headerSecret = Array.isArray(header) ? header[0] : header;
+    const authorization = request.headers.authorization;
+    const bearerSecret =
+      typeof authorization === 'string' &&
+      authorization.toLowerCase().startsWith('bearer ')
+        ? authorization.slice(7).trim()
+        : undefined;
+    const provided = headerSecret ?? bearerSecret;
 
     if (!provided) {
       throw new UnauthorizedException('Missing x-internal-secret header');

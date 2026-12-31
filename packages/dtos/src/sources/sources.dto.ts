@@ -212,6 +212,11 @@ export type TriggerSourceRunResponseDto = z.infer<
 
 export const DailyPriceRollupResultSchema = z.object({
   variantsProcessed: z.number().int().min(0),
+  durationMs: z.number().int().min(0).optional(),
+  outcome: z.enum(["SUCCESS", "NO_WORK", "PARTIAL", "FAILURE", "SKIPPED"]).optional(),
+  retryCount: z.number().int().min(0).optional(),
+  skipped: z.number().int().min(0).optional(),
+  requestId: z.string().min(1).max(200).optional(),
 })
 export type DailyPriceRollupResultDto = z.infer<
   typeof DailyPriceRollupResultSchema
@@ -222,6 +227,11 @@ export const InternalTickResultSchema = z.object({
   reapedSessions: z.number().int().min(0),
   processed: z.number().int().min(0),
   failed: z.number().int().min(0),
+  durationMs: z.number().int().min(0),
+  outcome: z.enum(["SUCCESS", "NO_WORK", "PARTIAL", "FAILURE", "SKIPPED"]),
+  retryCount: z.number().int().min(0),
+  skipped: z.number().int().min(0),
+  requestId: z.string().min(1).max(200).optional(),
 })
 export type InternalTickResultDto = z.infer<typeof InternalTickResultSchema>
 
