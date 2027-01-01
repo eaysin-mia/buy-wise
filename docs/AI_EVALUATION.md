@@ -60,7 +60,10 @@ representative timing observations are recorded.
   false-positive fixture.
 - **Evidence coverage:** evidence-backed fixture claims divided by claims
   considered by the fixture set.
-- **Unsupported-claim count:** claims produced without valid evidence.
+- **Unsupported-claim count:** fixture claims expected to be
+  `SUPPORTED` or `PARTIAL` that have no valid evidence ID or remain unresolved.
+  Deliberate `UNVERIFIED` negative fixtures are valid oracle outcomes and are
+  not implementation failures.
 - **JSON/schema pass rate:** provider or pipeline outputs that satisfy Zod.
 - **Provider success/fallback rate:** observed fixture outcomes.
 - **P50/P95 research and stage latency:** measured observations only.

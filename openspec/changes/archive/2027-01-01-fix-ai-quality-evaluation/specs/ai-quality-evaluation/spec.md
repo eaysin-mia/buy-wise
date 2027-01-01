@@ -47,6 +47,18 @@ success value.
 - **THEN** evidence coverage is grounded by the fixture claim/ID counts and
   unsupported claims are counted separately
 
+#### Scenario: Evidence coverage counts claims accurately
+- **WHEN** evidence fixtures contain a mix of supported, missing, stale,
+  conflicting, and partial claims
+- **THEN** evidence coverage is grounded by the fixture claim/ID counts and
+  unsupported claims are counted separately
+
+#### Scenario: Matching result requires the full oracle
+- **WHEN** a matching fixture supplies expected result, state, confidence, or
+  false-positive intent
+- **THEN** the evaluator compares the complete applicable oracle and never
+  reports success solely because a result string matches
+
 ### Requirement: Provider and latency evaluation
 The evaluator SHALL measure provider success/fallback/retry/timeout behavior
 and privacy-safe latency outcomes using mocks or real observations. Provider
@@ -110,3 +122,13 @@ failures and threshold failures SHALL set exit code `1`.
 - **WHEN** the report has no blocking failure
 - **THEN** exit code is `0`; when any blocking fixture or threshold fails,
   exit code is `1`
+
+#### Scenario: Exact exit-code behavior
+- **WHEN** the report has no blocking failure
+- **THEN** exit code is `0`; when any blocking fixture or threshold fails,
+  exit code is `1`
+
+#### Scenario: Minimum and maximum thresholds are enforced
+- **WHEN** a metric has a configured minimum or maximum
+- **THEN** it passes only when the observed value is within its configured
+  range and only blocks when `blocking: true`

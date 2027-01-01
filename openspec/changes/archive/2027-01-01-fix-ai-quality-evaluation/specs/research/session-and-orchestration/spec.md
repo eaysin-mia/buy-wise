@@ -41,6 +41,20 @@ The system SHALL emit structured timing data that correlates research request ac
 - **THEN** the report marks P50/P95 as unavailable instead of inventing or
   estimating a benchmark
 
+#### Scenario: Completion and failure rates are observed
+- **WHEN** a research run has completion or failure observations
+- **THEN** completion and failure counts are calculated only from those
+  observations and remain unavailable otherwise
+
+#### Scenario: Evaluation reports P50/P95 latency
+- **WHEN** observed research completion or stage duration samples exist
+- **THEN** the report calculates P50 and P95 from those observations
+
+#### Scenario: Baseline is unavailable
+- **WHEN** no measured latency observations exist
+- **THEN** the report marks P50/P95 as unavailable instead of inventing or
+  estimating a benchmark
+
 #### Scenario: Baseline is unavailable
 - **WHEN** no measured latency observations exist
 - **THEN** the report marks P50/P95 as unavailable instead of inventing or

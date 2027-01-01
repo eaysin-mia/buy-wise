@@ -49,6 +49,26 @@ The system SHALL compute resolved `specs` on `product` (and `productVariant` whe
 - **THEN** the evidence gate marks it unsupported/unverified and increments
   unsupported-claim count
 
+#### Scenario: Evidence outside the valid set is missing
+- **WHEN** a claim references an evidence ID not in the fixture's valid
+  evidence-ID set
+- **THEN** the claim is counted as unsupported and does not improve coverage
+
+#### Scenario: Stale or conflicting evidence is measurable
+- **WHEN** fixtures contain stale evidence or conflicting claimed/measured values
+- **THEN** the evaluator records stale-data rate and preserves supported,
+  partial, and unverified claim counts without silently choosing one conflicting value
+
+#### Scenario: Evidence coverage uses claims and valid evidence IDs
+- **WHEN** a fixture report contains claims and valid/missing evidence references
+- **THEN** evidence coverage is calculated from fixture claim and evidence-ID
+  outcomes, not from a generic boolean alone
+
+#### Scenario: Unsupported numbers and specifications remain unverified
+- **WHEN** a fixture has an unsupported numeric value or specification
+- **THEN** the evidence gate marks it unsupported/unverified and increments
+  unsupported-claim count
+
 #### Scenario: Stale or conflicting evidence is measurable
 - **WHEN** fixtures contain stale evidence or conflicting claimed/measured values
 - **THEN** the evaluator records stale-data rate and preserves supported,

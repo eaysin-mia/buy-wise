@@ -8,6 +8,11 @@ import {
   makeEvaluationVariants,
 } from './fixture-data.js';
 import type { EvaluationReport, GoldenFixture } from './evaluation.js';
+import {
+  EvidenceFixtureExpectedSchema,
+  type EvidenceClaimFixture,
+  type EvidenceFixtureExpected,
+} from './evaluation.js';
 
 function normalizeCategory(value: string): string {
   return value.toLowerCase().replace(/s$/, '');
@@ -207,10 +212,79 @@ export function evaluateMatchingFixtures(fixtures: readonly GoldenFixture[]): {
   };
 }
 
-interface EvidenceClaimFixture {
-  evidenceIds?: string[];
-  support?: string;
-  unresolved?: boolean;
+function claimHasValidEvidence(
+  claim: EvidenceClaimFixture,
+  validEvidenceIds: readonly string[],
+): boolean {
+  const hasValidId = claim.evidenceIds.some((id) =>
+    validEvidenceIds.includes(id),
+  );
+  return (
+    hasValidId && claim.support !== 'UNVERIFIED' && claim.unresolved !== true
+  );
+}
+
+function claimRequiresUnsupportedCount(claim: EvidenceClaimFixture): boolean {
+  if (claim.support === 'SUPPORTED' || claim.support === 'PARTIAL') {
+    return true;
+  }
+  return false;
+}
+
+function countClaimGrounding(
+  claims: readonly EvidenceClaimFixture[],
+  validEvidenceIds: readonly string[],
+): {
+  supportedClaims: number;
+  unsupportedClaimCount: number;
+} {
+  let supportedClaims = 0;
+  let unsupportedClaimCount = 0;
+
+  for (const claim of claims) {
+    if (claimHasValidEvidence(claim, validEvidenceIds)) {
+      supportedClaims += 1;
+      continue;
+    }
+    if (claimRequiresUnsupportedCount(claim)) {
+      unsupportedClaimCount += 1;
+    }
+  }
+
+  return { supportedClaims, unsupportedClaimCount };
+}
+
+function evidenceFixtureMatchesOracle(
+  expected: EvidenceFixtureExpected,
+  claims: readonly EvidenceClaimFixture[],
+  validEvidenceIds: readonly string[],
+): boolean {
+  const grounding = countClaimGrounding(claims, validEvidenceIds);
+
+  if (expected.support === 'UNVERIFIED') {
+    return (
+      claims.length > 0 &&
+      grounding.supportedClaims === 0 &&
+      grounding.unsupportedClaimCount === 0
+    );
+  }
+  if (expected.support === 'SUPPORTED') {
+    return (
+      grounding.unsupportedClaimCount === 0 &&
+      grounding.supportedClaims === claims.length &&
+      claims.length > 0
+    );
+  }
+  if (expected.support === 'PARTIAL') {
+    if (grounding.supportedClaims === 0) {
+      return false;
+    }
+    if (grounding.supportedClaims < claims.length) {
+      return true;
+    }
+    return expected.conflict === true;
+  }
+  return false;
 }
 
 export function evaluateEvidenceFixtures(fixtures: readonly GoldenFixture[]): {
@@ -235,15 +309,13 @@ export function evaluateEvidenceFixtures(fixtures: readonly GoldenFixture[]): {
 
   for (const fixture of evidenceFixtures) {
     let fixturePassed = true;
-    const claims = Array.isArray(fixture.expected.claims)
-      ? (fixture.expected.claims as EvidenceClaimFixture[])
-      : undefined;
+    const expected = EvidenceFixtureExpectedSchema.parse(fixture.expected);
+    const claims = expected.claims;
     if (claims === undefined) {
       totalClaims += 1;
-      if (fixture.expected.support === 'UNVERIFIED') {
-        unsupportedClaimCount += 1;
+      if (expected.support === 'UNVERIFIED') {
         fixturePassed = true;
-      } else if (fixture.expected.evidenceCoverage === true) {
+      } else if (expected.evidenceCoverage === true) {
         supportedClaims += 1;
       } else {
         fixturePassed = false;
@@ -253,54 +325,14 @@ export function evaluateEvidenceFixtures(fixtures: readonly GoldenFixture[]): {
     }
 
     totalClaims += claims.length;
-    let fixtureUnsupportedCount = 0;
-    const validIds = Array.isArray(fixture.expected.validEvidenceIds)
-      ? (fixture.expected.validEvidenceIds as string[])
-      : [];
-
-    for (const claim of claims) {
-      const evidenceIds = claim.evidenceIds ?? [];
-      const hasValidId = evidenceIds.some((id) => validIds.includes(id));
-      const supported =
-        hasValidId &&
-        claim.support !== 'UNVERIFIED' &&
-        claim.unresolved !== true;
-      if (supported) {
-        supportedClaims += 1;
-      } else {
-        unsupportedClaimCount += 1;
-        fixtureUnsupportedCount += 1;
-      }
-    }
-    const expectedSupport = fixture.expected.support;
-    if (expectedSupport === 'UNVERIFIED') {
-      fixturePassed =
-        fixtureUnsupportedCount === claims.length && claims.length > 0;
-    } else if (expectedSupport === 'SUPPORTED') {
-      fixturePassed = fixtureUnsupportedCount === 0 && claims.length > 0;
-    } else if (expectedSupport === 'PARTIAL') {
-      let supportedCount = 0;
-      let unsupportedCount = 0;
-      for (const claim of claims) {
-        const validIds = Array.isArray(fixture.expected.validEvidenceIds)
-          ? (fixture.expected.validEvidenceIds as string[])
-          : [];
-        const evidenceIds = claim.evidenceIds ?? [];
-        const hasValidId = evidenceIds.some((id) => validIds.includes(id));
-        if (
-          hasValidId &&
-          claim.support !== 'UNVERIFIED' &&
-          claim.unresolved !== true
-        ) {
-          supportedCount += 1;
-        } else {
-          unsupportedCount += 1;
-        }
-      }
-      fixturePassed =
-        supportedCount > 0 &&
-        (unsupportedCount > 0 || fixture.expected.conflict === true);
-    }
+    const grounding = countClaimGrounding(claims, expected.validEvidenceIds);
+    supportedClaims += grounding.supportedClaims;
+    unsupportedClaimCount += grounding.unsupportedClaimCount;
+    fixturePassed = evidenceFixtureMatchesOracle(
+      expected,
+      claims,
+      expected.validEvidenceIds,
+    );
     if (fixturePassed) {
       passed += 1;
     } else {
@@ -313,7 +345,8 @@ export function evaluateEvidenceFixtures(fixtures: readonly GoldenFixture[]): {
   }
 
   const staleCount = evidenceFixtures.filter(
-    (fixture) => fixture.expected.stale === true,
+    (fixture) =>
+      EvidenceFixtureExpectedSchema.parse(fixture.expected).stale === true,
   ).length;
   const coverage = totalClaims === 0 ? null : supportedClaims / totalClaims;
   const staleDataRate =

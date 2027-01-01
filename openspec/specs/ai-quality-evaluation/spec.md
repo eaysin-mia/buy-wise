@@ -31,6 +31,10 @@ and review-analysis results from fixture expectations. Matching accuracy SHALL
 be denominator-based across every matching fixture, evidence coverage SHALL be
 claim/fixture-derived, unsupported claims SHALL be counted independently, and
 suite pass SHALL be computed from fixture outcomes rather than a hard-coded
+success value. Matching accuracy SHALL
+be denominator-based across every matching fixture, evidence coverage SHALL be
+claim/fixture-derived, unsupported claims SHALL be counted independently, and
+suite pass SHALL be computed from fixture outcomes rather than a hard-coded
 success value.
 
 #### Scenario: Query parsing is measured
@@ -70,9 +74,23 @@ success value.
 - **THEN** evidence coverage is grounded by the fixture claim/ID counts and
   unsupported claims are counted separately
 
+#### Scenario: Matching result requires the full oracle
+- **WHEN** a matching fixture supplies expected result, state, confidence, or
+  false-positive intent
+- **THEN** the evaluator compares the complete applicable oracle and never
+  reports success solely because a result string matches
+
+#### Scenario: Evidence coverage counts claims accurately
+- **WHEN** evidence fixtures contain a mix of supported, missing, stale,
+  conflicting, and partial claims
+- **THEN** evidence coverage is grounded by the fixture claim/ID counts and
+  unsupported claims are counted separately
+
 ### Requirement: Provider and latency evaluation
 The evaluator SHALL measure provider success/fallback/retry/timeout behavior
 and privacy-safe latency outcomes using mocks or real observations. Provider
+metrics SHALL come from provider fixture outcomes or real provider smoke
+observations, never be copied from an implementation success fixture or guessed. Provider
 metrics SHALL come from provider fixture outcomes or real provider smoke
 observations, never be copied from an implementation success fixture or guessed.
 
@@ -107,6 +125,9 @@ The evaluator SHALL produce both human-readable and JSON reports and SHALL use
 versioned thresholds to return exit code `0` or `1`. Blocking thresholds SHALL
 include matching false-positive rate, unsupported-claim count, suite pass rate,
 matching accuracy, evidence coverage, and JSON/schema pass rate. Fixture
+failures and threshold failures SHALL set exit code `1`. Blocking thresholds SHALL
+include matching false-positive rate, unsupported-claim count, suite pass rate,
+matching accuracy, evidence coverage, and JSON/schema pass rate. Fixture
 failures and threshold failures SHALL set exit code `1`.
 
 #### Scenario: Quality gate passes
@@ -123,6 +144,16 @@ failures and threshold failures SHALL set exit code `1`.
 - **WHEN** evaluation completes
 - **THEN** the report is printed to the console and written to an ignored or
   explicitly outside-source report location using privacy-safe fields only
+
+#### Scenario: Minimum and maximum thresholds are enforced
+- **WHEN** a metric has a configured minimum or maximum
+- **THEN** it passes only when the observed value is within its configured
+  range and only blocks when `blocking: true`
+
+#### Scenario: Exact exit-code behavior
+- **WHEN** the report has no blocking failure
+- **THEN** exit code is `0`; when any blocking fixture or threshold fails,
+  exit code is `1`
 
 #### Scenario: Minimum and maximum thresholds are enforced
 - **WHEN** a metric has a configured minimum or maximum

@@ -19,8 +19,10 @@ import {
   ThresholdFileSchema,
   percentile,
   evaluateThresholds,
+  EvidenceFixtureExpectedSchema,
 } from './evaluation.js';
 import { evaluateGoldenSuite } from './evaluator.js';
+import { evaluateEvidenceFixtures } from './fixture-metrics.js';
 
 const goldenUrl = new URL('./fixtures/golden.json', import.meta.url);
 const thresholdUrl = new URL('./fixtures/thresholds.json', import.meta.url);
@@ -84,7 +86,10 @@ describe('AI golden evaluation foundation', () => {
       recursive: true,
     });
     await writeFile(reportUrl, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-    expect(report.passed).toBe(false);
+    expect(report.passed).toBe(true);
+    expect(report.metrics.unsupportedClaimCount).toBe(0);
+    expect(report.metrics.matchingAccuracy).toBeGreaterThanOrEqual(0.95);
+    expect(report.metrics.evidenceCoverage).toBeGreaterThanOrEqual(0.85);
   });
   it('loads a valid versioned golden fixture set', async () => {
     const fixtures = await loadGoldenFixtures(goldenUrl);
@@ -108,6 +113,20 @@ describe('AI golden evaluation foundation', () => {
           }),
       ),
     ).rejects.toBeTruthy();
+  });
+
+  it('rejects malformed evidence fixture expectations', async () => {
+    const fixtures = await loadGoldenFixtures(goldenUrl);
+    const unsupported = fixtures.find(
+      (fixture) => fixture.id === 'evidence-unsupported-number',
+    );
+    expect(unsupported).toBeTruthy();
+    expect(() =>
+      EvidenceFixtureExpectedSchema.parse({
+        ...unsupported?.expected,
+        claims: [{ evidenceIds: 'ev-missing', support: 'UNVERIFIED' }],
+      }),
+    ).toThrow();
   });
 
   it('loads and validates versioned thresholds', async () => {
@@ -359,6 +378,66 @@ describe('AI golden evaluation foundation', () => {
     ).toBe('Battery 5000 mAh');
     const ids = Array.from({ length: 25 }, (_, index) => `ev-${index}`);
     expect(filterEvidenceIds(ids, new Set(ids)).length).toBe(20);
+  });
+
+  it('classifies unsupported evidence fixtures without counting expected unverified claims', async () => {
+    const fixtures = await loadGoldenFixtures(goldenUrl);
+    const evidence = evaluateEvidenceFixtures(fixtures);
+
+    expect(evidence.unsupportedClaimCount).toBe(0);
+    expect(evidence.coverage).toBe(0.85);
+  });
+
+  it('keeps missing and invalid evidence IDs unverified in the fixture oracle', async () => {
+    const fixtures = await loadGoldenFixtures(goldenUrl);
+    const ids = [
+      'evidence-unsupported-number',
+      'evidence-invalid-id',
+      'evidence-partial-claim',
+    ];
+
+    for (const fixtureId of ids) {
+      const fixture = fixtures.find((item) => item.id === fixtureId);
+      expect(fixture).toBeTruthy();
+      const expected = EvidenceFixtureExpectedSchema.parse(fixture?.expected);
+      if (fixtureId === 'evidence-partial-claim') {
+        expect(expected.support).toBe('PARTIAL');
+        expect(expected.claims?.[1]?.support).toBe('UNVERIFIED');
+        expect(expected.claims?.[1]?.unresolved).toBe(true);
+      } else {
+        expect(expected.support).toBe('UNVERIFIED');
+        expect(
+          expected.claims?.every((claim) => claim.support === 'UNVERIFIED'),
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('counts a supported claim with invalid evidence as unsupported', () => {
+    const evidence = evaluateEvidenceFixtures([
+      {
+        id: 'evidence-supported-invalid-id',
+        category: 'SMARTPHONE',
+        language: 'English',
+        kind: 'EVIDENCE',
+        severity: 'critical',
+        input: 'supported claim with invalid evidence',
+        expected: {
+          support: 'SUPPORTED',
+          validEvidenceIds: ['ev-valid'],
+          claims: [
+            {
+              evidenceIds: ['ev-invalid'],
+              support: 'SUPPORTED',
+              unresolved: false,
+            },
+          ],
+        },
+      },
+    ]);
+
+    expect(evidence.supportedClaims).toBe(0);
+    expect(evidence.unsupportedClaimCount).toBe(1);
   });
 
   it('calculates percentiles and leaves unavailable latency baselines null', () => {

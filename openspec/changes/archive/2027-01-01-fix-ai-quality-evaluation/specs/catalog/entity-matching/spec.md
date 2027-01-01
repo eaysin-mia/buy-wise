@@ -38,6 +38,25 @@ The matching system SHALL evaluate candidate products using scoped `productIdent
 - **THEN** the fixture is reported as failed and matching accuracy is reduced;
   the fixture must be corrected only if it contradicts verified behavior
 
+#### Scenario: Matching fixture set covers representative classifications
+- **WHEN** a golden matching run is prepared
+- **THEN** fixtures include same product, different variant, different
+  generation, bundle, refurbished/used, insufficient information, accessory
+  exclusion, identifier conflict, brand/model conflict, and false-positive merge
+
+#### Scenario: Matching fixture reports false positives
+- **WHEN** the evaluator compares fixture candidates to `SAME_PRODUCT`,
+  `DIFFERENT_VARIANT`, `DIFFERENT_GENERATION`, `BUNDLE`,
+  `REFURBISHED_OR_USED`, or `INSUFFICIENT_INFO` expectations
+- **THEN** it reports aggregate accuracy and false-positive merge rate and blocks
+  any false-positive merge fixture
+
+#### Scenario: Incorrect result or state fails the fixture
+- **WHEN** existing deterministic matching rules return a result or state that
+  differs from the fixture oracle
+- **THEN** the fixture is reported as failed and matching accuracy is reduced;
+  the fixture must be corrected only if it contradicts verified behavior
+
 #### Scenario: Matching fixture reports false positives
 - **WHEN** the evaluator compares fixture candidates to `SAME_PRODUCT`,
   `DIFFERENT_VARIANT`, `DIFFERENT_GENERATION`, `BUNDLE`,

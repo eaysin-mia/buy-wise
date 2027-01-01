@@ -37,6 +37,32 @@ export const GoldenFixtureFileSchema = z.object({
 
 export type GoldenFixture = z.infer<typeof GoldenFixtureSchema>;
 
+export const EvidenceClaimSupportSchema = z.enum([
+  'SUPPORTED',
+  'PARTIAL',
+  'UNVERIFIED',
+]);
+
+export const EvidenceClaimFixtureSchema = z.object({
+  evidenceIds: z.array(z.string().min(1)).default([]),
+  support: EvidenceClaimSupportSchema.optional(),
+  unresolved: z.boolean().optional(),
+});
+
+export const EvidenceFixtureExpectedSchema = z.object({
+  support: EvidenceClaimSupportSchema.optional(),
+  evidenceCoverage: z.boolean().optional(),
+  stale: z.boolean().optional(),
+  conflict: z.boolean().optional(),
+  validEvidenceIds: z.array(z.string().min(1)).default([]),
+  claims: z.array(EvidenceClaimFixtureSchema).optional(),
+});
+
+export type EvidenceClaimFixture = z.infer<typeof EvidenceClaimFixtureSchema>;
+export type EvidenceFixtureExpected = z.infer<
+  typeof EvidenceFixtureExpectedSchema
+>;
+
 const ThresholdRuleSchema = z.object({
   minimum: z.number().min(0).max(1).optional(),
   maximum: z.number().min(0).max(1).optional(),
@@ -123,6 +149,15 @@ export async function loadGoldenFixtures(
       ? await readFile(path, 'utf8')
       : await readFile(path, 'utf8');
   const parsed = GoldenFixtureFileSchema.parse(JSON.parse(text));
+  for (const fixture of parsed.fixtures) {
+    if (fixture.kind === 'EVIDENCE') {
+      try {
+        EvidenceFixtureExpectedSchema.parse(fixture.expected);
+      } catch {
+        throw new Error(`Malformed evidence fixture: ${fixture.id}`);
+      }
+    }
+  }
   return parsed.fixtures;
 }
 
