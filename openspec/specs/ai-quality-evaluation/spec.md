@@ -27,7 +27,11 @@ Bangla, or Banglish input across supported launch categories.
 
 ### Requirement: Query, matching, evidence, and review evaluation
 The evaluator SHALL calculate query-parser, product-matching, evidence-grounding,
-and review-analysis results from fixture expectations.
+and review-analysis results from fixture expectations. Matching accuracy SHALL
+be denominator-based across every matching fixture, evidence coverage SHALL be
+claim/fixture-derived, unsupported claims SHALL be counted independently, and
+suite pass SHALL be computed from fixture outcomes rather than a hard-coded
+success value.
 
 #### Scenario: Query parsing is measured
 - **WHEN** a query fixture includes expected category, brand, model, budget,
@@ -54,9 +58,23 @@ and review-analysis results from fixture expectations.
 - **THEN** the report evaluates themes, sentiment, recurring issues, source
   distinction, and fabricated-issue prevention
 
+#### Scenario: Matching result requires the full oracle
+- **WHEN** a matching fixture supplies expected result, state, confidence, or
+  false-positive intent
+- **THEN** the evaluator compares the complete applicable oracle and never
+  reports success solely because a result string matches
+
+#### Scenario: Evidence coverage counts claims accurately
+- **WHEN** evidence fixtures contain a mix of supported, missing, stale,
+  conflicting, and partial claims
+- **THEN** evidence coverage is grounded by the fixture claim/ID counts and
+  unsupported claims are counted separately
+
 ### Requirement: Provider and latency evaluation
 The evaluator SHALL measure provider success/fallback/retry/timeout behavior
-and privacy-safe latency outcomes using mocks or real observations.
+and privacy-safe latency outcomes using mocks or real observations. Provider
+metrics SHALL come from provider fixture outcomes or real provider smoke
+observations, never be copied from an implementation success fixture or guessed.
 
 #### Scenario: Provider failure behavior is measured
 - **WHEN** fixtures exercise success, 429, timeout, fallback, JSON parse
@@ -73,9 +91,23 @@ and privacy-safe latency outcomes using mocks or real observations.
 - **THEN** it is the only opt-in path that may call a provider, and it reports
   whether provider cost data is supported and reliable
 
+#### Scenario: Fixture and implementation outcomes remain distinct
+- **WHEN** provider implementation tests and provider fixtures are both present
+- **THEN** the report labels and calculates each source separately and does not
+  infer provider success from implementation tests
+
+#### Scenario: Provider smoke metrics are unavailable without observations
+- **WHEN** no live smoke or real provider observation exists
+- **THEN** provider success/fallback, latency, cost, completion, and failure
+  metrics remain unavailable unless fixture-derived provider outcomes are
+  explicitly identified as fixture-derived
+
 ### Requirement: Quality gate and report output
 The evaluator SHALL produce both human-readable and JSON reports and SHALL use
-versioned thresholds to return exit code `0` or `1`.
+versioned thresholds to return exit code `0` or `1`. Blocking thresholds SHALL
+include matching false-positive rate, unsupported-claim count, suite pass rate,
+matching accuracy, evidence coverage, and JSON/schema pass rate. Fixture
+failures and threshold failures SHALL set exit code `1`.
 
 #### Scenario: Quality gate passes
 - **WHEN** every configured blocking threshold passes and no critical
@@ -91,6 +123,16 @@ versioned thresholds to return exit code `0` or `1`.
 - **WHEN** evaluation completes
 - **THEN** the report is printed to the console and written to an ignored or
   explicitly outside-source report location using privacy-safe fields only
+
+#### Scenario: Minimum and maximum thresholds are enforced
+- **WHEN** a metric has a configured minimum or maximum
+- **THEN** it passes only when the observed value is within its configured
+  range and only blocks when `blocking: true`
+
+#### Scenario: Exact exit-code behavior
+- **WHEN** the report has no blocking failure
+- **THEN** exit code is `0`; when any blocking fixture or threshold fails,
+  exit code is `1`
 
 ### Requirement: Privacy-safe evaluation observations
 The evaluation output SHALL exclude credentials, prompts, provider response

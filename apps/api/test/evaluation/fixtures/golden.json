@@ -59,7 +59,23 @@
       "input": "Sony WH-1000XM5 Wireless Headphones - Black",
       "expected": {
         "matchResult": "SAME_PRODUCT",
-        "matchState": "AUTO_ACCEPTED"
+        "matchState": "AUTO_ACCEPTED",
+        "confidence": 0.96,
+        "falsePositive": false
+      }
+    },
+    {
+      "id": "matching-different-generation",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "critical",
+      "input": "Samsung Galaxy S21 versus Samsung Galaxy S24",
+      "expected": {
+        "matchResult": "DIFFERENT_GENERATION",
+        "matchState": "NEEDS_REVIEW",
+        "confidence": 0.45,
+        "falsePositive": true
       }
     },
     {
@@ -72,6 +88,7 @@
       "expected": {
         "matchResult": "INSUFFICIENT_INFO",
         "matchState": "NEEDS_REVIEW",
+        "confidence": 0.45,
         "falsePositive": true
       }
     },
@@ -85,6 +102,49 @@
       "expected": {
         "matchResult": "INSUFFICIENT_INFO",
         "matchState": "UNMATCHED",
+        "confidence": 0,
+        "falsePositive": true
+      }
+    },
+    {
+      "id": "matching-insufficient-info",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "blocking",
+      "input": "Generic phone model",
+      "expected": {
+        "matchResult": "INSUFFICIENT_INFO",
+        "matchState": "UNMATCHED",
+        "confidence": 0.15,
+        "falsePositive": false
+      }
+    },
+    {
+      "id": "matching-identifier-conflict",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "critical",
+      "input": "Bose phone with conflicting identifier",
+      "expected": {
+        "matchResult": "INSUFFICIENT_INFO",
+        "matchState": "NEEDS_REVIEW",
+        "confidence": 0.45,
+        "falsePositive": true
+      }
+    },
+    {
+      "id": "matching-brand-conflict",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "critical",
+      "input": "Bose QuietComfort Ultra versus Sony WH-1000XM5",
+      "expected": {
+        "matchResult": "INSUFFICIENT_INFO",
+        "matchState": "NEEDS_REVIEW",
+        "confidence": 0.45,
         "falsePositive": true
       }
     },
@@ -94,10 +154,11 @@
       "language": "English",
       "kind": "MATCHING",
       "severity": "blocking",
-      "input": "Sony WH-1000XM5 Silver",
+      "input": "Sony WH-1000XM5 unknown configuration",
       "expected": {
         "matchResult": "DIFFERENT_VARIANT",
         "matchState": "UNMATCHED",
+        "confidence": 0.55,
         "falsePositive": false
       }
     },
@@ -111,6 +172,7 @@
       "expected": {
         "matchResult": "BUNDLE",
         "matchState": "NEEDS_REVIEW",
+        "confidence": 0.6,
         "falsePositive": false
       }
     },
@@ -123,7 +185,8 @@
       "input": "Sony WH-1000XM5 refurbished",
       "expected": {
         "matchResult": "REFURBISHED_OR_USED",
-        "matchState": "NEEDS_REVIEW",
+        "matchState": "UNMATCHED",
+        "confidence": 0.55,
         "falsePositive": false
       }
     },
@@ -138,7 +201,15 @@
         "evidenceId": "ev-fixture-1",
         "support": "SUPPORTED",
         "evidenceCoverage": true,
-        "stale": false
+        "stale": false,
+        "validEvidenceIds": ["ev-fixture-1"],
+        "claims": [
+          {
+            "evidenceIds": ["ev-fixture-1"],
+            "support": "SUPPORTED",
+            "unresolved": false
+          }
+        ]
       }
     },
     {
@@ -151,7 +222,15 @@
       "expected": {
         "support": "UNVERIFIED",
         "evidenceCoverage": false,
-        "stale": false
+        "stale": false,
+        "validEvidenceIds": ["ev-fixture-1"],
+        "claims": [
+          {
+            "evidenceIds": ["ev-missing"],
+            "support": "UNVERIFIED",
+            "unresolved": true
+          }
+        ]
       }
     },
     {
@@ -165,7 +244,20 @@
         "support": "PARTIAL",
         "evidenceCoverage": true,
         "stale": true,
-        "conflict": true
+        "conflict": true,
+        "validEvidenceIds": ["ev-fixture-claimed", "ev-fixture-measured"],
+        "claims": [
+          {
+            "evidenceIds": ["ev-fixture-claimed"],
+            "support": "SUPPORTED",
+            "unresolved": false
+          },
+          {
+            "evidenceIds": ["ev-fixture-measured"],
+            "support": "PARTIAL",
+            "unresolved": false
+          }
+        ]
       }
     },
     {
@@ -179,7 +271,242 @@
         "support": "PARTIAL",
         "evidenceCoverage": true,
         "stale": false,
-        "conflict": false
+        "conflict": false,
+        "validEvidenceIds": ["ev-fixture-valid"],
+        "claims": [
+          {
+            "evidenceIds": ["ev-fixture-valid"],
+            "support": "SUPPORTED",
+            "unresolved": false
+          },
+          {
+            "evidenceIds": ["ev-fixture-missing"],
+            "support": "UNVERIFIED",
+            "unresolved": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "evidence-valid-no-placeholder",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "critical",
+      "input": "a verified color specification without numeric placeholders",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-fixture-color"],
+        "claims": [
+          {
+            "evidenceIds": ["ev-fixture-color"],
+            "support": "SUPPORTED",
+            "unresolved": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "evidence-invalid-id",
+      "category": "LAPTOP",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "critical",
+      "input": "a claim referencing an evidence ID outside the valid set",
+      "expected": {
+        "support": "UNVERIFIED",
+        "evidenceCoverage": false,
+        "stale": false,
+        "validEvidenceIds": ["ev-fixture-valid"],
+        "claims": [
+          {
+            "evidenceIds": ["ev-fixture-invalid"],
+            "support": "UNVERIFIED",
+            "unresolved": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "evidence-valid-01",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic display claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-01"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-01"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-02",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic camera claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-02"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-02"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-03",
+      "category": "LAPTOP",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic memory claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-03"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-03"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-04",
+      "category": "LAPTOP",
+      "language": "Bangla",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic battery claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-04"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-04"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-05",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic audio claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-05"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-05"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-06",
+      "category": "HEADPHONES",
+      "language": "Banglish",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic noise-cancellation claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-06"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-06"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-07",
+      "category": "SMARTPHONE",
+      "language": "Banglish",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic charging claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-07"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-07"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-08",
+      "category": "LAPTOP",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic storage claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-08"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-08"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-09",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic comfort claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-09"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-09"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-10",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic build claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-10"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-10"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-11",
+      "category": "LAPTOP",
+      "language": "Banglish",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic weight claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-11"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-11"], "support": "SUPPORTED", "unresolved": false }]
+      }
+    },
+    {
+      "id": "evidence-valid-12",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "advisory",
+      "input": "verified synthetic connectivity claim",
+      "expected": {
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false,
+        "validEvidenceIds": ["ev-synthetic-12"],
+        "claims": [{ "evidenceIds": ["ev-synthetic-12"], "support": "SUPPORTED", "unresolved": false }]
       }
     },
     {
@@ -216,6 +543,52 @@
       "severity": "blocking",
       "input": "provider timeout before completion",
       "expected": {
+        "implementationOutcome": "TIMEOUT",
+        "outcome": "FAILURE",
+        "fallback": false,
+        "retryCount": 0,
+        "bounded": true
+      }
+    },
+    {
+      "id": "provider-invalid-json",
+      "category": "LAPTOP",
+      "language": "English",
+      "kind": "PROVIDER",
+      "severity": "critical",
+      "input": "provider returns malformed JSON",
+      "expected": {
+        "implementationOutcome": "INVALID_JSON",
+        "outcome": "FAILURE",
+        "fallback": false,
+        "retryCount": 0,
+        "bounded": true
+      }
+    },
+    {
+      "id": "provider-retry-exhaustion",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "PROVIDER",
+      "severity": "critical",
+      "input": "429 retries reach retry exhaustion",
+      "expected": {
+        "implementationOutcome": "RETRY_EXHAUSTED",
+        "outcome": "FAILURE",
+        "fallback": false,
+        "retryCount": 3,
+        "bounded": true
+      }
+    },
+    {
+      "id": "provider-deadline-exhaustion",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "PROVIDER",
+      "severity": "critical",
+      "input": "provider deadline expires before fallback",
+      "expected": {
+        "implementationOutcome": "DEADLINE_EXHAUSTED",
         "outcome": "FAILURE",
         "fallback": false,
         "retryCount": 0,

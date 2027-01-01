@@ -51,6 +51,30 @@ function makeVariant(
 }
 
 describe('matching.rules', () => {
+  it('classifies a different model generation as DIFFERENT_GENERATION', () => {
+    const product = makeProduct({
+      name: 'Galaxy S24',
+      modelNumber: 'SM-S921',
+      normalizedName: 'galaxy-s24',
+    });
+    const decision = buildMatchDecision({
+      candidate: {
+        sourceId: '65f1a2b3c4d5e6f7a8b9c011',
+        title: 'Samsung Galaxy S21',
+        brandName: 'Samsung',
+        modelNumber: 'SM-S211',
+        condition: 'NEW',
+        identifiers: [],
+        attributes: {},
+      },
+      matchedProduct: product,
+      expectedBrandName: 'Samsung',
+      knownBrandNames: ['Samsung'],
+      variants: [makeVariant()],
+      method: 'MODEL_NUMBER',
+    });
+    expect(decision.result).toBe('DIFFERENT_GENERATION');
+  });
   it('rejects standalone accessories and spare parts with ACCESSORY_OR_PART', () => {
     const decision = buildMatchDecision({
       candidate: {

@@ -41,10 +41,15 @@ prices, specifications, user queries, personal identifiers, or reviewer names.
 `apps/api/test/evaluation/fixtures/thresholds.json` is the versioned threshold
 source. Rules support `minimum`, `maximum`, and `blocking`.
 
-Current blocking rules cover matching false positives, critical unsupported
-claims, and suite pass rate. Latency thresholds are not inferred because no
-measured research baseline exists. P50/P95 values remain `unavailable` until
-real or explicit deterministic timing observations are recorded.
+Blocking rules cover matching accuracy, matching false-positive rate,
+evidence coverage, unsupported claims, JSON/schema pass rate, suite pass rate,
+and provider success. The current diagnostic suite should be reported as
+failing whenever it detects unsupported evidence or weak blocking metrics.
+Provider success and fallback thresholds are based only on deterministic
+fixture outcomes or explicitly opt-in live observations.
+Latency thresholds are not inferred because no measured research baseline
+exists. P50/P95 values remain `unavailable` until real or explicit
+representative timing observations are recorded.
 
 ## Metrics
 

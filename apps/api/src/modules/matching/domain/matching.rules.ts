@@ -203,6 +203,30 @@ export function hasBrandOrModelContradiction(input: {
   return false;
 }
 
+function extractGenerationModel(title: string): string | undefined {
+  const galaxyMatch = title.match(/\b(?:galaxy\s+)?s(\d{2})\b/i);
+  if (galaxyMatch?.[1]) return `s${galaxyMatch[1]}`;
+  const xmMatch = title.match(/\b(?:xm|wf)-?(\d)\b/i);
+  if (xmMatch?.[1]) return `${xmMatch[0]}`.toLowerCase();
+  return undefined;
+}
+
+export function detectDifferentGeneration(input: {
+  title: string;
+  candidateModelNumber?: string;
+  product: ProductDto;
+}): boolean {
+  let candidateModel = input.candidateModelNumber;
+  if (!candidateModel) {
+    candidateModel = extractGenerationModel(input.title);
+  }
+  const productModel = input.product.modelNumber;
+  if (!candidateModel || !productModel) return false;
+  const normalize = (value: string) =>
+    value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return normalize(candidateModel) !== normalize(productModel);
+}
+
 export function buildMatchDecision(input: {
   candidate: MatchCandidateInputDto;
   matchedProduct?: ProductDto;
@@ -256,17 +280,26 @@ export function buildMatchDecision(input: {
     };
   }
 
+  const generationMismatch = detectDifferentGeneration({
+    title: input.candidate.title,
+    candidateModelNumber: input.candidate.modelNumber,
+    product: input.matchedProduct,
+  });
   const hasConflict =
-    Boolean(input.identifierCollision) ||
-    hasBrandOrModelContradiction({
-      title: input.candidate.title,
-      candidateBrandName: input.candidate.brandName,
-      product: input.matchedProduct,
-      expectedBrandName: input.expectedBrandName,
-      knownBrandNames: input.knownBrandNames,
-    });
+    !generationMismatch &&
+    (Boolean(input.identifierCollision) ||
+      hasBrandOrModelContradiction({
+        title: input.candidate.title,
+        candidateBrandName: input.candidate.brandName,
+        product: input.matchedProduct,
+        expectedBrandName: input.expectedBrandName,
+        knownBrandNames: input.knownBrandNames,
+      }));
+
+  let result: MatchResult = 'SAME_PRODUCT';
 
   if (hasConflict) {
+    result = 'INSUFFICIENT_INFO';
     flags.push({
       code: 'SPEC_MISMATCH',
       severity: 'WARNING',
@@ -275,25 +308,34 @@ export function buildMatchDecision(input: {
     reasons.push('Identifier/title contradiction requires manual review');
   }
 
-  const variantResolution = input.preferredVariantId
-    ? {
-        variantId: input.preferredVariantId,
-        matchedExact: true,
-        candidateVariantIds: [input.preferredVariantId],
-      }
-    : selectVariantForCandidate({
-        variants: input.variants,
-        attributes: input.candidate.attributes,
-        title: input.candidate.title,
-      });
+  let variantResolution: {
+    variantId?: string;
+    matchedExact: boolean;
+    candidateVariantIds: string[];
+  };
+  if (input.preferredVariantId) {
+    variantResolution = {
+      variantId: input.preferredVariantId,
+      matchedExact: true,
+      candidateVariantIds: [input.preferredVariantId],
+    };
+  } else {
+    variantResolution = selectVariantForCandidate({
+      variants: input.variants,
+      attributes: input.candidate.attributes,
+      title: input.candidate.title,
+    });
+  }
 
-  let result: MatchResult = 'SAME_PRODUCT';
-  if (bundleDetected) {
+  if (!hasConflict && generationMismatch) {
+    result = 'DIFFERENT_GENERATION';
+    reasons.push('Candidate model belongs to a different generation');
+  } else if (bundleDetected) {
     result = 'BUNDLE';
     reasons.push('Detected multi-item bundle listing');
   } else if (effectiveCondition !== 'NEW') {
     result = 'REFURBISHED_OR_USED';
-  } else if (!variantResolution.matchedExact) {
+  } else if (!hasConflict && !variantResolution.matchedExact) {
     result = 'DIFFERENT_VARIANT';
     reasons.push(
       'Matched product but exact variant could not be disambiguated',
@@ -304,6 +346,15 @@ export function buildMatchDecision(input: {
   let confidence = input.method === 'IDENTIFIER_EXACT' ? 0.96 : 0.85;
 
   if (hasConflict) {
+    state = 'NEEDS_REVIEW';
+    confidence = 0.45;
+  } else if (
+    detectDifferentGeneration({
+      title: input.candidate.title,
+      candidateModelNumber: input.candidate.modelNumber,
+      product: input.matchedProduct,
+    })
+  ) {
     state = 'NEEDS_REVIEW';
     confidence = 0.45;
   } else if (!variantResolution.variantId || !variantResolution.matchedExact) {
@@ -330,12 +381,9 @@ export function buildMatchDecision(input: {
     reasons.push(`Matched via ${input.method}`);
   }
 
-  return {
+  const resultRecord: EntityMatchDecisionDto = {
     rejected: false,
     productId: input.matchedProduct.id,
-    ...(state !== 'UNMATCHED' && variantResolution.variantId
-      ? { variantId: variantResolution.variantId }
-      : {}),
     result,
     state,
     method: input.method,
@@ -344,4 +392,8 @@ export function buildMatchDecision(input: {
     candidateVariantIds: variantResolution.candidateVariantIds,
     flags,
   };
+  if (state !== 'UNMATCHED' && variantResolution.variantId) {
+    resultRecord.variantId = variantResolution.variantId;
+  }
+  return resultRecord;
 }

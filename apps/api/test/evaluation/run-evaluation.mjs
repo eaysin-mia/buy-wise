@@ -16,6 +16,16 @@ if (report) {
   for (const [name, value] of Object.entries(report.metrics)) {
     console.log(`${name}: ${value === null ? 'unavailable' : String(value)}`);
   }
+  for (const failure of report.thresholdResults.filter(
+    (result) => !result.passed,
+  )) {
+    console.log(`Threshold failure: ${failure.name}`);
+  }
+  for (const failure of report.failures ?? []) {
+    console.log(
+      `Fixture failure: ${failure.fixtureId ?? 'quality-gate'} — ${failure.metric}`,
+    );
+  }
   console.log(`Result: ${report.passed ? 'PASS' : 'FAIL'}`);
   console.log('Report: apps/api/.evaluation/ai-quality-report.json');
   process.exitCode = report.passed ? 0 : 1;

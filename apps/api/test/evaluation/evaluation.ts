@@ -53,6 +53,14 @@ export type ThresholdFile = z.infer<typeof ThresholdFileSchema>;
 export const EvaluationReportSchema = z.object({
   schemaVersion: z.literal(1),
   liveProviderUsed: z.boolean(),
+  metricSources: z
+    .object({
+      fixtureDerived: z.array(z.string()).default([]),
+      unavailable: z.array(z.string()).default([]),
+      liveProviderSmoke: z.array(z.string()).default([]),
+      noLiveProviderObservations: z.array(z.string()).default([]),
+    })
+    .optional(),
   metrics: z.object({
     queryParserAccuracy: z.number().min(0).max(1).nullable(),
     matchingAccuracy: z.number().min(0).max(1).nullable(),
@@ -133,7 +141,7 @@ export function evaluateThresholds(
   thresholdFile: ThresholdFile,
 ): EvaluationReport {
   const thresholdResults: EvaluationReport['thresholdResults'] = [];
-  const failures: EvaluationReport['failures'] = [];
+  const failures: EvaluationReport['failures'] = [...report.failures];
 
   for (const [name, rule] of Object.entries(thresholdFile.thresholds)) {
     const metric = report.metrics[name as keyof EvaluationReport['metrics']];

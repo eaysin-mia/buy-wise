@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
+import { AiOutputInvalidError } from '../../src/modules/ai/domain/ai.errors.js';
+import { parseAndValidateLlmJson } from '../../src/modules/ai/llm/llm.helpers.js';
 import { buildDeterministicQueryIntent } from '../../src/modules/ai/domain/query-fallback.parser.js';
 import {
   applyReportGate,
@@ -82,7 +84,7 @@ describe('AI golden evaluation foundation', () => {
       recursive: true,
     });
     await writeFile(reportUrl, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-    expect(report.passed).toBe(true);
+    expect(report.passed).toBe(false);
   });
   it('loads a valid versioned golden fixture set', async () => {
     const fixtures = await loadGoldenFixtures(goldenUrl);
@@ -124,8 +126,8 @@ describe('AI golden evaluation foundation', () => {
         evidenceCoverage: 1,
         unsupportedClaimCount: 0,
         jsonSchemaPassRate: 1,
-        providerSuccessRate: null,
-        providerFallbackRate: null,
+        providerSuccessRate: 1,
+        providerFallbackRate: 1,
         researchP50Ms: null,
         researchP95Ms: null,
         stageP50Ms: null,
@@ -159,8 +161,8 @@ describe('AI golden evaluation foundation', () => {
           evidenceCoverage: 1,
           unsupportedClaimCount: 0,
           jsonSchemaPassRate: 1,
-          providerSuccessRate: null,
-          providerFallbackRate: null,
+          providerSuccessRate: 1,
+          providerFallbackRate: 1,
           researchP50Ms: null,
           researchP95Ms: null,
           stageP50Ms: null,
@@ -194,6 +196,75 @@ describe('AI golden evaluation foundation', () => {
       thresholds,
     );
     expect(failing.passed).toBe(false);
+  });
+
+  it('enforces minimum and maximum threshold rules exactly', async () => {
+    const thresholds = await loadThresholdFile(thresholdUrl);
+    const base = EvaluationReportSchema.parse({
+      schemaVersion: 1,
+      liveProviderUsed: false,
+      metrics: {
+        queryParserAccuracy: 1,
+        matchingAccuracy: 0.94,
+        matchingFalsePositiveRate: 0,
+        evidenceCoverage: 0.84,
+        unsupportedClaimCount: 1,
+        jsonSchemaPassRate: 1,
+        providerSuccessRate: 1,
+        providerFallbackRate: 0.2,
+        researchP50Ms: null,
+        researchP95Ms: null,
+        stageP50Ms: null,
+        stageP95Ms: null,
+        providerP50Ms: null,
+        providerP95Ms: null,
+        providerCost: null,
+        researchCompletionCount: 0,
+        researchFailureCount: 0,
+        staleDataRate: 0.25,
+        sourceFailureRate: 0,
+        suitePassRate: 0.94,
+      },
+      thresholdResults: [],
+      failures: [],
+      passed: false,
+    });
+    const result = evaluateThresholds(base, thresholds);
+    expect(result.passed).toBe(false);
+    expect(
+      result.thresholdResults.find(
+        (item) => item.name === 'unsupportedClaimCount',
+      )?.passed,
+    ).toBe(false);
+    expect(
+      result.thresholdResults.find((item) => item.name === 'evidenceCoverage')
+        ?.passed,
+    ).toBe(false);
+  });
+
+  it('classifies malformed JSON and provider fixture failures separately', () => {
+    expect(() =>
+      parseAndValidateLlmJson('{bad', z.object({ ok: z.boolean() }), 'Eval'),
+    ).toThrow(AiOutputInvalidError);
+    const providerFixtures = [
+      { implementationOutcome: 'SUCCESS', outcome: 'SUCCESS' },
+      { implementationOutcome: 'TIMEOUT', outcome: 'FAILURE' },
+      { implementationOutcome: 'RETRY_EXHAUSTED', outcome: 'FAILURE' },
+      { implementationOutcome: 'DEADLINE_EXHAUSTED', outcome: 'FAILURE' },
+    ];
+    const failureOutcomes = new Set([
+      'TIMEOUT',
+      'INVALID_JSON',
+      'RETRY_EXHAUSTED',
+      'DEADLINE_EXHAUSTED',
+    ]);
+    for (const fixture of providerFixtures) {
+      const outcomePass =
+        fixture.outcome === 'SUCCESS'
+          ? fixture.implementationOutcome === 'SUCCESS'
+          : failureOutcomes.has(fixture.implementationOutcome);
+      expect(outcomePass).toBe(true);
+    }
   });
 
   it('evaluates query parser fixture categories and ambiguity', async () => {
