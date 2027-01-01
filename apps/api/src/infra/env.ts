@@ -71,9 +71,7 @@ export const apiEnvSchema = z
     if (hasGoogleClientId !== hasGoogleClientSecret) {
       ctx.addIssue({
         code: 'custom',
-        path: [
-          hasGoogleClientId ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID',
-        ],
+        path: [hasGoogleClientId ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID'],
         message:
           'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured together',
       });

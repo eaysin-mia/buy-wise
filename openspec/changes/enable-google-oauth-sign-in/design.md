@@ -27,7 +27,7 @@ See proposal.md for the motivation. The API mounts Better Auth at `/api/auth/*`,
 
 3. **Declare the provider in the existing Better Auth UI context.** Set the provider list to Google in the existing web `AuthProvider`. Its current sign-in and sign-up forms already render social-provider buttons and use Better Auth's social sign-in flow; the auth client does not need a provider plugin.
 
-4. **Preserve account-linking defaults.** Do not add Google to a forced-trust list or otherwise change account-linking configuration. Better Auth's existing policy may link a provider-confirmed verified email to its matching account. Keep the current token encryption and default identity scopes.
+4. **Require verified identity for automatic account linking.** Do not add Google to a forced-trust list. Require both the existing BuyWise account and Google to report the same email as verified before automatically linking them. Users who cannot meet that check should sign in with their original method and explicitly link Google from account settings. Keep the current token encryption and default identity scopes.
 
 5. **Treat OAuth credentials and callback registration as deployment setup.** Add variable names and setup instructions, not credential values. Register exact callback URIs derived from the auth base URL, including local development and production. Google requires exact redirect URI matches; preview sign-in is supported only on a stable preview origin registered with Google and used as the browser origin. Arbitrary per-deployment preview URLs are not promised to work.
 
@@ -38,7 +38,7 @@ See proposal.md for the motivation. The API mounts Better Auth at `/api/auth/*`,
 - [A deployment without Google OAuth credentials cannot start outside tests] → Document the required server environment variables and configure them in every interactive deployment before rollout.
 - [Unregistered or mismatched callback URLs fail at Google] → Document the exact callback path, require `BETTER_AUTH_URL` to match the browser origin, and use a registered stable preview origin when preview OAuth is needed.
 - [New Google-only accounts cannot authenticate if the provider is later removed] → Roll back provider code and configuration together, but do not delete Better Auth account records; restore the provider to recover OAuth access.
-- [Verified-email account linking can affect which existing user receives a Google login] → Preserve Better Auth's current verified-email linking policy, do not add forced trust, and include an explicit regression scenario.
+- [Verified-email account linking can affect which existing user receives a Google login] → Require both local and Google email verification for implicit linking, never force-trust the provider, and constrain linking to matching email addresses.
 
 ## Migration Plan
 

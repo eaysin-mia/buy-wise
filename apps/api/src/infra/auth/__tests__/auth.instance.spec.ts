@@ -12,11 +12,13 @@ vi.mock('better-auth', () => ({
   betterAuth: authMocks.betterAuth,
 }));
 
-vi.mock('@better-auth/mongo-adapter', () => ({
+vi.mock('better-auth/adapters/mongodb', () => ({
   mongodbAdapter: authMocks.mongodbAdapter,
 }));
 
-const mongoClient = new MongoClient('mongodb://localhost:27017/buywise-auth-test');
+const mongoClient = new MongoClient(
+  'mongodb://localhost:27017/buywise-auth-test',
+);
 
 afterAll(async () => {
   await mongoClient.close();
@@ -45,7 +47,7 @@ describe('createAuthInstance', () => {
     expect(auth.options.account?.encryptOAuthTokens).toBe(true);
     expect(auth.options.account?.accountLinking).toEqual({
       enabled: true,
-      trustedProviders: ['google'],
+      requireLocalEmailVerified: true,
     });
   });
 

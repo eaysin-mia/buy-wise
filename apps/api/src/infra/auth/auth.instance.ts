@@ -99,7 +99,7 @@ export function createAuthInstance(
       encryptOAuthTokens: true,
       accountLinking: {
         enabled: true,
-        trustedProviders: ['google'],
+        requireLocalEmailVerified: true,
       },
     },
     user: {

@@ -59,9 +59,7 @@ test.describe("Google authentication", () => {
       `${APP_ROUTES.AUTH}/${viewPaths.auth.error}?error=access_denied`
     )
 
-    await expect(
-      page.getByRole("button", { name: /^sign in$/i })
-    ).toBeVisible()
+    await expect(page.getByRole("button", { name: /^sign in$/i })).toBeVisible()
   })
 
   test("keeps sign-in available when the Google auth request fails", async ({
