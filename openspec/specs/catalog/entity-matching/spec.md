@@ -7,7 +7,7 @@ Resolve parsed seller offers and product pages onto canonical `product` and `pro
 ## Requirements
 
 ### Requirement: Deterministic identifier and attribute matching
-The matching system SHALL evaluate candidate products using scoped `productIdentifier` lookups (`GTIN`, `MPN`, `MODEL_NUMBER`, `SKU`, `MARKETPLACE_ID`) first, then normalized brand, product name/model, and variant option keys (`color`, `storage`, `ram`, etc.).
+The matching system SHALL evaluate candidate products using scoped `productIdentifier` lookups (`GTIN`, `MPN`, `MODEL_NUMBER`, `SKU`, `MARKETPLACE_ID`) first, then normalized brand, product name/model, and variant option keys (`color`, `storage`, `ram`, etc.). Golden evaluation SHALL measure classification accuracy and false-positive merges across exact and conflicting fixtures.
 
 #### Scenario: Exact GTIN and variant option match auto-accepts
 - **WHEN** an ingested offer matches a unique `productIdentifier` (`GTIN`) and its extracted attributes match one product variant above the auto-accept confidence threshold
@@ -16,6 +16,13 @@ The matching system SHALL evaluate candidate products using scoped `productIdent
 #### Scenario: Conflicting GTIN or title mismatch routes to review queue
 - **WHEN** an identifier lookup collides or an offer's title contradicts the matched product's brand/model
 - **THEN** the listing is saved with `match.state = "NEEDS_REVIEW"`, candidate variant IDs, explanatory `match.reasons`, and a `SPEC_MISMATCH` flag instead of auto-accepting
+
+#### Scenario: Matching fixture reports false positives
+- **WHEN** the evaluator compares fixture candidates to `SAME_PRODUCT`,
+  `DIFFERENT_VARIANT`, `DIFFERENT_GENERATION`, `BUNDLE`,
+  `REFURBISHED_OR_USED`, or `INSUFFICIENT_INFO` expectations
+- **THEN** it reports aggregate accuracy and false-positive merge rate and blocks
+  any false-positive merge fixture
 
 ### Requirement: Bundle, condition, and accessory isolation
 The matching system SHALL classify bundles (`BUNDLE`) and non-new offers (`REFURBISHED_OR_USED`) distinctly, and SHALL reject standalone accessory or spare-part listings (`ACCESSORY_OR_PART`) from matching the main hardware product.
