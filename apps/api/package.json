@@ -34,6 +34,8 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "eval:ai": "vitest run test/evaluation/evaluation.spec.ts && node test/evaluation/run-evaluation.mjs",
+    "eval:ai:live": "pnpm exec sh -c 'set -a; [ -f .env ] && . ./.env; EVAL_LIVE_PROVIDER=1 vitest run test/evaluation/live-smoke.spec.ts'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

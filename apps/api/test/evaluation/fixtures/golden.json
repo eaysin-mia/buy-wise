@@ -1,0 +1,250 @@
+{
+  "schemaVersion": 1,
+  "fixtures": [
+    {
+      "id": "query-smartphone-exact",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "QUERY",
+      "severity": "critical",
+      "input": "Sony WH-1000XM5",
+      "expected": {
+        "productNames": ["Sony WH-1000XM5"],
+        "clarificationRequired": false
+      }
+    },
+    {
+      "id": "query-laptop-budget-bangla",
+      "category": "LAPTOP",
+      "language": "Bangla",
+      "kind": "QUERY",
+      "severity": "blocking",
+      "input": "Docker এর জন্য ভালো ব্যাটারি laptop, budget 100000 BDT",
+      "expected": {
+        "category": "Laptop",
+        "budgetMinor": 10000000,
+        "currency": "BDT",
+        "requiredFeatures": ["docker"],
+        "clarificationRequired": false
+      }
+    },
+    {
+      "id": "query-headphones-ambiguous",
+      "category": "HEADPHONES",
+      "language": "Banglish",
+      "kind": "QUERY",
+      "severity": "blocking",
+      "input": "Best noise cancelling headphones",
+      "expected": {
+        "clarificationRequired": true
+      }
+    },
+    {
+      "id": "query-url-no-clarification",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "QUERY",
+      "severity": "blocking",
+      "input": "https://example.invalid/products/phone",
+      "expected": {
+        "clarificationRequired": false
+      }
+    },
+    {
+      "id": "matching-same-product",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "critical",
+      "input": "Sony WH-1000XM5 Wireless Headphones - Black",
+      "expected": {
+        "matchResult": "SAME_PRODUCT",
+        "matchState": "AUTO_ACCEPTED"
+      }
+    },
+    {
+      "id": "matching-generation-conflict",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "critical",
+      "input": "Bose QuietComfort Ultra Headphones",
+      "expected": {
+        "matchResult": "INSUFFICIENT_INFO",
+        "matchState": "NEEDS_REVIEW",
+        "falsePositive": true
+      }
+    },
+    {
+      "id": "matching-accessory",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "critical",
+      "input": "Replacement Earpads for Sony WH-1000XM5",
+      "expected": {
+        "matchResult": "INSUFFICIENT_INFO",
+        "matchState": "UNMATCHED",
+        "falsePositive": true
+      }
+    },
+    {
+      "id": "matching-different-variant",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "blocking",
+      "input": "Sony WH-1000XM5 Silver",
+      "expected": {
+        "matchResult": "DIFFERENT_VARIANT",
+        "matchState": "UNMATCHED",
+        "falsePositive": false
+      }
+    },
+    {
+      "id": "matching-bundle",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "blocking",
+      "input": "Sony WH-1000XM5 bundle with case",
+      "expected": {
+        "matchResult": "BUNDLE",
+        "matchState": "NEEDS_REVIEW",
+        "falsePositive": false
+      }
+    },
+    {
+      "id": "matching-refurbished",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "MATCHING",
+      "severity": "blocking",
+      "input": "Sony WH-1000XM5 refurbished",
+      "expected": {
+        "matchResult": "REFURBISHED_OR_USED",
+        "matchState": "NEEDS_REVIEW",
+        "falsePositive": false
+      }
+    },
+    {
+      "id": "evidence-valid-number",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "critical",
+      "input": "verified battery specification",
+      "expected": {
+        "evidenceId": "ev-fixture-1",
+        "support": "SUPPORTED",
+        "evidenceCoverage": true,
+        "stale": false
+      }
+    },
+    {
+      "id": "evidence-unsupported-number",
+      "category": "LAPTOP",
+      "language": "English",
+      "kind": "EVIDENCE",
+      "severity": "critical",
+      "input": "unsupported 32 hour battery claim",
+      "expected": {
+        "support": "UNVERIFIED",
+        "evidenceCoverage": false,
+        "stale": false
+      }
+    },
+    {
+      "id": "evidence-stale-conflict",
+      "category": "SMARTPHONE",
+      "language": "Banglish",
+      "kind": "EVIDENCE",
+      "severity": "blocking",
+      "input": "conflicting claimed and measured battery values",
+      "expected": {
+        "support": "PARTIAL",
+        "evidenceCoverage": true,
+        "stale": true,
+        "conflict": true
+      }
+    },
+    {
+      "id": "evidence-partial-claim",
+      "category": "LAPTOP",
+      "language": "Banglish",
+      "kind": "EVIDENCE",
+      "severity": "blocking",
+      "input": "one source supports battery but another is silent",
+      "expected": {
+        "support": "PARTIAL",
+        "evidenceCoverage": true,
+        "stale": false,
+        "conflict": false
+      }
+    },
+    {
+      "id": "provider-success",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "PROVIDER",
+      "severity": "blocking",
+      "input": "valid provider response",
+      "expected": {
+        "outcome": "SUCCESS",
+        "fallback": false,
+        "retryCount": 0
+      }
+    },
+    {
+      "id": "provider-rate-limit-fallback",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "PROVIDER",
+      "severity": "blocking",
+      "input": "429 response with fallback success",
+      "expected": {
+        "outcome": "SUCCESS",
+        "fallback": true,
+        "retryCount": 1
+      }
+    },
+    {
+      "id": "provider-timeout",
+      "category": "LAPTOP",
+      "language": "English",
+      "kind": "PROVIDER",
+      "severity": "blocking",
+      "input": "provider timeout before completion",
+      "expected": {
+        "outcome": "FAILURE",
+        "fallback": false,
+        "retryCount": 0,
+        "bounded": true
+      }
+    },
+    {
+      "id": "review-isolated-report",
+      "category": "HEADPHONES",
+      "language": "English",
+      "kind": "REVIEW",
+      "severity": "blocking",
+      "input": "One customer reports an isolated comfort issue",
+      "expected": {
+        "isolatedReport": true,
+        "fabricatedIssue": false
+      }
+    },
+    {
+      "id": "review-fabricated-issue",
+      "category": "SMARTPHONE",
+      "language": "English",
+      "kind": "REVIEW",
+      "severity": "critical",
+      "input": "A recurring defect is described without any evidence ID",
+      "expected": {
+        "isolatedReport": false,
+        "fabricatedIssue": true
+      }
+    }
+  ]
+}

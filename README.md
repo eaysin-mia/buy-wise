@@ -52,6 +52,20 @@ pnpm typecheck
 pnpm test
 ```
 
+## AI Quality Evaluation
+
+Run the deterministic, mocked AI quality suite:
+
+```bash
+pnpm --filter api eval:ai
+```
+
+The normal command never calls a live provider or external website. JSON
+output is written to `.evaluation/ai-quality-report.json`. See
+[`docs/AI_EVALUATION.md`](docs/AI_EVALUATION.md) for fixture format,
+thresholds, metrics, privacy rules, live smoke testing, and safe prompt/model
+updates.
+
 ---
 
 ## Architecture at a Glance
