@@ -16,6 +16,8 @@ function makeConfig(
     BETTER_AUTH_SECRET: 'test-secret-at-least-32-characters-long',
     BETTER_AUTH_URL: 'https://buywise.example.com',
     WEB_ORIGIN: 'https://buywise.example.com',
+    GOOGLE_CLIENT_ID: 'google-client-id',
+    GOOGLE_CLIENT_SECRET: 'google-client-secret',
     INTERNAL_JOB_SECRET: 'test-internal-secret-at-least-32-characters-long',
     MONGODB_URI: 'mongodb+srv://user:pass@cluster.example.mongodb.net/buywise',
     EMAIL_PROVIDER: 'RESEND',

@@ -6,6 +6,8 @@ const productionConfig = {
   MONGODB_URI: 'mongodb+srv://user:pass@cluster.example.mongodb.net/buywise',
   BETTER_AUTH_SECRET: 'auth-secret-that-is-at-least-thirty-two-characters',
   INTERNAL_JOB_SECRET: 'internal-secret-that-is-at-least-thirty-two-characters',
+  GOOGLE_CLIENT_ID: 'google-client-id',
+  GOOGLE_CLIENT_SECRET: 'google-client-secret',
   VERCEL: '1',
   VERCEL_ENV: 'production',
   VERCEL_PROJECT_PRODUCTION_URL: 'buy-wise.vercel.app',
@@ -30,6 +32,48 @@ describe('validateEnv', () => {
       'https://buy-wise-git-feature.vercel.app',
     );
     expect(config.WEB_ORIGIN).toBe('https://buy-wise-git-feature.vercel.app');
+  });
+
+  it('rejects interactive environments without Google OAuth credentials', () => {
+    expect(() => validateEnv({ NODE_ENV: 'development' })).toThrow(
+      /Google OAuth credentials are required/,
+    );
+    expect(() =>
+      validateEnv({
+        ...productionConfig,
+        GOOGLE_CLIENT_ID: undefined,
+        GOOGLE_CLIENT_SECRET: undefined,
+      }),
+    ).toThrow(/Google OAuth credentials are required/);
+  });
+
+  it('rejects incomplete Google OAuth credential pairs', () => {
+    expect(() =>
+      validateEnv({
+        ...productionConfig,
+        GOOGLE_CLIENT_SECRET: undefined,
+      }),
+    ).toThrow(/must be configured together/);
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'test',
+        GOOGLE_CLIENT_ID: 'google-client-id',
+      }),
+    ).toThrow(/must be configured together/);
+  });
+
+  it('allows tests without live Google OAuth credentials', () => {
+    const config = validateEnv({ NODE_ENV: 'test' });
+
+    expect(config.GOOGLE_CLIENT_ID).toBeUndefined();
+    expect(config.GOOGLE_CLIENT_SECRET).toBeUndefined();
+  });
+
+  it('retains a complete Google OAuth credential pair in API configuration', () => {
+    const config = validateEnv(productionConfig);
+
+    expect(config.GOOGLE_CLIENT_ID).toBe('google-client-id');
+    expect(config.GOOGLE_CLIENT_SECRET).toBe('google-client-secret');
   });
 
   it('rejects a production deployment without a strong internal job secret', () => {
@@ -64,7 +108,11 @@ describe('validateEnv', () => {
   });
 
   it('keeps localhost defaults for development', () => {
-    const config = validateEnv({ NODE_ENV: 'development' });
+    const config = validateEnv({
+      NODE_ENV: 'development',
+      GOOGLE_CLIENT_ID: 'google-client-id',
+      GOOGLE_CLIENT_SECRET: 'google-client-secret',
+    });
 
     expect(config.BETTER_AUTH_URL).toBe('http://localhost:3000');
     expect(config.WEB_ORIGIN).toBe('http://localhost:3000');

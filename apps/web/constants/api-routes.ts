@@ -1,5 +1,6 @@
 export const API_ROUTES = {
   AUTH_SESSION: "/api/auth/get-session",
+  AUTH_SOCIAL_SIGN_IN: "/api/auth/sign-in/social",
 
   SEARCH: "/v1/search",
   BRANDS: "/v1/brands",

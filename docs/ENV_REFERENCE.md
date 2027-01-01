@@ -25,6 +25,24 @@ Validated at startup by `apiEnvSchema` in [`apps/api/src/infra/env.ts`](../apps/
 | `BETTER_AUTH_SECRET` | String, **min 32 chars in production**        | **Yes**       | Signs Better Auth sessions/tokens. Generate locally with `openssl rand -base64 32`.                                                                         |
 | `BETTER_AUTH_URL`    | Valid URL (default `'http://localhost:3000'`) | **Yes**       | Public web origin used for cookies and email verification/reset links. On Vercel, defaults to the deployment host; set explicitly if using a custom domain. |
 | `WEB_ORIGIN`         | String (default `'http://localhost:3000'`)    | **Yes**       | Allowed CORS origin and Better Auth `trustedOrigins`. On Vercel, defaults to the deployment host; set explicitly if using a custom domain.                  |
+| `GOOGLE_CLIENT_ID`     | Non-empty string (optional in tests)         | **Yes (non-test)** | Google OAuth web client ID. Configure only in the API environment, paired with `GOOGLE_CLIENT_SECRET`.                                                   |
+| `GOOGLE_CLIENT_SECRET` | Non-empty string (optional in tests)         | **Yes (non-test)** | Google OAuth web client secret. Keep it server-side; do not add it to web or `NEXT_PUBLIC_*` environment variables.                                         |
+
+Google OAuth is enabled for every non-test API runtime and requires both
+credentials. In Google Cloud Console, register the exact Better Auth callback
+URI for each environment:
+
+- Local: `http://localhost:3000/api/auth/callback/google`
+- Production: `https://<your-domain>/api/auth/callback/google`
+- Preview: use a stable preview origin registered with Google and open that
+  same origin in the browser. Arbitrary per-deployment preview URLs are not
+  supported because Google requires exact redirect URI matches.
+
+For a manual smoke test, configure the API credentials and callback URI, open
+`/auth/sign-in`, select Google, complete the provider flow, and verify return to
+the configured destination with an authenticated session. Also verify cancel
+or provider-error handling. Automated tests do not use live Google credentials
+or make Google network requests.
 
 ### Internal Scheduler Jobs
 
@@ -118,7 +136,7 @@ data.
    - Vercel Services is currently Beta and available on all plans.
    - Turborepo may warn that Vercel project variables are not declared in `turbo.json`. Keep build-time inputs explicit; do not pass runtime-only API credentials or service bindings into build tasks just to suppress this warning. Next.js `NEXT_PUBLIC_*` inputs are covered by Turbo framework inference.
 2. **Configure secrets directly in Vercel; never commit them:**
-   - API service: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `INTERNAL_JOB_SECRET`, `CRON_SECRET`, and provider credentials required by the selected LLM/search/email providers.
+   - API service: `MONGODB_URI`, `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `INTERNAL_JOB_SECRET`, `CRON_SECRET`, and credentials required by the selected LLM/search/email providers.
    - Set `CRON_SECRET` and `INTERNAL_JOB_SECRET` to the same value.
    - Web service: the `API_URL` binding is injected automatically; no scheduler secret is required.
    - Vercel Hobby function usage is capped by included monthly limits. Current documentation lists 1,000,000 function invocations, 4 CPU-hours, 360 GB-hours of provisioned memory, and 10 GB of Fast Origin Transfer. Usage over Hobby limits can pause functionality until the applicable reset; it is not billed as Pro on-demand usage.

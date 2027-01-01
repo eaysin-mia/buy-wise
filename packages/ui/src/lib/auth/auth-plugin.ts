@@ -9,6 +9,26 @@ declare module "@better-auth-ui/core" {
   interface AuthPluginRegister {
     shadcn: AuthPlugin
   }
+
+  interface AuthViewPaths {
+    acceptInvitation?: string
+    agentApproval?: string
+    deviceAuthorization?: string
+    emailOtp?: string
+    magicLink?: string
+    magicLinkSent?: string
+    oauthConsent?: string
+    oauthSelectAccount?: string
+    oauthSignUp?: string
+    twoFactor?: string
+  }
+
+  interface SettingsViewPaths {
+    activity?: string
+    billing?: string
+    oauthClients?: string
+    organizations?: string
+  }
 }
 
 /** Props the shadcn `<Auth>` router spreads onto plugin-contributed auth views. */

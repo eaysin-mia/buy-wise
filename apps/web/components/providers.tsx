@@ -60,6 +60,7 @@ export function Providers({ children }: { children: ReactNode }) {
       <AuthProvider
         authClient={authClient}
         Link={Link}
+        socialProviders={["google"]}
         redirectTo={APP_ROUTES.RESEARCH}
         navigate={({ to, replace }) => {
           if (replace) {

@@ -35,6 +35,8 @@ export const apiEnvSchema = z
     BETTER_AUTH_SECRET: z.string().min(1).optional(),
     BETTER_AUTH_URL: z.string().url().default('http://localhost:3000'),
     WEB_ORIGIN: z.string().default('http://localhost:3000'),
+    GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
     INTERNAL_JOB_SECRET: z.string().optional(),
     LLM_PRIMARY_PROVIDER: z.enum(['GEMINI', 'OPENROUTER']).default('GEMINI'),
     LLM_FALLBACK_PROVIDER: z
@@ -64,6 +66,25 @@ export const apiEnvSchema = z
     OBSERVE_APP_SECRET: z.string().optional(),
   })
   .superRefine((data, ctx) => {
+    const hasGoogleClientId = Boolean(data.GOOGLE_CLIENT_ID);
+    const hasGoogleClientSecret = Boolean(data.GOOGLE_CLIENT_SECRET);
+    if (hasGoogleClientId !== hasGoogleClientSecret) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [
+          hasGoogleClientId ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID',
+        ],
+        message:
+          'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must be configured together',
+      });
+    } else if (data.NODE_ENV !== 'test' && !hasGoogleClientId) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GOOGLE_CLIENT_ID'],
+        message:
+          'Google OAuth credentials are required outside the test environment',
+      });
+    }
     if (
       data.NODE_ENV === 'production' &&
       (!data.BETTER_AUTH_SECRET || data.BETTER_AUTH_SECRET.length < 32)
@@ -159,6 +180,8 @@ export function apiEnvFromConfig(config: ConfigService<ApiEnv, true>): ApiEnv {
     BETTER_AUTH_SECRET: config.get('BETTER_AUTH_SECRET', { infer: true }),
     BETTER_AUTH_URL: config.get('BETTER_AUTH_URL', { infer: true }),
     WEB_ORIGIN: config.get('WEB_ORIGIN', { infer: true }),
+    GOOGLE_CLIENT_ID: config.get('GOOGLE_CLIENT_ID', { infer: true }),
+    GOOGLE_CLIENT_SECRET: config.get('GOOGLE_CLIENT_SECRET', { infer: true }),
     INTERNAL_JOB_SECRET: config.get('INTERNAL_JOB_SECRET', { infer: true }),
     LLM_PRIMARY_PROVIDER: config.get('LLM_PRIMARY_PROVIDER', { infer: true }),
     LLM_FALLBACK_PROVIDER: config.get('LLM_FALLBACK_PROVIDER', { infer: true }),

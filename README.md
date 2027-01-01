@@ -27,7 +27,7 @@ BuyWise is a Turborepo monorepo:
 - `packages/dtos`: shared Zod schemas and inferred TypeScript contracts.
 - `packages/ui`: shared presentational components and design tokens.
 - Better Auth: native API mounting, anonymous and registered sessions,
-  email/password authentication, and role-aware access.
+  email/password and Google OAuth authentication, and role-aware access.
 - Search and LLM providers: replaceable search, primary LLM, fallback LLM,
   embedding, and email capability adapters.
 - Vercel: static schedules invoke protected internal API routes.
@@ -99,6 +99,8 @@ MONGODB_URI="mongodb+srv://<username>:<password>@cluster0.mongodb.net/buywise?re
 BETTER_AUTH_SECRET="your-32-byte-base64-or-hex-secret"
 BETTER_AUTH_URL="http://localhost:3000"   # Public web origin (cookies & verification links)
 WEB_ORIGIN="http://localhost:3000"        # Allowed CORS / trustedOrigins
+GOOGLE_CLIENT_ID="<Google OAuth web client ID>"
+GOOGLE_CLIENT_SECRET="<Google OAuth web client secret>"
 INTERNAL_JOB_SECRET="your-internal-job-secret"
 GEMINI_API_KEY="your-gemini-key"
 
@@ -107,6 +109,13 @@ API_URL="http://localhost:3001"           # NestJS backend URL for api-server.ts
 ```
 
 > In `NODE_ENV=development`, email verification and password reset links are logged to the API console instead of sending via Brevo/Resend.
+
+Google credentials are required for every non-test API runtime. Register
+`http://localhost:3000/api/auth/callback/google` and the exact production
+callback (`https://<your-domain>/api/auth/callback/google`) in Google Cloud
+Console. Preview sign-in requires a stable, registered preview origin; see
+[`docs/ENV_REFERENCE.md`](docs/ENV_REFERENCE.md) for setup and manual smoke-test
+steps. Keep the client secret in the API environment only.
 
 ### Installation & Commands
 

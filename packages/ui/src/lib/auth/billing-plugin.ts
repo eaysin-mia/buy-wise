@@ -6,12 +6,6 @@ import {
 import { CreditCard } from "lucide-react"
 import { createElement } from "react"
 
-declare module "@better-auth-ui/core/lib/view-paths" {
-  interface SettingsViewPaths {
-    billing?: string
-  }
-}
-
 import {
   OrganizationBillingSettings,
   UserBillingSettings,
