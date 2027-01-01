@@ -51,6 +51,20 @@ Latency thresholds are not inferred because no measured research baseline
 exists. P50/P95 values remain `unavailable` until real or explicit
 representative timing observations are recorded.
 
+The suite now blocks weak results rather than reporting a pass. The following
+thresholds are blocking:
+
+- Matching accuracy minimum: `95%`.
+- Matching false-positive maximum: `0`.
+- Evidence coverage minimum: `85%`.
+- Unsupported-claim maximum: `0`.
+- JSON/schema pass minimum: `95%`.
+- Provider success minimum: `100%` in deterministic fixtures.
+- Suite pass minimum: `100%`.
+
+`providerFallbackRate` and stale/source-failure maxima are versioned but are
+not blocking in the current threshold file.
+
 ## Metrics
 
 - **Query parser accuracy:** fixture fields matched by the query parser.
@@ -64,6 +78,10 @@ representative timing observations are recorded.
   `SUPPORTED` or `PARTIAL` that have no valid evidence ID or remain unresolved.
   Deliberate `UNVERIFIED` negative fixtures are valid oracle outcomes and are
   not implementation failures.
+- **Current deterministic suite status:** The current fixture suite passes
+  20 evaluation tests with matching accuracy `100%`, evidence coverage `85%`,
+  unsupported claims `0`, provider success `100%`, and suite pass `100%`.
+  These values describe fixture behavior only.
 - **JSON/schema pass rate:** provider or pipeline outputs that satisfy Zod.
 - **Provider success/fallback rate:** observed fixture outcomes.
 - **P50/P95 research and stage latency:** measured observations only.

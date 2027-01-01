@@ -33,6 +33,12 @@ Validated at startup by `apiEnvSchema` in [`apps/api/src/infra/env.ts`](../apps/
 | `INTERNAL_JOB_SECRET` | Optional; min 32 characters in production | **Yes**       | Protects API `POST /internal/jobs/tick` and `POST /internal/jobs/daily`; generate locally with `openssl rand -hex 32`. |
 | `CRON_SECRET`         | Optional; min 32 characters in production | **Yes**       | Vercel path schedule credential. Set it to the same value as `INTERNAL_JOB_SECRET`; do not log or expose this value. |
 
+The API's internal guard reads `INTERNAL_JOB_SECRET` and accepts either
+`x-internal-secret` or a matching Bearer credential. `CRON_SECRET` is the
+deployment schedule credential naming convention in this repository template;
+configure it only with a matching value where required by Vercel schedule
+delivery. Do not include either secret in logs or documentation examples.
+
 ### AI / LLM Providers
 
 | Variable                | Type / Default                                                 | Prod Required                                      | Description & Where to Obtain                                                                                                                                      |
@@ -89,11 +95,23 @@ Validated by `serverEnvSchema` in [`apps/web/lib/env.ts`](../apps/web/lib/env.ts
 
 ---
 
-## 3. Vercel Services Deployment & Scheduler Checklist
+## 3. AI Evaluation Opt-in Variable
+
+| Variable | Type / Default | Required | Description |
+| :------- | :------------- | :------- | :---------- |
+| `EVAL_LIVE_PROVIDER` | `'1'` enables the live smoke test | No | Opt-in shell/test variable used only by `pnpm --filter api eval:ai:live`. Normal `eval:ai` never enables live providers. |
+
+`EVAL_LIVE_PROVIDER` is not a production runtime API setting. It is a local
+evaluation gate and must not be enabled in normal CI or with production user
+data.
+
+---
+
+## 4. Vercel Services Deployment & Scheduler Checklist
 
 1. **Configure the Vercel project:**
    - Use the repository root (`./`) as the project root so Vercel reads `vercel.json`.
-   - `vercel.json` defines the `api` NestJS and `web` Next.js services. Public routing sends `/v1/*` and `/api/*` to the API, then sends other paths to the web service. `/internal/*` is not routed to the API.
+   - `vercel.json` defines the `api` NestJS and `web` Next.js services. Public routing sends `/v1/*` and `/api/*` to the API, `/internal/*` to the API for the internal-job guard, and other paths to the web service.
    - The web service calls the API using the `API_URL` service binding at runtime. Do not set `API_URL` as a Vercel environment variable or use it from build-time config.
    - Use Node.js `24.x` in the root package and Vercel project settings so builds and functions use the same major version.
    - Enable Vercel system environment variables. Production and preview hostnames are used to configure Better Auth and site metadata unless explicit URLs are set.

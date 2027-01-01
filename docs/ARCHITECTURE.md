@@ -34,7 +34,7 @@ Vercel Services (Hobby)
 ├─ /v1/_ and /api/* ────────────────► NestJS 12 (apps/api)
 │ ├─ Better Auth + global middleware (/api/auth/* + x-request-id)
 │ ├─ Modules at /v1/* (controller → application → domain + repositories)
-│ ├─ /internal/jobs/* has no public API rewrite
+│ ├─ /internal/jobs/* rewrites to the API but requires INTERNAL_JOB_SECRET
 │ ├─ Gemini · fallback LLM · Tavily · Resend / Brevo · Sentry
 │ └─ MongoDB Atlas Free (M0)
 ├─ all other paths ─────────────────► Next.js 16 (apps/web)
@@ -109,11 +109,32 @@ value; direct callers use `x-internal-secret`, while Vercel path schedules use
 the matching Bearer credential. The routes remain protected and execute no work
 when authentication is missing or invalid.
 
+The MongoDB `job` repository claims work under atomic leases (`lockedUntil`),
+reclaims expired leases, applies retry/backoff state, and supports skipped or
+dead-letter outcomes. Scheduled handlers run under a bounded tick budget:
+
+- `tick` records reclaimed jobs, reaped research sessions, processed jobs,
+  failed jobs, skipped work, retry count, duration, outcome, and request ID.
+- `daily` records whether the storage ceiling skips work or the rollup
+  succeeds, plus variant count, duration, retry count, skipped work, outcome,
+  and request ID.
+
+Scheduled start and finish events use privacy-safe fields only. They must not
+include credentials, raw prompts, search text, provider response bodies, user
+queries, evidence text, or personal identifiers.
+
 > **Interactive research latency:** `POST /v1/research` and `POST /v1/products/resolve` must start fast-path research stages immediately (background execution within the request/worker lifecycle) rather than waiting up to 15 minutes for the next `tick` schedule. `tick` acts as the retry/recovery worker if an in-flight research job stalls or times out.
 
 **Research latency attribution:** Request acceptance and each research stage emit privacy-safe structured timing events correlated with `x-request-id` and `sessionId`. Search and LLM provider attempts also emit provider, outcome, and elapsed milliseconds. Raw research text, prompts, credentials, and vendor response bodies must not enter logs.
 
 **Provider execution budgets:** LLM calls accept a bounded timeout and stop retries/fallback attempts when less than one second remains for a safe attempt. Tavily search requests receive a bounded fetch timeout. Provider implementations remain vendor-abstracted; no provider details or retry state may leak into domain/application code.
+
+**AI quality evaluation:** The deterministic evaluator loads golden fixtures
+and versioned thresholds, evaluates matching/evidence/provider outcomes and
+privacy constraints, writes a privacy-safe JSON report, and blocks configured
+quality failures. Normal evaluation invokes no live provider or external
+website. P50/P95 latency and provider cost remain unavailable until real
+observations exist.
 
 ---
 

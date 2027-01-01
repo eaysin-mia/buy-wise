@@ -1,10 +1,84 @@
 # BuyWise
 
-> Evidence-grounded product research, price intelligence, review analysis, and personalized trade-off synthesis.
+BuyWise is an evidence-grounded product research platform for smartphones,
+laptops, and headphones. It connects product names, model numbers, and URLs to
+catalog variants, seller listings, price history, reviews, and sourced
+evidence so users can compare trade-offs without relying on unverified AI
+claims.
 
----
+The repository implements product search and URL ingestion, variant-aware
+matching, seller and price-history views, evidence-grounded AI reports,
+alternative and follow-up workflows, watchlists and price alerts,
+authentication, and user preferences.
 
-## Quick Start for Developers
+**Live demo:** Not publicly verified. No live demo URL is included until a
+deployed URL is confirmed.
+
+## Architecture
+
+BuyWise is a Turborepo monorepo:
+
+- `apps/web`: Next.js 16 and React 19 App Router frontend with Tailwind CSS,
+  shared UI components, and TanStack Query.
+- `apps/api`: NestJS modular monolith with controller, application, domain,
+  private repository, infrastructure, and system layers.
+- MongoDB 8 with Mongoose: catalog, variants, evidence, listings, price history,
+  application state, Better Auth collections, and MongoDB-backed jobs.
+- `packages/dtos`: shared Zod schemas and inferred TypeScript contracts.
+- `packages/ui`: shared presentational components and design tokens.
+- Better Auth: native API mounting, anonymous and registered sessions,
+  email/password authentication, and role-aware access.
+- Search and LLM providers: replaceable search, primary LLM, fallback LLM,
+  embedding, and email capability adapters.
+- Vercel: static schedules invoke protected internal API routes.
+
+## Scheduled Work
+
+Vercel invokes the existing MongoDB job endpoints:
+
+- `tick`: every 15 minutes.
+- `daily`: every day at 03:00 UTC.
+
+Both routes require `INTERNAL_JOB_SECRET`. The API also accepts the matching
+Bearer credential for Vercel schedule calls. MongoDB jobs use atomic leases,
+expired-lease recovery, retries, backoff, and skip outcomes. Scheduled start
+and finish logs record request ID, duration, work counts, retry count, outcome,
+and privacy-safe attributes without credentials or private work content.
+
+## AI Quality Evaluation
+
+The deterministic evaluation is live-provider-free by default:
+
+```bash
+pnpm --filter api eval:ai
+```
+
+- Fixtures: `apps/api/test/evaluation/fixtures/golden.json`
+- Thresholds: `apps/api/test/evaluation/fixtures/thresholds.json`
+- JSON report: `apps/api/.evaluation/ai-quality-report.json`
+- Documentation: `docs/AI_EVALUATION.md`
+
+Blocking rules cover matching false-positive rate, unsupported claims, suite
+pass rate, matching accuracy, evidence coverage, JSON/schema pass rate, and
+provider success. The suite currently passes 20 evaluation tests.
+
+### Honest Metrics
+
+The following values are deterministic fixture metrics, not real-world
+production accuracy:
+
+- Matching accuracy: `100%`
+- Evidence coverage: `85%`
+- Unsupported claim fixture count: `0`
+- Provider success fixture: `100%`
+
+P50/P95 latency and provider cost are unavailable until real observations are
+measured. User count, uptime, alert delivery, real matching accuracy, real
+evidence coverage, search success, and business impact are not measured.
+Browser extension and image search are outside the current implementation
+scope.
+
+## Quick Start
 
 ### Prerequisites
 
@@ -52,34 +126,6 @@ pnpm typecheck
 pnpm test
 ```
 
-## AI Quality Evaluation
-
-Run the deterministic, mocked AI quality suite:
-
-```bash
-pnpm --filter api eval:ai
-```
-
-The normal command never calls a live provider or external website. JSON
-output is written to `.evaluation/ai-quality-report.json`. See
-[`docs/AI_EVALUATION.md`](docs/AI_EVALUATION.md) for fixture format,
-thresholds, metrics, privacy rules, live smoke testing, and safe prompt/model
-updates.
-
----
-
-## Architecture at a Glance
-
-BuyWise is a Turborepo (`2.11+`) monorepo on a zero-cost stack:
-
-- **`apps/web`**: Next.js `16.4.x` (App Router), React `19`, Tailwind CSS `v4.3.x`, `@workspace/ui` (`components/`, `features/`), TanStack Query v5 (`features/<module>/lib/api.ts`, `features/<module>/hooks/{queries.ts,mutations.ts}`, `features/<module>/utils/`). Communicates with `apps/api` via `lib/api-server.ts` (`server-only`) and same-origin `/api/*` + `/v1/*` rewrites (`lib/api-client.ts`).
-- **`apps/api`**: NestJS `12.6.x` (ESM, Express 5), Mongoose (`MongoDB 8.0`), native Better Auth `1.7.28` (`toNodeHandler`), Mongo-backed `job` queue, and deterministic Gemini AI pipelines with the Evidence Gate.
-- **`packages/dtos`** (`@buywise/dtos`): Shared Zod schemas, `z.infer` DTO types, enums, and error codes with subpath exports (`@buywise/dtos/<module>`).
-- **`packages/ui`** (`@workspace/ui`): Shared shadcn/ui (`base-nova` / Base UI), ReUI, Better Auth UI, chat primitives, and Tailwind v4 theme tokens (`src/styles/globals.css`).
-- **`packages/typescript-config`** (`@buywise/typescript-config`): Shared `tsconfig` bases.
-
----
-
 ## Documentation Map
 
 ### Root Operational Files
@@ -95,3 +141,5 @@ BuyWise is a Turborepo (`2.11+`) monorepo on a zero-cost stack:
 - **[`docs/DATA_MODEL.md`](docs/DATA_MODEL.md)**: MongoDB collections, indexes, TTLs, Better Auth integration, and edge cases.
 - **[`docs/API_SPEC.md`](docs/API_SPEC.md)**: REST endpoints (`/v1/*`, `/api/auth/*`, `/internal/*`), auth levels, rate limits, and idempotency.
 - **[`docs/DESIGN.md`](docs/DESIGN.md)**: Design tokens, UI component inventory, route map, and accessibility rules.
+- **[`docs/AI_EVALUATION.md`](docs/AI_EVALUATION.md)**: deterministic fixtures, thresholds, metrics, privacy constraints, and live smoke testing.
+- **[`docs/ENV_REFERENCE.md`](docs/ENV_REFERENCE.md)**: environment variables and Vercel scheduler deployment configuration.

@@ -169,11 +169,17 @@ Requires `ACCOUNT` auth (non-anonymous, email-verified).
 
 | Method | Endpoint                | Auth       | Description                                                                                                                                                                 |
 | :----- | :---------------------- | :--------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST` | `/internal/jobs/tick`   | `INTERNAL` | Reclaims expired job leases, claims due `job` rows atomically, and dispatches `REFRESH_LISTING` / `ROLLUP_PRICES` within a 35s budget (`{ reclaimed, processed, failed }`). |
-| `POST` | `/internal/jobs/daily`  | `INTERNAL` | Daily: `priceDaily` rollups and `variantPriceSummary` recompute.                                                                                                            |
-| `POST` | `/internal/jobs/weekly` | `INTERNAL` | _(Planned)_ Weekly: stale review re-analysis, issue clusters, relationship refresh.                                                                                         |
+| `POST` | `/internal/jobs/tick`   | `INTERNAL` | Reclaims expired job leases, reaps stale research sessions, claims due `job` rows atomically, and dispatches `REFRESH_LISTING`, `ROLLUP_PRICES`, `RESEARCH_STAGE`, and `EVALUATE_ALERTS` work within a 35s budget. Returns reclaimed, reaped session, processed, failed, skipped, retry, duration, outcome, and optional request ID fields. |
+| `POST` | `/internal/jobs/daily`  | `INTERNAL` | Checks the Atlas M0 storage ceiling. If allowed, runs the daily price rollup. Returns `variantsProcessed`, duration, outcome, retry count, skipped work, and optional request ID fields. |
 | `GET`  | `/health`               | `PUBLIC`   | Liveness probe (`{ status: 'ok', timestamp }`, no DB call).                                                                                                                 |
 | `GET`  | `/ready`                | `PUBLIC`   | Readiness probe (pings MongoDB connection; returns `200 { status: 'ready', timestamp }` or `503` when DB unavailable/shutting down).                                        |
+
+Internal routes accept a matching `x-internal-secret` header or Bearer
+credential backed by `INTERNAL_JOB_SECRET`. Missing or invalid credentials
+reject the request and execute no job work.
+
+Tick outcomes are `SUCCESS`, `NO_WORK`, `PARTIAL`, `FAILURE`, or `SKIPPED`.
+Daily outcomes are `SUCCESS` or `SKIPPED` when the storage ceiling is reached.
 
 ---
 
