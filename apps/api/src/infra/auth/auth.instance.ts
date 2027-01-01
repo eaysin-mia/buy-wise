@@ -97,6 +97,10 @@ export function createAuthInstance(
     },
     account: {
       encryptOAuthTokens: true,
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ['google'],
+      },
     },
     user: {
       deleteUser: {

@@ -43,6 +43,10 @@ describe('createAuthInstance', () => {
       clientSecret: 'google-client-secret',
     });
     expect(auth.options.account?.encryptOAuthTokens).toBe(true);
+    expect(auth.options.account?.accountLinking).toEqual({
+      enabled: true,
+      trustedProviders: ['google'],
+    });
   });
 
   it('keeps Google disabled in tests without credentials', () => {
