@@ -800,7 +800,12 @@ export class CatalogService {
       return null;
     }
 
-    let brand = await this.brands.findBySlug(brandSlug);
+    let brand =
+      (await this.brands.findBySlug(brandSlug)) ??
+      (await this.brands.findByNormalizedNameOrAlias(
+        normalizeName(brandName),
+        brandName,
+      ));
     if (!brand) {
       try {
         brand = await this.createBrand({

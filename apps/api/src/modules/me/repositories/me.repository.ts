@@ -85,7 +85,7 @@ export class MeRepository {
     if (input.notifications !== undefined) {
       setFields.notifications = {
         email: input.notifications.email,
-        webPush: false,
+        webPush: Boolean(input.notifications.webPush),
         inApp: input.notifications.inApp,
       };
     }

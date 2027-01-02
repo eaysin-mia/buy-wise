@@ -198,8 +198,8 @@ export function HomeResearchHero() {
             onRetry={
               lastPayload
                 ? () => {
-                  void startResearch(lastPayload).catch(() => undefined)
-                }
+                    void startResearch(lastPayload).catch(() => undefined)
+                  }
                 : undefined
             }
           />

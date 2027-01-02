@@ -123,4 +123,50 @@ describe('MeService', () => {
       ),
     ).rejects.toThrow(SavedProductCapReachedError);
   });
+
+  it('deduplicates brand IDs and strips overlapping brands from avoidedBrandIds', async () => {
+    const upsertPreference = vi.fn().mockResolvedValue({
+      id: '507f1f77bcf86cd799439011',
+      userId: 'user-1',
+      country: null,
+      currency: null,
+      locale: null,
+      budgetSensitivity: null,
+      longevityPreference: null,
+      repairabilityImportance: null,
+      warrantyImportance: null,
+      localSellerPreference: null,
+      premiumPreference: null,
+      preferredBrandIds: ['507f1f77bcf86cd799439021'],
+      avoidedBrandIds: ['507f1f77bcf86cd799439022'],
+      notifications: { email: true, webPush: true, inApp: true },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    const service = await createMeService({
+      repo: { upsertPreference },
+    });
+
+    await service.upsertPreferences(makeSession(false), {
+      preferredBrandIds: [
+        '507f1f77bcf86cd799439021',
+        '507f1f77bcf86cd799439021',
+      ],
+      avoidedBrandIds: [
+        '507f1f77bcf86cd799439021',
+        '507f1f77bcf86cd799439022',
+        '507f1f77bcf86cd799439022',
+      ],
+      notifications: { email: true, webPush: true, inApp: true },
+    });
+
+    expect(upsertPreference).toHaveBeenCalledWith(
+      'user-1',
+      expect.objectContaining({
+        preferredBrandIds: ['507f1f77bcf86cd799439021'],
+        avoidedBrandIds: ['507f1f77bcf86cd799439022'],
+        notifications: { email: true, webPush: true, inApp: true },
+      }),
+    );
+  });
 });

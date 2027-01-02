@@ -67,7 +67,21 @@ export class MeService {
     input: UpsertUserPreferenceDto,
   ): Promise<UserPreferenceDto> {
     const userId = this.assertAccount(session);
-    return this.repo.upsertPreference(userId, input);
+    const preferredBrandIds = input.preferredBrandIds
+      ? [...new Set(input.preferredBrandIds)]
+      : undefined;
+    const preferredSet = preferredBrandIds ? new Set(preferredBrandIds) : null;
+    const avoidedBrandIds = input.avoidedBrandIds
+      ? [...new Set(input.avoidedBrandIds)].filter(
+          (id) => !preferredSet?.has(id),
+        )
+      : undefined;
+
+    return this.repo.upsertPreference(userId, {
+      ...input,
+      ...(preferredBrandIds !== undefined ? { preferredBrandIds } : {}),
+      ...(avoidedBrandIds !== undefined ? { avoidedBrandIds } : {}),
+    });
   }
 
   async listSaved(

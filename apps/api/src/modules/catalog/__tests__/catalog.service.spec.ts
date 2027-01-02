@@ -181,6 +181,7 @@ async function createHarness() {
           create: brandCreate,
           findById: brandFindById,
           findBySlug: brandFindBySlug,
+          findByNormalizedNameOrAlias: vi.fn().mockResolvedValue(null),
           findMany: vi.fn(),
           updateById: vi.fn(),
         },

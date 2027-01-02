@@ -56,8 +56,26 @@ export class BrandRepository {
     return doc ? mapBrandToDto(doc) : null;
   }
 
+  async findByNormalizedNameOrAlias(
+    normalizedName: string,
+    rawName: string,
+    tx?: TransactionContext,
+  ): Promise<BrandDto | null> {
+    const doc = await this.model
+      .findOne({
+        status: 'ACTIVE',
+        $or: [{ normalizedName }, { aliases: rawName }],
+      })
+      .session(TransactionService.unwrapSession(tx) ?? null)
+      .lean()
+      .exec();
+    return doc ? mapBrandToDto(doc) : null;
+  }
+
   async findMany(query: ListBrandsQueryDto): Promise<BrandListResponseDto> {
-    const filter: QueryFilter<BrandDocument> = {};
+    const filter: QueryFilter<BrandDocument> = {
+      status: 'ACTIVE',
+    };
     if (query.prefix) {
       const escaped = query.prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       filter.normalizedName = { $regex: `^${escaped.toLowerCase()}` };
