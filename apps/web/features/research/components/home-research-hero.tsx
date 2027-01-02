@@ -4,12 +4,7 @@ import { useEffect, useState } from "react"
 import type { QueryInputType, ResearchMode } from "@buywise/dtos/research"
 import { useSession } from "@workspace/ui/components/auth"
 import { useRouter } from "next/navigation"
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@workspace/ui/components/card"
+import { cn } from "@workspace/ui/lib/utils"
 import {
   BellRingIcon,
   ScaleIcon,
@@ -150,10 +145,10 @@ export function HomeResearchHero() {
     Boolean(clientSession?.user.isAnonymous)
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col justify-center gap-12 py-6">
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-8">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-10 py-2">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
         <div className="flex flex-col items-center gap-3 text-center">
-          <h1 className="text-3xl font-semibold tracking-tight text-balance sm:text-4xl">
+          <h1 className="text-3xl font-semibold tracking-[-0.025em] text-balance text-foreground sm:text-4xl">
             {MESSAGES.home.heroTitle}
           </h1>
           <p className="max-w-xl text-sm text-pretty text-muted-foreground sm:text-base">
@@ -203,8 +198,8 @@ export function HomeResearchHero() {
             onRetry={
               lastPayload
                 ? () => {
-                    void startResearch(lastPayload).catch(() => undefined)
-                  }
+                  void startResearch(lastPayload).catch(() => undefined)
+                }
                 : undefined
             }
           />
@@ -213,7 +208,7 @@ export function HomeResearchHero() {
 
       <section
         aria-labelledby="home-capabilities-heading"
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5 border-t border-border/60 pt-8"
       >
         <h2
           id="home-capabilities-heading"
@@ -221,21 +216,38 @@ export function HomeResearchHero() {
         >
           {MESSAGES.home.capabilitiesTitle}
         </h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {HOME_CAPABILITY_CARDS.map((item) => {
+        <div className="relative z-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
+          {HOME_CAPABILITY_CARDS.map((item, index) => {
             const Icon = item.icon
             return (
-              <Card key={item.key} size="sm" className="h-full">
-                <CardHeader className="gap-2">
-                  <div className="flex size-8 items-center justify-center rounded-md bg-muted text-foreground">
-                    <Icon className="size-4" aria-hidden="true" />
-                  </div>
-                  <CardTitle>{item.title}</CardTitle>
-                  <CardDescription className="text-xs leading-relaxed">
-                    {item.description}
-                  </CardDescription>
-                </CardHeader>
-              </Card>
+              <div
+                key={item.key}
+                className={cn(
+                  "group/feature relative flex flex-col border-border/60 py-5",
+                  index % 2 === 0 && "md:border-r lg:border-r-0",
+                  index < 4 && "md:border-b lg:border-b-0",
+                  index % 3 !== 2 && "lg:border-r",
+                  index < 3 && "lg:border-b"
+                )}
+              >
+                {index < 3 ? (
+                  <div className="pointer-events-none absolute inset-0 h-full w-full bg-linear-to-t from-muted/40 to-transparent opacity-0 transition duration-200 group-hover/feature:opacity-100" />
+                ) : (
+                  <div className="pointer-events-none absolute inset-0 h-full w-full bg-linear-to-b from-muted/40 to-transparent opacity-0 transition duration-200 group-hover/feature:opacity-100" />
+                )}
+                <div className="relative z-10 mb-2.5 px-6 text-muted-foreground transition-colors duration-200 group-hover/feature:text-primary">
+                  <Icon className="size-4" aria-hidden="true" />
+                </div>
+                <div className="relative z-10 mb-1 px-6 text-sm font-medium">
+                  <div className="absolute inset-y-0 left-0 h-4 w-1 origin-center rounded-tr-full rounded-br-full bg-border transition-all duration-200 group-hover/feature:h-5 group-hover/feature:bg-primary" />
+                  <span className="inline-block text-foreground transition duration-200 group-hover/feature:translate-x-1.5">
+                    {item.title}
+                  </span>
+                </div>
+                <p className="relative z-10 px-6 text-xs leading-relaxed text-muted-foreground">
+                  {item.description}
+                </p>
+              </div>
             )
           })}
         </div>

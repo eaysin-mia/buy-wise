@@ -12,8 +12,8 @@ export const metadata: Metadata = {
 
 export default function HomePage() {
   return (
-    <main className="container flex flex-1 flex-col py-10 md:py-16">
+    <div className="container flex flex-1 flex-col py-6 md:py-8">
       <HomeResearchHero />
-    </main>
+    </div>
   )
 }

@@ -129,7 +129,7 @@ export function PreferenceForm() {
 
   return (
     <form
-      className="mx-auto flex w-full max-w-2xl flex-col gap-6"
+      className="mx-auto flex w-full max-w-5xl flex-col gap-6"
       onSubmit={(e) => {
         e.preventDefault()
         saveMutation.mutate({
